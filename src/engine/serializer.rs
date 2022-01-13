@@ -22,8 +22,6 @@ impl_serializable!(u32);
 impl_serializable!(i32);
 impl_serializable!(u64);
 impl_serializable!(i64);
-impl_serializable!(usize);
-impl_serializable!(isize);
 
 /// Serialize boolean values as single-bytes.
 impl Serializable for bool {
@@ -33,6 +31,42 @@ impl Serializable for bool {
         } else {
             0u8.serialize()
         }
+    }
+}
+
+impl Serializable for usize {
+    fn serialize(&self) -> Vec<u8> {
+        (*self as u64).serialize()
+    }
+}
+
+impl Serializable for isize {
+    fn serialize(&self) -> Vec<u8> {
+        (*self as i64).serialize()
+    }
+}
+
+/// Serialize fixed-length arrays without any checks. It is the job of
+/// the deserializing code to make sure this works.
+impl<T, const T_COUNT: usize> Serializable for [T; T_COUNT]
+where
+    T: Serializable,
+{
+    fn serialize(&self) -> Vec<u8> {
+        let t_size = std::mem::size_of::<T>();
+        let buf_capacity = t_size * T_COUNT;
+
+        let mut buffer = Vec::with_capacity(buf_capacity);
+        buffer.resize(buf_capacity, 0);
+
+        self.iter().enumerate().for_each(|(index, item)| {
+            let start = t_size * index;
+            let end = start + t_size;
+
+            buffer[start..end].copy_from_slice(&item.serialize());
+        });
+
+        buffer
     }
 }
 
@@ -166,6 +200,21 @@ mod tests {
                 12, 0, 0, 0, 0, 0, 0, 0, // -
                 1, 0, 0, 0, 0, 0, 0, 0, // -
                 72, 101, 108, 108, 111, 44, 32, 119, 111, 114, 108, 100, // "Hello, world"
+            ]
+        );
+    }
+
+    #[test]
+    fn serialize_fixed_array_u32() {
+        const INITIAL: [u32; 3] = [0xDEADBEEF, 0xBEEFDEAD, 0x12345678];
+        let serialized = INITIAL.serialize();
+
+        assert_eq!(
+            serialized,
+            vec![
+                0xEF, 0xBE, 0xAD, 0xDE, // First element
+                0xAD, 0xDE, 0xEF, 0xBE, // Second element
+                0x78, 0x56, 0x34, 0x12, // Third element
             ]
         );
     }
