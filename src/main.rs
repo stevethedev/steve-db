@@ -1,5 +1,6 @@
 use std::sync::mpsc::channel;
 
+mod compiler;
 mod engine;
 mod repl;
 
