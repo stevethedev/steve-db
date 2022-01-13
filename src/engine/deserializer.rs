@@ -1,13 +1,13 @@
-#[derive(PartialEq, Debug)]
-pub enum Error {
-    OutOfBounds,
-    InvalidData,
-    ConversionError,
-}
+use super::serdes_error::Error;
 
 /// Interface allows for more generic function signatures.
 pub trait Deserializable: Sized {
     fn deserialize(buffer: &[u8]) -> Result<Self, Error>;
+
+    fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
+        *self = Self::deserialize(buffer)?;
+        Ok(())
+    }
 }
 
 /// Macro rules to make it easier to propagate serialization across multiple types.
@@ -46,12 +46,22 @@ impl Deserializable for bool {
             _ => Err(Error::InvalidData),
         })
     }
+
+    fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
+        *self = Self::deserialize(buffer)?;
+        Ok(())
+    }
 }
 
 impl Deserializable for usize {
     fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
         let num = u64::deserialize(buffer)?;
         usize::try_from(num).map_err(|_| Error::ConversionError)
+    }
+
+    fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
+        *self = Self::deserialize(buffer)?;
+        Ok(())
     }
 }
 
@@ -60,16 +70,19 @@ impl Deserializable for isize {
         let num = i64::deserialize(buffer)?;
         isize::try_from(num).map_err(|_| Error::ConversionError)
     }
+
+    fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
+        *self = Self::deserialize(buffer)?;
+        Ok(())
+    }
 }
 
-/// Desserialize fixed-length arrays.
+/// Deserialize fixed-length arrays.
 impl<T, const S: usize> Deserializable for [T; S]
 where
     T: Deserializable + Sized,
 {
     fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
-        let t_size: usize = std::mem::size_of::<T>();
-
         // Forces Rust to accept the type I've given it, here. If there
         // aren't enough values to fill it, then this will be discarded
         // and the function will return the Error type.
@@ -83,14 +96,26 @@ where
             temp.as_ptr().cast::<[T; S]>().read()
         };
 
-        (0..S)
-            .map(|index| T::deserialize(&buffer[(t_size * index)..(t_size * (index + 1))]))
-            .collect::<Result<Vec<_>, _>>()?
-            .into_iter()
-            .enumerate()
-            .for_each(|(index, element)| target[index] = element);
+        target.deserialize_from(buffer)?;
 
         Ok(target)
+    }
+
+    fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
+        let t_size: usize = std::mem::size_of::<T>();
+        if self.len() != S || buffer.len() != t_size * S {
+            return Err(Error::OutOfBounds);
+        }
+
+        (0..S)
+            .map(|index| {
+                let start = t_size * index;
+                let end = start + t_size;
+                self[index].deserialize_from(&buffer[start..end])
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+
+        Ok(())
     }
 }
 

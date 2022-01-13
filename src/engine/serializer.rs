@@ -1,6 +1,10 @@
+use super::serdes_error::Error;
+
 /// Interface allows for more generic function signatures.
 pub trait Serializable: Sized {
     fn serialize(&self) -> Vec<u8>;
+
+    fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error>;
 }
 
 /// Macro rules to make it easier to propagate serialization across multiple types.
@@ -9,6 +13,17 @@ macro_rules! impl_serializable {
         impl Serializable for $t {
             fn serialize(&self) -> Vec<u8> {
                 self.to_le_bytes().to_vec()
+            }
+
+            fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
+                target
+                    .get_mut(0..std::mem::size_of::<$t>())
+                    .ok_or(Error::OutOfBounds)
+                    .map(|buf| {
+                        let slice = self.to_le_bytes();
+                        buf.copy_from_slice(&slice);
+                        slice.len()
+                    })
             }
         }
     };
@@ -26,11 +41,13 @@ impl_serializable!(i64);
 /// Serialize boolean values as single-bytes.
 impl Serializable for bool {
     fn serialize(&self) -> Vec<u8> {
-        if *self {
-            1u8.serialize()
-        } else {
-            0u8.serialize()
-        }
+        let byte = if *self { 1u8 } else { 0u8 };
+        byte.serialize()
+    }
+
+    fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
+        let byte = if *self { 1u8 } else { 0u8 };
+        byte.serialize_into(target)
     }
 }
 
@@ -38,11 +55,19 @@ impl Serializable for usize {
     fn serialize(&self) -> Vec<u8> {
         (*self as u64).serialize()
     }
+
+    fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
+        (*self as u64).serialize_into(target)
+    }
 }
 
 impl Serializable for isize {
     fn serialize(&self) -> Vec<u8> {
         (*self as i64).serialize()
+    }
+
+    fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
+        (*self as i64).serialize_into(target)
     }
 }
 
@@ -59,6 +84,19 @@ where
         let mut buffer = Vec::with_capacity(buf_capacity);
         buffer.resize(buf_capacity, 0);
 
+        // This shouldn't ever panic because we just created a buffer that
+        // was big enough.
+        self.serialize_into(&mut buffer).unwrap();
+
+        buffer
+    }
+
+    fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
+        let t_size = std::mem::size_of::<T>();
+        let buf_capacity = t_size * T_COUNT;
+
+        let buffer = target.get_mut(0..buf_capacity).ok_or(Error::OutOfBounds)?;
+
         self.iter().enumerate().for_each(|(index, item)| {
             let start = t_size * index;
             let end = start + t_size;
@@ -66,7 +104,7 @@ where
             buffer[start..end].copy_from_slice(&item.serialize());
         });
 
-        buffer
+        Ok(buffer.len())
     }
 }
 
@@ -90,6 +128,19 @@ where
         let mut buffer = Vec::with_capacity(buf_capacity);
         buffer.resize(buf_capacity, 0);
 
+        self.serialize_into(&mut buffer).unwrap();
+
+        buffer
+    }
+
+    fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
+        const U_SIZE: usize = std::mem::size_of::<usize>();
+        let t_size = std::mem::size_of::<T>();
+        let t_count = self.len();
+        let buf_capacity = t_size * t_count + 2 * U_SIZE;
+
+        let mut buffer = target.get_mut(0..buf_capacity).ok_or(Error::OutOfBounds)?;
+
         buffer[0..U_SIZE].copy_from_slice(&t_count.serialize());
         buffer[U_SIZE..2 * U_SIZE].copy_from_slice(&t_size.serialize());
         self.iter().enumerate().for_each(|(index, item)| {
@@ -98,7 +149,7 @@ where
             buffer[start..end].copy_from_slice(&item.serialize());
         });
 
-        buffer
+        Ok(buffer.len())
     }
 }
 
@@ -109,17 +160,29 @@ where
     fn serialize(&self) -> Vec<u8> {
         self.as_slice().serialize()
     }
+
+    fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
+        self.as_slice().serialize_into(target)
+    }
 }
 
 impl Serializable for &str {
     fn serialize(&self) -> Vec<u8> {
         self.as_bytes().serialize()
     }
+
+    fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
+        self.as_bytes().serialize_into(target)
+    }
 }
 
 impl Serializable for String {
     fn serialize(&self) -> Vec<u8> {
         self.as_bytes().serialize()
+    }
+
+    fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
+        self.as_bytes().serialize_into(target)
     }
 }
 
