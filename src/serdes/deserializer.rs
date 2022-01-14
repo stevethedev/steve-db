@@ -1,6 +1,4 @@
-use crate::engine::serdes::buffer::get_buffer;
-use crate::engine::serdes::error::Error;
-use crate::engine::serdes::{BufReader, Serializable};
+use crate::serdes::{buffer::get_buffer, error::Error, BufReader, Serializable};
 
 /// Interface allows for more generic function signatures.
 pub trait Deserializable: Sized + Serializable {

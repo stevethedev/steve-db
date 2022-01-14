@@ -4,6 +4,7 @@ mod compiler;
 mod data;
 mod engine;
 mod repl;
+mod serdes;
 
 fn main() {
     let (db_tx, db_rx) = channel::<String>();

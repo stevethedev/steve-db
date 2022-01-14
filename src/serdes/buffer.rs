@@ -1,5 +1,5 @@
-use crate::engine::serdes::{Deserializable, Serializable};
-use std::ops::{Index, Range};
+use crate::serdes::{Deserializable, Serializable};
+use std::ops::Range;
 
 /// Allocate a variable-length buffer with a specific size.
 pub fn create_buffer(len: usize) -> Vec<u8> {

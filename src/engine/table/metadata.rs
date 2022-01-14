@@ -1,6 +1,5 @@
 use crate::engine::field::Metadata as FieldMetadata;
-use crate::engine::serdes;
-use crate::engine::serdes::{create_buffer, BufBuilder, BufReader, Error};
+use crate::serdes::{self, BufBuilder, BufReader, Error};
 
 /// Table metadata tells the application how to interact with the table it is associated with.
 #[derive(Debug, PartialEq)]
@@ -69,16 +68,15 @@ impl serdes::Deserializable for Metadata {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::serdes::{Deserializable, Serializable};
+    use crate::data::DataType;
+    use crate::serdes::{Deserializable, Serializable};
 
     #[test]
     fn test_serdes() {
-        let mut field_a = FieldMetadata::default();
+        let mut field_a = FieldMetadata::create(String::from("fieldname"), DataType::Integer);
         field_a.set_is_primary_key(true);
-        field_a.set_name(String::from("fieldname"));
 
-        let mut field_b = FieldMetadata::default();
-        field_b.set_name(String::from("blahblah"));
+        let mut field_b = FieldMetadata::create(String::from("blahblah"), DataType::Char(300));
 
         let md = Metadata {
             name: String::from("Test table name"),
