@@ -1,7 +1,11 @@
-use super::serdes_error::Error;
+use crate::engine::serdes::buffer::get_buffer_mut;
+use crate::engine::serdes::error::Error;
+use crate::engine::serdes::{create_buffer, BufBuilder};
 
 /// Interface allows for more generic function signatures.
 pub trait Serializable: Sized {
+    fn serialize_len(&self) -> usize;
+
     fn serialize(&self) -> Vec<u8>;
 
     fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error>;
@@ -11,19 +15,20 @@ pub trait Serializable: Sized {
 macro_rules! impl_serializable {
     ($t:ty) => {
         impl Serializable for $t {
+            fn serialize_len(&self) -> usize {
+                std::mem::size_of::<$t>()
+            }
+
             fn serialize(&self) -> Vec<u8> {
                 self.to_le_bytes().to_vec()
             }
 
             fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
-                target
-                    .get_mut(0..std::mem::size_of::<$t>())
-                    .ok_or(Error::OutOfBounds)
-                    .map(|buf| {
-                        let slice = self.to_le_bytes();
-                        buf.copy_from_slice(&slice);
-                        slice.len()
-                    })
+                get_buffer_mut(target, 0..self.serialize_len()).map(|buf| {
+                    let slice = self.to_le_bytes();
+                    buf.copy_from_slice(&slice);
+                    slice.len()
+                })
             }
         }
     };
@@ -40,6 +45,10 @@ impl_serializable!(i64);
 
 /// Serialize boolean values as single-bytes.
 impl Serializable for bool {
+    fn serialize_len(&self) -> usize {
+        std::mem::size_of::<u8>()
+    }
+
     fn serialize(&self) -> Vec<u8> {
         let byte = if *self { 1u8 } else { 0u8 };
         byte.serialize()
@@ -52,6 +61,10 @@ impl Serializable for bool {
 }
 
 impl Serializable for usize {
+    fn serialize_len(&self) -> usize {
+        std::mem::size_of::<u64>()
+    }
+
     fn serialize(&self) -> Vec<u8> {
         (*self as u64).serialize()
     }
@@ -62,6 +75,10 @@ impl Serializable for usize {
 }
 
 impl Serializable for isize {
+    fn serialize_len(&self) -> usize {
+        std::mem::size_of::<i64>()
+    }
+
     fn serialize(&self) -> Vec<u8> {
         (*self as i64).serialize()
     }
@@ -77,34 +94,25 @@ impl<T, const T_COUNT: usize> Serializable for [T; T_COUNT]
 where
     T: Serializable,
 {
+    fn serialize_len(&self) -> usize {
+        self.iter()
+            .fold(0, |size, item| size + item.serialize_len())
+    }
+
     fn serialize(&self) -> Vec<u8> {
-        let t_size = std::mem::size_of::<T>();
-        let buf_capacity = t_size * T_COUNT;
-
-        let mut buffer = Vec::with_capacity(buf_capacity);
-        buffer.resize(buf_capacity, 0);
-
-        // This shouldn't ever panic because we just created a buffer that
-        // was big enough.
+        let mut buffer = create_buffer(self.serialize_len());
         self.serialize_into(&mut buffer).unwrap();
-
         buffer
     }
 
     fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
-        let t_size = std::mem::size_of::<T>();
-        let buf_capacity = t_size * T_COUNT;
+        let mut builder = BufBuilder::using(target);
 
-        let buffer = target.get_mut(0..buf_capacity).ok_or(Error::OutOfBounds)?;
+        for item in self.iter() {
+            builder.put(item)?;
+        }
 
-        self.iter().enumerate().for_each(|(index, item)| {
-            let start = t_size * index;
-            let end = start + t_size;
-
-            buffer[start..end].copy_from_slice(&item.serialize());
-        });
-
-        Ok(buffer.len())
+        Ok(builder.cursor())
     }
 }
 
@@ -112,44 +120,36 @@ where
 /// size of the values being serialized, followed by the buffer of
 /// values being serialized.
 ///
-/// +--------------------------+-------------------------+----------+
-/// | number of elements (u64) | size of 1 element (u64) | bytes... |
-/// +--------------------------+-------------------------+----------+
+/// +--------------------------+---------------+----------------+-----+
+/// | number of elements (u64) | first element | second element | ... |
+/// +--------------------------+---------------+----------------+-----+
 impl<T> Serializable for &[T]
 where
     T: Serializable + Sized,
 {
+    fn serialize_len(&self) -> usize {
+        self.len().serialize_len()
+            + self
+                .iter()
+                .fold(0, |size, item| size + item.serialize_len())
+    }
+
     fn serialize(&self) -> Vec<u8> {
-        const U_SIZE: usize = std::mem::size_of::<usize>();
-        let t_size = std::mem::size_of::<T>();
-        let t_count = self.len();
-        let buf_capacity = t_size * t_count + 2 * U_SIZE;
-
-        let mut buffer = Vec::with_capacity(buf_capacity);
-        buffer.resize(buf_capacity, 0);
-
+        let mut buffer = create_buffer(self.serialize_len());
         self.serialize_into(&mut buffer).unwrap();
 
         buffer
     }
 
     fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
-        const U_SIZE: usize = std::mem::size_of::<usize>();
-        let t_size = std::mem::size_of::<T>();
-        let t_count = self.len();
-        let buf_capacity = t_size * t_count + 2 * U_SIZE;
+        let mut builder = BufBuilder::using(target);
+        builder.put(&self.len())?;
 
-        let mut buffer = target.get_mut(0..buf_capacity).ok_or(Error::OutOfBounds)?;
+        for item in self.iter() {
+            builder.put(item)?;
+        }
 
-        buffer[0..U_SIZE].copy_from_slice(&t_count.serialize());
-        buffer[U_SIZE..2 * U_SIZE].copy_from_slice(&t_size.serialize());
-        self.iter().enumerate().for_each(|(index, item)| {
-            let start = (t_size * index + 2 * U_SIZE);
-            let end = start + t_size;
-            buffer[start..end].copy_from_slice(&item.serialize());
-        });
-
-        Ok(buffer.len())
+        Ok(builder.cursor())
     }
 }
 
@@ -157,6 +157,10 @@ impl<T> Serializable for Vec<T>
 where
     T: Serializable,
 {
+    fn serialize_len(&self) -> usize {
+        self.as_slice().serialize_len()
+    }
+
     fn serialize(&self) -> Vec<u8> {
         self.as_slice().serialize()
     }
@@ -167,6 +171,10 @@ where
 }
 
 impl Serializable for &str {
+    fn serialize_len(&self) -> usize {
+        self.as_bytes().serialize_len()
+    }
+
     fn serialize(&self) -> Vec<u8> {
         self.as_bytes().serialize()
     }
@@ -177,6 +185,10 @@ impl Serializable for &str {
 }
 
 impl Serializable for String {
+    fn serialize_len(&self) -> usize {
+        self.as_bytes().serialize_len()
+    }
+
     fn serialize(&self) -> Vec<u8> {
         self.as_bytes().serialize()
     }
@@ -246,7 +258,6 @@ mod tests {
             serialized,
             vec![
                 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // Number of elements
-                0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // Size of each element
                 0xEF, 0xBE, 0xAD, 0xDE, // First element
                 0xAD, 0xDE, 0xEF, 0xBE, // Second element
                 0x78, 0x56, 0x34, 0x12, // Third element
@@ -261,7 +272,6 @@ mod tests {
             serialized,
             vec![
                 12, 0, 0, 0, 0, 0, 0, 0, // -
-                1, 0, 0, 0, 0, 0, 0, 0, // -
                 72, 101, 108, 108, 111, 44, 32, 119, 111, 114, 108, 100, // "Hello, world"
             ]
         );

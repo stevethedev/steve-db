@@ -1,7 +1,9 @@
-use super::serdes_error::Error;
+use crate::engine::serdes::buffer::get_buffer;
+use crate::engine::serdes::error::Error;
+use crate::engine::serdes::{BufReader, Serializable};
 
 /// Interface allows for more generic function signatures.
-pub trait Deserializable: Sized {
+pub trait Deserializable: Sized + Serializable {
     fn deserialize(buffer: &[u8]) -> Result<Self, Error>;
 
     fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
@@ -15,9 +17,7 @@ macro_rules! impl_deserializable {
     ($t:ty) => {
         impl Deserializable for $t {
             fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
-                buffer
-                    .get(0..std::mem::size_of::<$t>())
-                    .ok_or(Error::OutOfBounds)
+                get_buffer(buffer, 0..std::mem::size_of::<$t>())
                     .map(|s| {
                         let mut buf = [0u8; std::mem::size_of::<$t>()];
                         buf.copy_from_slice(s);
@@ -102,52 +102,27 @@ where
     }
 
     fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
-        let t_size: usize = std::mem::size_of::<T>();
-        if self.len() != S || buffer.len() != t_size * S {
-            return Err(Error::OutOfBounds);
+        let mut reader = BufReader::using(buffer);
+        for index in 0..S {
+            self[index] = reader.read()?;
         }
-
-        (0..S)
-            .map(|index| {
-                let start = t_size * index;
-                let end = start + t_size;
-                self[index].deserialize_from(&buffer[start..end])
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-
         Ok(())
     }
 }
 
 /// Deserialize variable-length vectors.
 ///
-/// +--------------------------+-------------------------+----------+
-/// | number of elements (u64) | size of 1 element (u64) | bytes... |
-/// +--------------------------+-------------------------+----------+
+/// +--------------------------+---------------+----------------+-----+
+/// | number of elements (u64) | first element | second element | ... |
+/// +--------------------------+---------------+----------------+-----+
 impl<T> Deserializable for Vec<T>
 where
     T: Deserializable,
 {
     fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
-        const U_SIZE: usize = std::mem::size_of::<usize>();
-
-        let num_elements = usize::deserialize(&buffer.get(0..U_SIZE).ok_or(Error::OutOfBounds)?)?;
-        let element_size =
-            usize::deserialize(&buffer.get(U_SIZE..2 * U_SIZE).ok_or(Error::OutOfBounds)?)?;
-
-        if element_size != std::mem::size_of::<T>() {
-            return Err(Error::InvalidData);
-        }
-
-        let data_buffer = buffer
-            .get(2 * U_SIZE..(2 * U_SIZE + num_elements * element_size))
-            .ok_or(Error::OutOfBounds)?;
-
-        (0..num_elements)
-            .map(|index| {
-                T::deserialize(&data_buffer[(element_size * index)..(element_size * (index + 1))])
-            })
-            .collect()
+        let mut reader = BufReader::using(buffer);
+        let len: usize = reader.read()?;
+        (0..len).map(|_| reader.read()).collect()
     }
 }
 
@@ -201,7 +176,6 @@ mod tests {
     fn deserialize_vec_u32() {
         let deserialized = Vec::<u32>::deserialize(&[
             0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // Number of elements
-            0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // Size of each element
             0xEF, 0xBE, 0xAD, 0xDE, // First element
             0xAD, 0xDE, 0xEF, 0xBE, // Second element
             0x78, 0x56, 0x34, 0x12, // Third element
@@ -217,7 +191,6 @@ mod tests {
     fn deserialize_string() {
         let deserialized = String::deserialize(&[
             12, 0, 0, 0, 0, 0, 0, 0, // -
-            1, 0, 0, 0, 0, 0, 0, 0, // -
             72, 101, 108, 108, 111, 44, 32, 119, 111, 114, 108, 100, // "Hello, world"
         ]);
         assert_eq!(deserialized, Ok(String::from("Hello, world")));
