@@ -1,3 +1,4 @@
+use crate::data::get_timestamp;
 use crate::engine::field::Metadata as FieldMetadata;
 use crate::serdes::{self, BufBuilder, BufReader, Error};
 
@@ -8,6 +9,18 @@ struct Metadata {
     created_at: u64,
     updated_at: u64,
     fields: Vec<FieldMetadata>,
+}
+
+impl Metadata {
+    pub fn create(name: String, fields: Vec<FieldMetadata>) -> Self {
+        let now = get_timestamp();
+        Self {
+            name,
+            created_at: now,
+            updated_at: now,
+            fields,
+        }
+    }
 }
 
 impl serdes::Serializable for Metadata {
