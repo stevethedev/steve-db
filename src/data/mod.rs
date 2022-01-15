@@ -1,4 +1,5 @@
 mod data_types;
+mod instructions;
 mod timestamp;
 
 pub use data_types::DataType;

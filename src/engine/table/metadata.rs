@@ -4,7 +4,7 @@ use crate::serdes::{self, BufBuilder, BufReader, Error};
 
 /// Table metadata tells the application how to interact with the table it is associated with.
 #[derive(Debug, PartialEq)]
-struct Metadata {
+pub struct Metadata {
     name: String,
     created_at: u64,
     updated_at: u64,
@@ -20,6 +20,10 @@ impl Metadata {
             updated_at: now,
             fields,
         }
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
     }
 }
 
@@ -89,7 +93,7 @@ mod tests {
         let mut field_a = FieldMetadata::create(String::from("fieldname"), DataType::Integer);
         field_a.set_is_primary_key(true);
 
-        let mut field_b = FieldMetadata::create(String::from("blahblah"), DataType::Char(300));
+        let field_b = FieldMetadata::create(String::from("blahblah"), DataType::Char(300));
 
         let md = Metadata {
             name: String::from("Test table name"),
