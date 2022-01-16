@@ -99,7 +99,8 @@ where
 
     fn serialize(&self) -> Vec<u8> {
         let mut buffer = create_buffer(self.serialize_len());
-        self.serialize_into(&mut buffer).unwrap();
+        self.serialize_into(&mut buffer)
+            .expect("Buffer should be exactly the right size");
         buffer
     }
 
@@ -134,7 +135,8 @@ where
 
     fn serialize(&self) -> Vec<u8> {
         let mut buffer = create_buffer(self.serialize_len());
-        self.serialize_into(&mut buffer).unwrap();
+        self.serialize_into(&mut buffer)
+            .expect("Buffer should be exactly the right size");
 
         buffer
     }
@@ -193,6 +195,36 @@ impl Serializable for String {
 
     fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
         self.as_bytes().serialize_into(target)
+    }
+}
+
+impl<T> Serializable for Option<T>
+where
+    T: Serializable,
+{
+    fn serialize_len(&self) -> usize {
+        1 + match self {
+            Some(value) => value.serialize_len(),
+            None => 0,
+        }
+    }
+
+    fn serialize(&self) -> Vec<u8> {
+        let mut buffer = create_buffer(self.serialize_len());
+        self.serialize_into(&mut buffer)
+            .expect("Buffer should be exactly the right size");
+        buffer
+    }
+
+    fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
+        let mut builder = BufBuilder::using(target);
+
+        match self {
+            Some(value) => builder.put(&true)?.put(value)?,
+            None => builder.put(&false)?,
+        };
+
+        Ok(builder.cursor())
     }
 }
 

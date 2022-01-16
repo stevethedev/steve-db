@@ -133,6 +133,20 @@ impl Deserializable for String {
     }
 }
 
+impl<T> Deserializable for Option<T>
+where
+    T: Deserializable,
+{
+    fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
+        let mut reader = BufReader::using(buffer);
+        Ok(if reader.read()? {
+            Some(reader.read::<T>()?)
+        } else {
+            None
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

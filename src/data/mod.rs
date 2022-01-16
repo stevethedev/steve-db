@@ -1,6 +1,14 @@
 mod data_types;
+mod database;
+mod field;
 mod instructions;
+mod role;
+mod table;
 mod timestamp;
 
 pub use data_types::DataType;
+pub use database::Database;
+pub use field::Field;
+pub use role::Role;
+pub use table::Table;
 pub use timestamp::get_timestamp;

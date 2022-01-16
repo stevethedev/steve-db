@@ -18,16 +18,14 @@ fn main() {
     let db_thread = std::thread::spawn(move || {
         println!("Started database thread");
         while let Some(message) = db_rx.iter().next() {
-            println!("Message: {}", message);
-            repl_tx.send(String::from("Message received"));
+            crate::engine::run_query(message);
+            if let Err(err) = repl_tx.send(String::from("Message received")) {
+                eprintln!("Error: {:?}", err);
+            }
         }
         println!("Closing database thread");
     });
 
-    if let Err(err) = repl_thread.join() {
-        eprintln!("Error: {:?}", err);
-    }
-    if let Err(err) = db_thread.join() {
-        eprintln!("Error: {:?}", err);
-    }
+    db_thread.join().expect("DB Thread panicked");
+    repl_thread.join().expect("REPL Thread panicked");
 }

@@ -1,0 +1,368 @@
+use std::iter::Peekable;
+use std::str::Chars;
+
+/// Meaningful grammar tokens
+#[derive(PartialEq, Debug)]
+pub enum Token {
+    /// *
+    Asterisk,
+
+    /// (
+    LeftParen,
+
+    /// )
+    RightParen,
+
+    /// ,
+    Comma,
+
+    /// ;
+    Semicolon,
+
+    /// =
+    Equal,
+
+    /// <
+    LessThan,
+
+    /// <=
+    LessThanEqual,
+
+    /// >
+    GreaterThan,
+
+    /// >=
+    GreaterThanEqual,
+
+    /// <>
+    NotEqual,
+
+    /// Special keywords with specific meaning
+    Reserved(Reserved),
+
+    /// Identifiers for tables, columns, etc.
+    Identifier(Identifier),
+
+    /// Values for literals
+    Literal(Literal),
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Literal {
+    String(String),
+    Integer(i64),
+}
+
+impl Into<Token> for Literal {
+    fn into(self) -> Token {
+        Token::Literal(self)
+    }
+}
+
+impl From<String> for Literal {
+    fn from(s: String) -> Self {
+        Self::String(s)
+    }
+}
+
+impl From<&str> for Literal {
+    fn from(s: &str) -> Self {
+        s.to_string().into()
+    }
+}
+
+impl From<i64> for Literal {
+    fn from(i: i64) -> Self {
+        Self::Integer(i)
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Identifier {
+    Simple(String),
+    Compound(String, String),
+}
+
+impl Into<Token> for Identifier {
+    fn into(self) -> Token {
+        Token::Identifier(self)
+    }
+}
+
+#[derive(PartialEq, Debug)]
+pub enum Reserved {
+    Create,
+    Alter,
+    Drop,
+    Rename,
+    To,
+    Database,
+    Owner,
+    Role,
+    Password,
+    Table,
+    Primary,
+    Key,
+    Add,
+    Column,
+    Integer,
+    Char,
+    Insert,
+    Into,
+    Values,
+    Select,
+    From,
+    Where,
+    Join,
+    On,
+    Inner,
+    Left,
+    Right,
+    Outer,
+    Cross,
+    Update,
+    Set,
+    Delete,
+}
+
+impl Into<Token> for Reserved {
+    fn into(self) -> Token {
+        Token::Reserved(self)
+    }
+}
+
+impl TryFrom<&str> for Reserved {
+    type Error = ();
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        match value.to_lowercase().as_str() {
+            "create" => Ok(Self::Create),
+            "alter" => Ok(Self::Alter),
+            "drop" => Ok(Self::Drop),
+            "rename" => Ok(Self::Rename),
+            "to" => Ok(Self::To),
+            "database" => Ok(Self::Database),
+            "owner" => Ok(Self::Owner),
+            "role" => Ok(Self::Role),
+            "password" => Ok(Self::Password),
+            "table" => Ok(Self::Table),
+            "primary" => Ok(Self::Primary),
+            "key" => Ok(Self::Key),
+            "add" => Ok(Self::Add),
+            "column" => Ok(Self::Column),
+            "integer" => Ok(Self::Integer),
+            "char" => Ok(Self::Char),
+            "insert" => Ok(Self::Insert),
+            "into" => Ok(Self::Into),
+            "values" => Ok(Self::Values),
+            "select" => Ok(Self::Select),
+            "from" => Ok(Self::From),
+            "where" => Ok(Self::Where),
+            "join" => Ok(Self::Join),
+            "on" => Ok(Self::On),
+            "inner" => Ok(Self::Inner),
+            "left" => Ok(Self::Left),
+            "right" => Ok(Self::Right),
+            "outer" => Ok(Self::Outer),
+            "cross" => Ok(Self::Cross),
+            "update" => Ok(Self::Update),
+            "set" => Ok(Self::Set),
+            "delete" => Ok(Self::Delete),
+            _ => Err(()),
+        }
+    }
+}
+
+#[derive(PartialEq, Debug)]
+pub enum Error {
+    InvalidCharacter(String),
+}
+
+pub fn lex(source: String) -> Result<Vec<Token>, Error> {
+    let mut chars = source.chars().peekable();
+    let mut tokens = vec![];
+
+    while let Some(c) = chars.peek() {
+        if c.is_whitespace() {
+            chars.next();
+            continue;
+        }
+        tokens.push(lex_next_token(&mut chars)?);
+    }
+
+    Ok(tokens)
+}
+
+fn lex_next_token(chars: &mut Peekable<Chars>) -> Result<Token, Error> {
+    Ok(match chars.next() {
+        Some('*') => Token::Asterisk,
+        Some('(') => Token::LeftParen,
+        Some(')') => Token::RightParen,
+        Some(',') => Token::Comma,
+        Some(';') => Token::Semicolon,
+        Some('=') => Token::Equal,
+        Some('<') => match chars.peek() {
+            Some('>') => {
+                chars.next();
+                Token::NotEqual
+            }
+            Some('=') => {
+                chars.next();
+                Token::LessThanEqual
+            }
+            _ => Token::LessThan,
+        },
+        Some('>') => match chars.peek() {
+            Some('=') => {
+                chars.next();
+                Token::GreaterThanEqual
+            }
+            _ => Token::GreaterThan,
+        },
+        Some('"') => lex_string(chars)?,
+        Some(c) if c == '-' || c == '+' || c.is_numeric() => lex_number(chars, c)?,
+        Some(c) if c.is_alphabetic() => lex_word(chars, c)?,
+        Some(c) => {
+            return Err(Error::InvalidCharacter(format!(
+                "Charcode {}: {}",
+                c,
+                String::from(c)
+            )))
+        }
+        None => return Err(Error::InvalidCharacter(String::from("<EOF>"))),
+    })
+}
+
+fn lex_string(chars: &mut Peekable<Chars>) -> Result<Token, Error> {
+    let mut token = vec![];
+
+    while let Some(char) = chars.next() {
+        match char {
+            '\\' => token.push(chars.next().ok_or(Error::InvalidCharacter(String::from(
+                "after escaped character",
+            )))?),
+            '"' => {
+                break;
+            }
+            c => token.push(c),
+        }
+    }
+
+    let s: String = token.into_iter().collect();
+    Ok(Literal::from(s).into())
+}
+
+fn lex_number(chars: &mut Peekable<Chars>, first: char) -> Result<Token, Error> {
+    let mut token = vec![first];
+
+    while let Some(digit) = chars.next_if(|&d| d.is_numeric() && d != ';') {
+        token.push(digit);
+    }
+
+    let s_number: String = token.into_iter().collect();
+    let i_number: i64 = s_number
+        .parse()
+        .map_err(|_| Error::InvalidCharacter(String::from("while parsing number")))?;
+    Ok(Literal::from(i_number).into())
+}
+
+fn lex_word(chars: &mut Peekable<Chars>, first: char) -> Result<Token, Error> {
+    let mut token = vec![first];
+
+    while let Some(char) = chars.next_if(|&c| c.is_alphanumeric() || c == '_' || c == '.') {
+        match char {
+            '.' => {
+                return match lex_next_token(chars)? {
+                    Token::Identifier(Identifier::Simple(simple)) => {
+                        Ok(Identifier::Compound(token.into_iter().collect(), simple).into())
+                    }
+                    c => Err(Error::InvalidCharacter(format!("split-word: {:?}", c))),
+                }
+            }
+            '_' => token.push(char),
+            c if c.is_alphanumeric() => token.push(char),
+            c => return Err(Error::InvalidCharacter(format!("word: {:?}", c))),
+        }
+    }
+
+    let word: String = token.into_iter().collect();
+    match Reserved::try_from(word.as_str()) {
+        Ok(reserved) => Ok(reserved.into()),
+        _ => Ok(Identifier::Simple(word).into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lex_word() {
+        let input = String::from("create database foo;");
+        let expected = vec![
+            Reserved::Create.into(),
+            Reserved::Database.into(),
+            Identifier::Simple("foo".into()).into(),
+            Token::Semicolon,
+        ];
+        let actual = lex(input);
+        assert_eq!(actual, Ok(expected));
+    }
+
+    #[test]
+    fn lex_tokens() {
+        let input_string =
+            String::from("() , = < <= > >= <> CREATE \"Hello, world! \\\" foo bar\" 12345");
+        let expected = vec![
+            Token::LeftParen,
+            Token::RightParen,
+            Token::Comma,
+            Token::Equal,
+            Token::LessThan,
+            Token::LessThanEqual,
+            Token::GreaterThan,
+            Token::GreaterThanEqual,
+            Token::NotEqual,
+            Token::Reserved(Reserved::Create),
+            Token::Literal(Literal::from("Hello, world! \" foo bar")),
+            Token::Literal(Literal::from(12345)),
+        ];
+        let actual = lex(input_string);
+        assert_eq!(actual, Ok(expected));
+    }
+
+    #[test]
+    fn lex_select() {
+        let input_string =
+            String::from("SELECT * FROM table_a INNER JOIN table_b ON table_a.foo = table_b.bar WHERE table_b.baz = 7;");
+        let expected = vec![
+            Token::Reserved(Reserved::Select),
+            Token::Asterisk,
+            Token::Reserved(Reserved::From),
+            Token::Identifier(Identifier::Simple(String::from("table_a"))),
+            Token::Reserved(Reserved::Inner),
+            Token::Reserved(Reserved::Join),
+            Token::Identifier(Identifier::Simple(String::from("table_b"))),
+            Token::Reserved(Reserved::On),
+            Token::Identifier(Identifier::Compound(
+                String::from("table_a"),
+                String::from("foo"),
+            )),
+            Token::Equal,
+            Token::Identifier(Identifier::Compound(
+                String::from("table_b"),
+                String::from("bar"),
+            )),
+            Token::Reserved(Reserved::Where),
+            Token::Identifier(Identifier::Compound(
+                String::from("table_b"),
+                String::from("baz"),
+            )),
+            Token::Equal,
+            Token::Literal(7.into()),
+            Token::Semicolon,
+        ];
+
+        assert_eq!(lex(input_string), Ok(expected));
+    }
+}

@@ -7,7 +7,7 @@ pub fn start(tx: Sender<String>, rx: Receiver<String>) {
             Err(err) => {
                 eprintln!("Unexpected error: {}", err);
                 break;
-            },
+            }
             Ok(user_input) => user_input,
         };
 
@@ -19,7 +19,9 @@ pub fn start(tx: Sender<String>, rx: Receiver<String>) {
 
         if let Some('.') = trimmed.chars().next() {
             match trimmed {
-                ".quit" => { break; }
+                ".quit" => {
+                    break;
+                }
                 msg => {
                     println!("Invalid command: {}", msg);
                     continue;
@@ -27,8 +29,12 @@ pub fn start(tx: Sender<String>, rx: Receiver<String>) {
             }
         }
 
-        tx.send(user_input);
-        rx.recv().map(|val| println!("{}", val));
+        if let Err(err) = tx.send(user_input) {
+            eprintln!("Error: {:?}", err);
+        }
+        if let Err(err) = rx.recv().map(|val| println!("{}", val)) {
+            eprintln!("Error: {:?}", err);
+        }
     }
 }
 

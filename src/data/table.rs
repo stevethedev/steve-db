@@ -1,23 +1,26 @@
 use crate::data::get_timestamp;
-use crate::engine::field::Metadata as FieldMetadata;
+use crate::data::Field;
 use crate::serdes::{self, BufBuilder, BufReader, Error};
 
 /// Table metadata tells the application how to interact with the table it is associated with.
 #[derive(Debug, PartialEq)]
-pub struct Metadata {
+pub struct Table {
     name: String,
     created_at: u64,
     updated_at: u64,
-    fields: Vec<FieldMetadata>,
+    /// References the index of the field in the `fields` vector.
+    primary_key: Vec<u64>,
+    fields: Vec<Field>,
 }
 
-impl Metadata {
-    pub fn create(name: String, fields: Vec<FieldMetadata>) -> Self {
+impl Table {
+    pub fn create(name: String, fields: Vec<Field>, primary_key: Vec<u64>) -> Self {
         let now = get_timestamp();
         Self {
             name,
             created_at: now,
             updated_at: now,
+            primary_key,
             fields,
         }
     }
@@ -25,13 +28,22 @@ impl Metadata {
     pub fn name(&self) -> &str {
         &self.name
     }
+
+    pub fn fields(&self) -> &[Field] {
+        self.fields.as_slice()
+    }
+
+    pub fn primary_key(&self) -> &[u64] {
+        self.primary_key.as_slice()
+    }
 }
 
-impl serdes::Serializable for Metadata {
+impl serdes::Serializable for Table {
     fn serialize_len(&self) -> usize {
         self.name.serialize_len()
             + self.created_at.serialize_len()
             + self.updated_at.serialize_len()
+            + self.primary_key.serialize_len()
             + self.fields.serialize_len()
     }
 
@@ -54,13 +66,14 @@ impl serdes::Serializable for Metadata {
             .put(&self.name)?
             .put(&self.created_at)?
             .put(&self.updated_at)?
+            .put(&self.primary_key)?
             .put(&self.fields)?;
 
         Ok(builder.cursor())
     }
 }
 
-impl serdes::Deserializable for Metadata {
+impl serdes::Deserializable for Table {
     fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
         let mut reader = BufReader::using(buffer);
 
@@ -68,6 +81,7 @@ impl serdes::Deserializable for Metadata {
             name: reader.read()?,
             created_at: reader.read()?,
             updated_at: reader.read()?,
+            primary_key: reader.read()?,
             fields: reader.read()?,
         })
     }
@@ -77,6 +91,7 @@ impl serdes::Deserializable for Metadata {
             .read_into(&mut self.name)?
             .read_into(&mut self.created_at)?
             .read_into(&mut self.updated_at)?
+            .read_into(&mut self.primary_key)?
             .read_into(&mut self.fields)?;
         Ok(())
     }
@@ -90,20 +105,19 @@ mod tests {
 
     #[test]
     fn test_serdes() {
-        let mut field_a = FieldMetadata::create(String::from("fieldname"), DataType::Integer);
-        field_a.set_is_primary_key(true);
-
-        let field_b = FieldMetadata::create(String::from("blahblah"), DataType::Char(300));
-
-        let md = Metadata {
+        let md = Table {
             name: String::from("Test table name"),
             created_at: 0xDEADBEEF,
             updated_at: 0xDEADBEEF00000000,
-            fields: vec![field_a, field_b],
+            primary_key: vec![0],
+            fields: vec![
+                Field::create(String::from("fieldname"), DataType::Integer),
+                Field::create(String::from("blahblah"), DataType::Char(300)),
+            ],
         };
 
         let serialized = md.serialize();
-        let deserialized = Metadata::deserialize(&serialized);
+        let deserialized = Table::deserialize(&serialized);
 
         assert_eq!(deserialized, Ok(md));
     }

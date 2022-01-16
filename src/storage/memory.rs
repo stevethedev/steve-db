@@ -7,26 +7,24 @@ pub struct MemoryTableManager {
 }
 
 impl TableManager for MemoryTableManager {
+    fn write_table_md(&mut self, table: &str, buffer: Vec<u8>) -> Result<()> {
+        *self.storage.entry(table.to_string()).or_insert(vec![]) = buffer;
+        Ok(())
+    }
+
     fn read_table_md(&mut self, table: &str) -> Result<Vec<u8>> {
         self.storage
             .get(table)
             .ok_or(super::Error::ReadError)
             .map(|x| x.to_vec())
     }
-
-    fn write_table_md(&mut self, table: &str, buffer: Vec<u8>) -> Result<()> {
-        *self.storage.entry(table.to_string()).or_insert(vec![]) = buffer;
-        Ok(())
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::DataType;
-    use crate::engine::field::Metadata as FieldMetadata;
+    use crate::data::{DataType, Field as FieldMetadata, Table as TableMetadata};
     use crate::engine::storage::Error;
-    use crate::engine::table::Metadata as TableMetadata;
     use crate::serdes::Serializable;
 
     #[test]
@@ -43,6 +41,7 @@ mod tests {
                 FieldMetadata::create(String::from("field_a"), DataType::Integer),
                 FieldMetadata::create(String::from("field_b"), DataType::Integer),
             ],
+            vec![],
         );
         let mut mgr = MemoryTableManager::default();
         let result = mgr.write_table_md(table_md.name(), table_md.serialize());
