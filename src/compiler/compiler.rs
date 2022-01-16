@@ -1,20 +1,10 @@
-pub fn compile(source: String) {
-    let tokens = match super::lex(source) {
-        Ok(t) => t,
-        Err(err) => {
-            eprintln!("Lexing Error: {:?}", err);
-            return;
-        }
-    };
-    println!("{:?}", tokens);
+use crate::data::Instruction;
 
-    let commands = match super::parse(tokens) {
-        Ok(c) => c,
-        Err(err) => {
-            eprintln!("Parsing Error: {:?}", err);
-            return;
-        }
-    };
+pub fn compile(source: String) -> Result<Vec<Instruction>, String> {
+    let tokens = super::lex(source).map_err(|err| format!("Lexing error: {:?}", err))?;
+    let commands = super::parse(tokens).map_err(|err| format!("Parsing error: {:?}", err))?;
+    let instructions =
+        super::generate(commands).map_err(|err| format!("Generating error: {:?}", err))?;
 
-    println!("{:?}", commands);
+    Ok(instructions)
 }

@@ -7,5 +7,5 @@ mod parser;
 mod table_builder;
 mod util;
 
-pub use command::{Command, Creatable};
+pub use command::{Command, Creatable, Showable};
 pub use parser::parse;

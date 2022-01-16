@@ -3,6 +3,7 @@ use crate::data::{Database, Role, Table};
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
+    Show(Showable),
     Create(Creatable),
     Ident(Identifier),
 }
@@ -12,6 +13,13 @@ pub enum Creatable {
     Database(Database),
     Role(Role),
     Table(Table),
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Showable {
+    Database,
+    Role,
+    Table,
 }
 
 impl From<Creatable> for Command {

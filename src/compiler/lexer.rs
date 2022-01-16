@@ -123,6 +123,7 @@ pub enum Reserved {
     Update,
     Set,
     Delete,
+    Show,
 }
 
 impl Into<Token> for Reserved {
@@ -168,6 +169,7 @@ impl TryFrom<&str> for Reserved {
             "update" => Ok(Self::Update),
             "set" => Ok(Self::Set),
             "delete" => Ok(Self::Delete),
+            "show" => Ok(Self::Show),
             _ => Err(()),
         }
     }

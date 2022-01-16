@@ -1,3 +1,9 @@
+use crate::data::{Database, Table};
+
 pub enum Instruction {
-    ReadTable(String),
+    CreateDatabase(Database),
+    ShowDatabases,
+
+    CreateTable(Table),
+    ShowTables,
 }

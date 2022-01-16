@@ -1,10 +1,13 @@
+use crate::storage::MemoryManager;
 use std::sync::mpsc::channel;
 
 mod compiler;
 mod data;
 mod engine;
+mod executor;
 mod repl;
 mod serdes;
+mod storage;
 
 fn main() {
     let (db_tx, db_rx) = channel::<String>();
@@ -16,9 +19,10 @@ fn main() {
         println!("Closed REPL thread");
     });
     let db_thread = std::thread::spawn(move || {
+        let mut storage_mgr = MemoryManager::default();
         println!("Started database thread");
         while let Some(message) = db_rx.iter().next() {
-            crate::engine::run_query(message);
+            crate::engine::run_query(&mut storage_mgr, message);
             if let Err(err) = repl_tx.send(String::from("Message received")) {
                 eprintln!("Error: {:?}", err);
             }

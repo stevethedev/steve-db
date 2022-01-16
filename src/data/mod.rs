@@ -9,6 +9,7 @@ mod timestamp;
 pub use data_types::DataType;
 pub use database::Database;
 pub use field::Field;
+pub use instructions::Instruction;
 pub use role::Role;
 pub use table::Table;
 pub use timestamp::get_timestamp;

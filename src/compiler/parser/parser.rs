@@ -1,9 +1,9 @@
 use super::error::{Error, Result};
-use crate::compiler::parser::command::Command;
+use crate::compiler::parser::command::{Command, Showable};
 use crate::compiler::parser::create_database::parse_create_database;
 use crate::compiler::parser::create_role::parse_create_role;
 use crate::compiler::parser::create_table::parse_create_table;
-use crate::compiler::parser::util::next_token;
+use crate::compiler::parser::util::{expect_token, next_token};
 use crate::compiler::{Reserved, Token};
 use crate::data::{DataType, Table};
 use std::iter::Peekable;
@@ -29,6 +29,7 @@ where
     match next_token(tokens)? {
         Token::Reserved(reserved) => match reserved {
             Reserved::Create => parse_create(tokens),
+            Reserved::Show => parse_show(tokens),
             _ => unimplemented!(),
         },
         _ => unimplemented!(),
@@ -48,6 +49,25 @@ where
             token
         ))),
     }
+}
+
+fn parse_show<T>(tokens: &mut Peekable<T>) -> Result<Command>
+where
+    T: Iterator<Item = Token>,
+{
+    let command = match next_token(tokens)? {
+        Token::Reserved(Reserved::Database) => Command::Show(Showable::Database),
+        Token::Reserved(Reserved::Table) => Command::Show(Showable::Table),
+        Token::Reserved(Reserved::Role) => Command::Show(Showable::Role),
+        token => {
+            return Err(Error::InvalidToken(format!(
+                "expected a DATABASE, ROLE, or TABLE, but found {:?}",
+                token
+            )))
+        }
+    };
+    expect_token(tokens, Token::Semicolon)?;
+    Ok(command)
 }
 
 #[cfg(test)]
