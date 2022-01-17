@@ -2,7 +2,7 @@ use crate::data::DataType;
 use crate::serdes::{create_buffer, BufBuilder, BufReader, Deserializable, Error, Serializable};
 
 /// Describes field metadata for the application.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Field {
     name: String,
     data_type: DataType,

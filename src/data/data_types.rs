@@ -6,6 +6,58 @@ pub enum DataType {
     Char(u64),
 }
 
+#[derive(Debug, PartialEq)]
+pub enum DataValue {
+    Integer(i64),
+    String(String),
+}
+
+impl DataType {
+    pub fn deserialize_value(&self, buffer: &[u8]) -> Result<Option<DataValue>, Error> {
+        match self {
+            DataType::Integer => Ok(Some(DataValue::Integer(i64::deserialize(buffer)?))),
+            DataType::Char(width) => {
+                let slice = buffer.get(0..(*width as usize)).ok_or(Error::InvalidData)?;
+                // Truncate the zeroes at the end of the string, since they're _almost certainly_ non-deliberate.
+                let end = slice
+                    .iter()
+                    .enumerate()
+                    .rfind(|(id, &c)| c != 0u8)
+                    .map(|(id, _)| id)
+                    .ok_or(Error::ConversionError)?;
+                let bytes = slice[0..end].to_vec();
+                String::from_utf8(bytes);
+                Ok(Some(DataValue::String(String::deserialize(buffer)?)))
+            }
+        }
+    }
+
+    pub fn serialize_value(&self, buffer: &mut [u8], data_value: DataValue) -> Result<(), Error> {
+        match (self, data_value) {
+            (DataType::Integer, DataValue::Integer(value)) => {
+                value.serialize_into(buffer)?;
+            }
+            (DataType::Char(width), DataValue::String(value)) => {
+                // Prevent an overflow.
+                if value.len() >= *width as usize {
+                    return Err(Error::InvalidData);
+                }
+                // Zero-out a fixed-width slice and copy in the new values.
+                let mut target = vec![0; *width as usize];
+                target.copy_from_slice(value.as_bytes());
+                // Then copy the formatted string over.
+                buffer
+                    .get_mut(0..(*width as usize))
+                    .ok_or(Error::OutOfBounds)?
+                    .copy_from_slice(&target);
+            }
+            _ => return Err(Error::ConversionError),
+        }
+
+        Ok(())
+    }
+}
+
 type SerializedDataType = (u8, u64);
 
 impl DataType {
