@@ -1,0 +1,64 @@
+use std::sync::mpsc::{channel, Receiver, SendError, Sender};
+
+/// This function accepts a worker function that provides a bottle-neck to a
+/// managed resource. Only one instance of the worker is started, and client
+/// code interacts with it by providing a short-lived response-channel and a
+/// function parameter.
+///
+/// ## Parameters
+///
+/// - `worker` is the managed worker to start.
+///
+/// ## Returns
+///
+/// - A tuple where the first value is the `join` function and the second
+///   value is a `Sender`. That `Sender` accepts a tuple where the first
+///   value is a `Sender` that will be used to transmit the value to a
+///   corresponding `Receiver`, while the second is the value to pass into
+///   the worker function.
+pub fn manage_worker<TRequest, TResponse>(
+    worker: impl 'static + Send + Fn(TRequest) -> TResponse,
+) -> (
+    impl FnOnce() -> std::thread::Result<()>,
+    Sender<(Sender<TResponse>, TRequest)>,
+)
+where
+    TRequest: 'static + Send + Sync,
+    TResponse: 'static + Send + Sync,
+{
+    let (sender, receiver) = channel::<(Sender<TResponse>, TRequest)>();
+    let (stop_sender, stop_receiver) = channel::<()>();
+
+    let handle = std::thread::spawn(move || loop {
+        if let Ok(_) = stop_receiver.try_recv() {
+            break;
+        }
+
+        if let Ok((responder, request)) = receiver.try_recv() {
+            let response = worker(request);
+            responder.send(response);
+        }
+    });
+
+    let terminator = move || {
+        stop_sender.send(());
+        handle.join()
+    };
+
+    (terminator, sender)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_workers() {
+        let (join, request) = manage_worker(|request| request);
+        let (tx, rx) = channel();
+        request.send((tx, 5));
+        let result = rx.recv();
+        assert_eq!(result, Ok(5));
+        join();
+    }
+}

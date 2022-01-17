@@ -8,6 +8,7 @@ mod executor;
 mod repl;
 mod serdes;
 mod storage;
+mod worker;
 
 fn main() {
     let (db_tx, db_rx) = channel::<String>();
