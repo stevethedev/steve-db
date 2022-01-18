@@ -1,5 +1,26 @@
-use crate::data::DataType;
+use crate::data::{DataType, DataValue};
 use crate::serdes::{create_buffer, BufBuilder, BufReader, Deserializable, Error, Serializable};
+
+pub fn serialize_field_values(fields: &[Field], values: &[DataValue]) -> Option<Vec<u8>> {
+    if fields.len() != values.len() {
+        return None;
+    }
+
+    fields
+        .iter()
+        .zip(values.iter())
+        .fold(Some(vec![]), |mut acc, (field, value)| match acc {
+            None => None,
+            Some(mut acc) => {
+                if let Ok(mut buffer) = field.data_type().serialize_value(value) {
+                    acc.append(&mut buffer);
+                    Some(acc)
+                } else {
+                    None
+                }
+            }
+        })
+}
 
 /// Describes field metadata for the application.
 #[derive(Clone, Debug, PartialEq)]

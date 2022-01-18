@@ -13,6 +13,8 @@ pub enum StorageRequest {
     WriteTableMetadata { table: String, buffer: Vec<u8> },
     ReadTableMetadata { table: String },
     ReadTableNames,
+
+    AddRecord { table: String, buffer: Vec<u8> },
 }
 
 #[derive(Debug, PartialEq)]
@@ -23,6 +25,23 @@ pub enum StorageResponse {
 
 pub type StorageReceiver = Receiver<Result<StorageResponse>>;
 
+/// Launches a worker thread to handle the system I/O.
+///
+/// This is _basically_ the Actor Model. It may not be entirely necessary in
+/// a project like this, but it solves two problems for this application:
+///
+///   1. *Multiple references.* This is a Rust program. The StorageManager
+///      cannot share references to itself the same way that, say, a C++
+///      Program could. I did not want to create a broker that handed out
+///      pointers, so I moved the StorageManager into a thread and simulate
+///      a microservice within the application. It solved the problem, and
+///      didn't require any major re-scaffolding of the architecture.
+///
+///   2. *Concurrency.* Strictly speaking, concurrency isn't necessary in
+///      a database. However, given the way I've chosen to structure the
+///      RecordIterator types, this gave me a safe way to move I/O tasks
+///      or other potentially-computationally-heavy jobs away from the
+///      user-facing code.
 pub fn start_workers(
     mut storage_manager: impl 'static + StorageManager + Send + Sync,
 ) -> (
@@ -62,6 +81,10 @@ pub fn start_workers(
                 .list_table_names()
                 .map(|data| data.serialize())
                 .map(StorageResponse::Bytes),
+
+            StorageRequest::AddRecord { table, buffer } => sm
+                .add_record(&table, buffer)
+                .map(|_| StorageResponse::Empty),
         }
     })
 }

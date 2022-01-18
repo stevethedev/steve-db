@@ -1,4 +1,5 @@
 use crate::data::Field;
+use std::ops::Range;
 use std::slice::Iter;
 
 #[derive(PartialEq, Debug)]
@@ -10,7 +11,7 @@ pub enum Error {
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// The `StorageManager` trait ensures that the storage providers have been implemented.
-pub trait StorageManager: TableManager + DatabaseManager {}
+pub trait StorageManager: TableManager + DatabaseManager + RecordManager {}
 
 /// The `DatabaseManager` trait defines the interface for managing databases in storage.
 pub trait DatabaseManager {
@@ -25,8 +26,6 @@ pub trait DatabaseManager {
 
 /// The `TableManager` trait defines the interface for managing tables in storage.
 pub trait TableManager {
-    // type TRecordIterator: Iterator<Item = Vec<u8>>;
-
     /// Writes table metadata into the table's metadata storage.
     fn write_table_md(&mut self, table: &str, buffer: Vec<u8>) -> Result<()>;
 
@@ -35,6 +34,8 @@ pub trait TableManager {
     fn read_table_md(&mut self, table: &str) -> Result<Vec<u8>>;
 
     fn list_table_names(&mut self) -> Result<Vec<String>>;
+}
 
-    // fn row_iter(&mut self, table: &str) -> Self::TRecordIterator;
+pub trait RecordManager {
+    fn add_record(&mut self, table: &str, buffer: Vec<u8>) -> Result<()>;
 }

@@ -10,7 +10,7 @@ pub use intersect::IntersectRecordIterator;
 pub use simple::SimpleRecordIterator;
 pub use union::UnionRecordIterator;
 
-use crate::data::{DataType, Field};
+use crate::data::{DataType, DataValue, Field};
 use crate::serdes::Serializable;
 
 /// The `RecordIterator` trait provides the interface for retrieving records

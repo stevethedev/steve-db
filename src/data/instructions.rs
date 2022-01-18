@@ -1,4 +1,4 @@
-use crate::data::{Database, Table};
+use crate::data::{DataValue, Database, Field, Table};
 
 pub enum Instruction {
     ShowDatabases,
@@ -9,5 +9,14 @@ pub enum Instruction {
     ShowTable(String),
     CreateTable(String, Vec<u8>),
 
-    Read { table: String },
+    Put {
+        fields: Vec<Field>,
+        values: Vec<Vec<u8>>,
+    },
+    Read {
+        table: String,
+    },
+    Write {
+        table: String,
+    },
 }

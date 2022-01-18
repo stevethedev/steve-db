@@ -3,6 +3,7 @@ use crate::compiler::parser::command::{Command, Showable};
 use crate::compiler::parser::create_database::parse_create_database;
 use crate::compiler::parser::create_role::parse_create_role;
 use crate::compiler::parser::create_table::parse_create_table;
+use crate::compiler::parser::insert_into::parse_insert;
 use crate::compiler::parser::util::{expect_token, next_token};
 use crate::compiler::{Reserved, Token};
 use crate::data::{DataType, Table};
@@ -30,6 +31,10 @@ where
         Token::Reserved(reserved) => match reserved {
             Reserved::Create => parse_create(tokens),
             Reserved::Show => parse_show(tokens),
+            Reserved::Insert => parse_insert(tokens),
+            Reserved::Select => Ok(Command::Select {
+                table: "table".into(),
+            }),
             _ => unimplemented!(),
         },
         _ => unimplemented!(),

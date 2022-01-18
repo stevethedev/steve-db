@@ -6,10 +6,29 @@ pub enum DataType {
     Char(u64),
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum DataValue {
     Integer(i64),
     String(String),
+}
+
+impl Into<DataValue> for DataType {
+    fn into(self) -> DataValue {
+        match self {
+            Self::Integer => DataValue::Integer(0),
+            Self::Char(len) => DataValue::String(String::with_capacity(len as usize)),
+        }
+    }
+}
+
+/// This is useful for getting a data-value.
+impl Into<DataType> for DataValue {
+    fn into(self) -> DataType {
+        match self {
+            Self::Integer(_) => DataType::Integer,
+            Self::String(s) => DataType::Char(s.len() as u64),
+        }
+    }
 }
 
 impl DataType {
@@ -32,7 +51,28 @@ impl DataType {
         }
     }
 
-    pub fn serialize_value(&self, buffer: &mut [u8], data_value: DataValue) -> Result<(), Error> {
+    pub fn serialize_value(&self, data_value: &DataValue) -> Result<Vec<u8>, Error> {
+        Ok(match (self, data_value) {
+            (DataType::Integer, DataValue::Integer(value)) => {
+                let mut buffer = vec![0; value.serialize_len()];
+                self.serialize_value_into(&mut buffer, data_value)?;
+                buffer
+            }
+            (DataType::Char(width), DataValue::String(_)) => {
+                // Zero-out a fixed-width slice and copy in the new values.
+                let mut buffer = vec![0; *width as usize];
+                self.serialize_value_into(&mut buffer, data_value)?;
+                buffer
+            }
+            _ => return Err(Error::ConversionError),
+        })
+    }
+
+    pub fn serialize_value_into(
+        &self,
+        buffer: &mut [u8],
+        data_value: &DataValue,
+    ) -> Result<(), Error> {
         match (self, data_value) {
             (DataType::Integer, DataValue::Integer(value)) => {
                 value.serialize_into(buffer)?;

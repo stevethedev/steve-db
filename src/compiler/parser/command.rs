@@ -1,11 +1,17 @@
 use crate::compiler::Identifier;
-use crate::data::{Database, Role, Table};
+use crate::data::{DataValue, Database, Role, Table};
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
     Show(Showable),
     Create(Creatable),
     Ident(Identifier),
+
+    Insert {
+        table: String,
+        columns: Option<Vec<String>>,
+        values: Vec<DataValue>,
+    },
 }
 
 #[derive(Debug, PartialEq)]

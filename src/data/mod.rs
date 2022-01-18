@@ -6,9 +6,9 @@ mod role;
 mod table;
 mod timestamp;
 
-pub use data_types::DataType;
+pub use data_types::{DataType, DataValue};
 pub use database::Database;
-pub use field::Field;
+pub use field::{serialize_field_values, Field};
 pub use instructions::Instruction;
 pub use role::Role;
 pub use table::Table;

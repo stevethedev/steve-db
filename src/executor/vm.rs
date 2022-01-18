@@ -6,12 +6,29 @@ use crate::executor::iterators::{
 use crate::executor::processor::Processor;
 use crate::serdes::{Deserializable, Serializable};
 use crate::storage::{
-    start_workers, StorageManager, StorageReceiver, StorageRequest, StorageResponse,
+    start_workers, Error as StorageError, StorageManager, StorageReceiver, StorageRequest,
+    StorageResponse,
 };
 use crate::MemoryManager;
 use std::sync::mpsc::{Receiver, RecvError};
 
-pub fn run<TStorageRequester>(storage_req: TStorageRequester, instructions: Vec<Instruction>)
+#[derive(Debug, PartialEq)]
+pub enum Error {
+    RecvError(RecvError),
+    StorageError(StorageError),
+    Invalid(String),
+}
+
+fn flatten_result<T>(result: Result<Result<T, StorageError>, RecvError>) -> Result<T, Error> {
+    result
+        .map_err(Error::RecvError)
+        .and_then(|outer| outer.map_err(Error::StorageError))
+}
+
+pub fn run<TStorageRequester>(
+    storage_req: TStorageRequester,
+    instructions: Vec<Instruction>,
+) -> Result<(), Error>
 where
     TStorageRequester: Fn(StorageRequest) -> StorageReceiver,
 {
@@ -20,24 +37,22 @@ where
     for instr in instructions {
         match instr {
             Instruction::ShowDatabases => {
-                let result = storage_req(StorageRequest::ReadDatabaseNames)
-                    .recv()
-                    .unwrap()
-                    .unwrap();
-                let names = match result {
-                    StorageResponse::Bytes(bytes) => Vec::<String>::deserialize(&bytes).unwrap(),
-                    _ => break,
-                };
+                let names = flatten_result(storage_req(StorageRequest::ReadDatabaseNames).recv())
+                    .and_then(|result| match result {
+                    StorageResponse::Bytes(bytes) => {
+                        Ok(Vec::<String>::deserialize(&bytes).unwrap())
+                    }
+                    _ => Err(Error::Invalid("Unexpected response value".to_string())),
+                })?;
                 println!("{:?}", names);
             }
             Instruction::CreateDatabase(database, buffer) => {
                 storage_req(StorageRequest::WriteDatabaseMetadata { database, buffer }).recv();
             }
             Instruction::ShowDatabase(database) => {
-                let result = storage_req(StorageRequest::ReadDatabaseMetadata { database })
-                    .recv()
-                    .unwrap()
-                    .unwrap();
+                let result = flatten_result(
+                    storage_req(StorageRequest::ReadDatabaseMetadata { database }).recv(),
+                )?;
                 let result = match result {
                     StorageResponse::Bytes(bytes) => bytes,
                     _ => break,
@@ -46,10 +61,7 @@ where
             }
             // ----------------------------------------------------------------
             Instruction::ShowTables => {
-                let result = storage_req(StorageRequest::ReadTableNames)
-                    .recv()
-                    .unwrap()
-                    .unwrap();
+                let result = flatten_result(storage_req(StorageRequest::ReadTableNames).recv())?;
                 let names = match result {
                     StorageResponse::Bytes(bytes) => Vec::<String>::deserialize(&bytes).unwrap(),
                     _ => break,
@@ -57,15 +69,35 @@ where
                 println!("{:?}", names);
             }
             Instruction::ShowTable(table) => {
-                let result = storage_req(StorageRequest::ReadTableMetadata { table })
-                    .recv()
-                    .unwrap()
-                    .unwrap();
+                let result = flatten_result(
+                    storage_req(StorageRequest::ReadTableMetadata { table }).recv(),
+                )?;
                 println!("{:?}", result);
             }
             Instruction::CreateTable(table, buffer) => {
                 storage_req(StorageRequest::WriteTableMetadata { table, buffer });
             }
+
+            Instruction::Put { fields, values } => {
+                proc = proc.put(SimpleRecordIterator::create(fields, values));
+            }
+
+            Instruction::Write { table } => {
+                let mut acc = None;
+                proc = proc.take(&mut acc);
+                let mut acc =
+                    acc.ok_or(Error::Invalid("No accumulator on the stack".to_string()))?;
+                for buffer in acc.collect::<Vec<_>>() {
+                    flatten_result(
+                        storage_req(StorageRequest::AddRecord {
+                            table: table.clone(),
+                            buffer,
+                        })
+                        .recv(),
+                    )?;
+                }
+            }
+
             Instruction::Read { table } => {
                 // data = data.put(SimpleRecordIterator::new());
                 // data = data.push();
@@ -92,4 +124,6 @@ where
             _ => unimplemented!(),
         }
     }
+
+    Ok(())
 }

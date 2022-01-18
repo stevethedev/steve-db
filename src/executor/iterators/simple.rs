@@ -9,8 +9,8 @@ use std::fmt::Formatter;
 /// element is returned from the last iterator.
 #[derive(Debug, PartialEq)]
 pub struct SimpleRecordIterator {
-    fields: Vec<Field>,
     cursor: usize,
+    fields: Vec<Field>,
     records: Vec<Vec<u8>>,
 }
 
@@ -23,9 +23,9 @@ impl Into<UniversalRecordIterator> for SimpleRecordIterator {
 impl SimpleRecordIterator {
     pub fn create(fields: Vec<Field>, records: Vec<Vec<u8>>) -> Self {
         Self {
+            cursor: 0,
             fields,
             records,
-            cursor: 0,
         }
     }
 }

@@ -1,7 +1,9 @@
 use super::{Result, TableManager};
-use crate::storage::types::{DatabaseManager, StorageManager};
+use crate::storage::types::{DatabaseManager, RecordManager, StorageManager};
+use crate::storage::Error;
 use std::borrow::BorrowMut;
 use std::collections::HashMap;
+use std::ops::Range;
 use std::rc::Rc;
 use std::slice::Iter;
 use std::sync::{Arc, RwLock};
@@ -11,22 +13,29 @@ pub struct MemoryManager {
     storage: HashMap<String, Vec<u8>>,
 }
 
+impl MemoryManager {
+    fn open_pseudo_file(&self, filename: String) -> Result<Vec<u8>> {
+        self.storage
+            .get(&filename)
+            .ok_or(Error::ReadError)
+            .map(|data| data.to_vec())
+    }
+
+    fn open_pseudo_file_mut(&mut self, filename: String) -> &mut Vec<u8> {
+        self.storage.entry(filename).or_insert(vec![])
+    }
+}
+
 impl StorageManager for MemoryManager {}
 
 impl DatabaseManager for MemoryManager {
     fn write_database_md(&mut self, database: &str, buffer: Vec<u8>) -> Result<()> {
-        *self
-            .storage
-            .entry(format!("db::{}", database))
-            .or_insert(vec![]) = buffer;
+        *self.open_pseudo_file_mut(format!("db::{}", database)) = buffer;
         Ok(())
     }
 
     fn read_database_md(&mut self, database: &str) -> Result<Vec<u8>> {
-        self.storage
-            .get(&format!("db::{}", database))
-            .ok_or(super::Error::ReadError)
-            .map(|x| x.to_vec())
+        self.open_pseudo_file(format!("db::{}", database))
     }
 
     fn list_database_names(&mut self) -> Result<Vec<String>> {
@@ -46,18 +55,12 @@ impl DatabaseManager for MemoryManager {
 
 impl TableManager for MemoryManager {
     fn write_table_md(&mut self, table: &str, buffer: Vec<u8>) -> Result<()> {
-        *self
-            .storage
-            .entry(format!("table::{}", table))
-            .or_insert(vec![]) = buffer;
+        *self.open_pseudo_file_mut(format!("table::{}", table)) = buffer;
         Ok(())
     }
 
     fn read_table_md(&mut self, table: &str) -> Result<Vec<u8>> {
-        self.storage
-            .get(&format!("table::{}", table))
-            .ok_or(super::Error::ReadError)
-            .map(|x| x.to_vec())
+        self.open_pseudo_file(format!("table::{}", table))
     }
 
     fn list_table_names(&mut self) -> Result<Vec<String>> {
@@ -72,6 +75,15 @@ impl TableManager for MemoryManager {
                 }
             })
             .collect::<Vec<_>>())
+    }
+}
+
+impl RecordManager for MemoryManager {
+    fn add_record(&mut self, table: &str, buffer: Vec<u8>) -> Result<()> {
+        let file = self.open_pseudo_file_mut(format!("data::{}", table));
+        let mut buffer = buffer;
+        file.append(&mut buffer);
+        Ok(())
     }
 }
 
