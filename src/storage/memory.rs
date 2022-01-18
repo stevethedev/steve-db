@@ -79,17 +79,18 @@ impl TableManager for MemoryManager {
 mod tests {
     use super::*;
     use crate::data::{DataType, Field as FieldMetadata, Table as TableMetadata};
-    use crate::serdes::Serializable;
+    use crate::serdes::{Deserializable, Serializable};
+    use crate::storage::worker::{start_workers, StorageRequest, StorageResponse};
     use crate::storage::Error;
 
     #[test]
-    fn test_storage_read_error() {
+    fn test_read_table_md_error() {
         let mut mgr = MemoryManager::default();
         assert_eq!(mgr.read_table_md("table_a"), Err(Error::ReadError));
     }
 
     #[test]
-    fn test_write_operations() {
+    fn test_write_table_md_operations() {
         let table_md = TableMetadata::create(
             String::from("table_a"),
             vec![
@@ -103,5 +104,69 @@ mod tests {
 
         assert_eq!(result, Ok(()));
         assert_eq!(mgr.read_table_md("table_a"), Ok(table_md.serialize()));
+        assert_eq!(
+            TableMetadata::deserialize(&mgr.read_table_md("table_a").unwrap()),
+            Ok(table_md)
+        );
+    }
+
+    #[test]
+    fn worker_read_table_md_error() {
+        let (stop, request) = start_workers(MemoryManager::default());
+        let response = request(StorageRequest::ReadTableMetadata {
+            table: "table_a".to_string(),
+        })
+        .recv()
+        .expect("Should have received a response");
+
+        stop().expect("Should have stopped");
+
+        assert_eq!(response, Err(Error::ReadError));
+    }
+
+    #[test]
+    fn test_worker_write_table_md_operations() {
+        let (stop, request) = start_workers(MemoryManager::default());
+
+        let table_md = TableMetadata::create(
+            String::from("table_a"),
+            vec![
+                FieldMetadata::create(String::from("field_a"), DataType::Integer),
+                FieldMetadata::create(String::from("field_b"), DataType::Integer),
+            ],
+            vec![],
+        );
+
+        let writing_response = request(StorageRequest::WriteTableMetadata {
+            table: "table_a".to_string(),
+            buffer: table_md.serialize(),
+        })
+        .recv()
+        .expect("Should have received a response");
+
+        let reading_response = request(StorageRequest::ReadTableMetadata {
+            table: "table_a".to_string(),
+        })
+        .recv()
+        .expect("Should have received the second response");
+
+        let deserialize_response = request(StorageRequest::ReadTableMetadata {
+            table: "table_a".to_string(),
+        })
+        .recv()
+        .expect("Should have received the third response")
+        .and_then(|x| match x {
+            StorageResponse::Bytes(bytes) => Ok(TableMetadata::deserialize(&bytes)),
+            _ => Err(Error::ReadError),
+        });
+
+        stop().expect("Should have stopped");
+
+        assert_eq!(writing_response, Ok(StorageResponse::Empty));
+        assert_eq!(
+            reading_response,
+            Ok(StorageResponse::Bytes(table_md.serialize()))
+        );
+        assert_eq!(deserialize_response, Ok(Ok(table_md)));
     }
 }

@@ -1,4 +1,4 @@
-use std::sync::mpsc::{channel, Receiver, SendError, Sender};
+use std::sync::mpsc::{channel, Receiver, RecvError, SendError, Sender};
 
 /// This function accepts a worker function that provides a bottle-neck to a
 /// managed resource. Only one instance of the worker is started, and client
@@ -20,7 +20,7 @@ pub fn manage_worker<TRequest, TResponse>(
     worker: impl 'static + Send + Fn(TRequest) -> TResponse,
 ) -> (
     impl FnOnce() -> std::thread::Result<()>,
-    Sender<(Sender<TResponse>, TRequest)>,
+    impl Clone + Fn(TRequest) -> Receiver<TResponse>,
 )
 where
     TRequest: 'static + Send + Sync,
@@ -45,7 +45,13 @@ where
         handle.join()
     };
 
-    (terminator, sender)
+    let callback = move |arg: TRequest| -> Receiver<TResponse> {
+        let (tx, rx) = channel();
+        sender.send((tx, arg));
+        rx
+    };
+
+    (terminator, callback)
 }
 
 #[cfg(test)]
@@ -55,9 +61,7 @@ mod tests {
     #[test]
     fn test_workers() {
         let (join, request) = manage_worker(|request| request);
-        let (tx, rx) = channel();
-        request.send((tx, 5));
-        let result = rx.recv();
+        let result = request(5).recv();
         assert_eq!(result, Ok(5));
         join();
     }

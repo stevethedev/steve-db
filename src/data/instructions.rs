@@ -1,9 +1,13 @@
 use crate::data::{Database, Table};
 
 pub enum Instruction {
-    CreateDatabase(Database),
     ShowDatabases,
+    ShowDatabase(String),
+    CreateDatabase(String, Vec<u8>),
 
-    CreateTable(Table),
     ShowTables,
+    ShowTable(String),
+    CreateTable(String, Vec<u8>),
+
+    Read { table: String },
 }
