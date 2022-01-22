@@ -1,5 +1,6 @@
+use crate::compiler::lexer::Literal;
 use crate::compiler::Identifier;
-use crate::data::{DataValue, Database, Role, Table};
+use crate::data::{DataValue, Database, Expression, Role, Table};
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
@@ -11,6 +12,13 @@ pub enum Command {
         table: String,
         columns: Option<Vec<String>>,
         values: Vec<DataValue>,
+    },
+    Select {
+        table: String,
+        // TODO: Support the "Project" operation.
+        columns: Option<Vec<String>>,
+        join: Option<Joinable>,
+        filter: Option<Expression>,
     },
 }
 
@@ -26,6 +34,15 @@ pub enum Showable {
     Database,
     Role,
     Table,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Joinable {
+    Inner { table: String, on: Expression },
+    Left { table: String, on: Expression },
+    Right { table: String, on: Expression },
+    Outer { table: String, on: Expression },
+    Cross { table: String },
 }
 
 impl From<Creatable> for Command {

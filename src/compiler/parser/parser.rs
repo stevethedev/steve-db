@@ -4,6 +4,7 @@ use crate::compiler::parser::create_database::parse_create_database;
 use crate::compiler::parser::create_role::parse_create_role;
 use crate::compiler::parser::create_table::parse_create_table;
 use crate::compiler::parser::insert_into::parse_insert;
+use crate::compiler::parser::select_from::parse_select;
 use crate::compiler::parser::util::{expect_token, next_token};
 use crate::compiler::{Reserved, Token};
 use crate::data::{DataType, Table};
@@ -32,12 +33,10 @@ where
             Reserved::Create => parse_create(tokens),
             Reserved::Show => parse_show(tokens),
             Reserved::Insert => parse_insert(tokens),
-            Reserved::Select => Ok(Command::Select {
-                table: "table".into(),
-            }),
+            Reserved::Select => parse_select(tokens),
             _ => unimplemented!(),
         },
-        _ => unimplemented!(),
+        x => unimplemented!("{:?}", x),
     }
 }
 

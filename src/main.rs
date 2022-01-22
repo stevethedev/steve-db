@@ -5,6 +5,7 @@ mod compiler;
 mod data;
 mod engine;
 mod executor;
+mod index;
 mod repl;
 mod serdes;
 mod storage;

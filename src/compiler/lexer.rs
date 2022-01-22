@@ -124,6 +124,8 @@ pub enum Reserved {
     Set,
     Delete,
     Show,
+    And,
+    Or,
 }
 
 impl Into<Token> for Reserved {

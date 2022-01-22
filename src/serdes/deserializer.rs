@@ -35,6 +35,8 @@ impl_deserializable!(u32);
 impl_deserializable!(i32);
 impl_deserializable!(u64);
 impl_deserializable!(i64);
+impl_deserializable!(i128);
+impl_deserializable!(u128);
 
 /// Serialize boolean values as single-bytes.
 impl Deserializable for bool {
@@ -144,6 +146,17 @@ where
         } else {
             None
         })
+    }
+}
+
+impl<T, U> Deserializable for (T, U)
+where
+    T: Deserializable,
+    U: Deserializable,
+{
+    fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
+        let mut buffer = BufReader::using(buffer);
+        Ok((buffer.read()?, buffer.read()?))
     }
 }
 

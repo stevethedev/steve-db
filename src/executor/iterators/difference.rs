@@ -1,27 +1,46 @@
 use super::RecordIterator;
 use crate::data::Field;
-use crate::executor::iterators::UniversalRecordIterator;
+use crate::executor::iterators::{Record, UniversalRecordIterator};
+use crate::storage::{StorageReceiver, StorageRequest};
 
 /// The `DifferenceRecordIterator` combines two so that only the records
 /// that appear in one or the other is returned.
-#[derive(Debug, PartialEq)]
-pub struct DifferenceRecordIterator {
+#[derive(Clone, PartialEq)]
+pub struct DifferenceRecordIterator<
+    TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver,
+> {
     fields: Vec<Field>,
-    is_on_right: bool,
-    left: Box<UniversalRecordIterator>,
-    right: Box<UniversalRecordIterator>,
+    left: Box<UniversalRecordIterator<TStorageRequester>>,
+    right: Box<UniversalRecordIterator<TStorageRequester>>,
 }
 
-impl Into<UniversalRecordIterator> for DifferenceRecordIterator {
-    fn into(self) -> UniversalRecordIterator {
+impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> std::fmt::Debug
+    for DifferenceRecordIterator<TStorageRequester>
+{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "DifferenceRecordIterator {{ fields: {:?}, left: {:?}, right: {:?} }}",
+            self.fields, self.left, self.right
+        )
+    }
+}
+
+impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
+    Into<UniversalRecordIterator<TStorageRequester>>
+    for DifferenceRecordIterator<TStorageRequester>
+{
+    fn into(self) -> UniversalRecordIterator<TStorageRequester> {
         UniversalRecordIterator::Difference(self)
     }
 }
 
-impl DifferenceRecordIterator {
+impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
+    DifferenceRecordIterator<TStorageRequester>
+{
     pub fn create(
-        left: impl Into<UniversalRecordIterator>,
-        right: impl Into<UniversalRecordIterator>,
+        left: impl Into<UniversalRecordIterator<TStorageRequester>>,
+        right: impl Into<UniversalRecordIterator<TStorageRequester>>,
     ) -> Option<Self> {
         let left = left.into();
         let right = right.into();
@@ -46,15 +65,14 @@ impl DifferenceRecordIterator {
             left: Box::new(left),
             right: Box::new(right),
             fields,
-            is_on_right: false,
         })
     }
 }
 
-fn find_next(
-    needle: &mut UniversalRecordIterator,
-    haystack: &mut UniversalRecordIterator,
-) -> Option<Vec<u8>> {
+fn find_next<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>(
+    needle: &mut UniversalRecordIterator<TStorageRequester>,
+    haystack: &mut UniversalRecordIterator<TStorageRequester>,
+) -> Option<Record> {
     'outer: while let Some(needle_value) = needle.next() {
         haystack.restart();
         while let Some(haystack_value) = haystack.next() {
@@ -68,28 +86,20 @@ fn find_next(
     None
 }
 
-impl Iterator for DifferenceRecordIterator {
-    type Item = Vec<u8>;
+impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> Iterator
+    for DifferenceRecordIterator<TStorageRequester>
+{
+    type Item = Record;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if self.is_on_right {
-            find_next(&mut self.right, &mut self.left)
-        } else {
-            match find_next(&mut self.left, &mut self.right) {
-                Some(value) => Some(value),
-                None => {
-                    self.is_on_right = true;
-                    self.right.restart();
-                    self.next()
-                }
-            }
-        }
+        find_next(&mut self.left, &mut self.right)
     }
 }
 
-impl RecordIterator for DifferenceRecordIterator {
+impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> RecordIterator
+    for DifferenceRecordIterator<TStorageRequester>
+{
     fn restart(&mut self) {
-        self.is_on_right = false;
         self.left.restart();
         self.right.restart();
     }
@@ -102,7 +112,7 @@ impl RecordIterator for DifferenceRecordIterator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::DataType;
+    use crate::data::{DataType, DataValue};
     use crate::executor::iterators::SimpleRecordIterator;
     use crate::serdes::Serializable;
 
@@ -110,26 +120,35 @@ mod tests {
     fn test_difference_operations() {
         let left = SimpleRecordIterator::create(
             vec![Field::create("same_field".to_string(), DataType::Integer)],
-            vec![0i64.serialize(), 1i64.serialize(), 2i64.serialize()],
+            vec![
+                vec![DataValue::Integer(0)],
+                vec![DataValue::Integer(1)],
+                vec![DataValue::Integer(2)],
+            ],
         );
         let right = SimpleRecordIterator::create(
             vec![Field::create("same_field".to_string(), DataType::Integer)],
             vec![
-                3i64.serialize(),
-                2i64.serialize(),
-                1i64.serialize(),
-                9i64.serialize(),
+                vec![DataValue::Integer(3)],
+                vec![DataValue::Integer(2)],
+                vec![DataValue::Integer(1)],
+                vec![DataValue::Integer(9)],
             ],
         );
 
-        let intersect =
-            DifferenceRecordIterator::create(left, right).expect("Intersect should join");
-
-        let result = intersect.collect::<Vec<_>>();
+        let lr_intersect = DifferenceRecordIterator::create(left.clone(), right.clone())
+            .expect("Intersect should join");
+        let rl_intersect = DifferenceRecordIterator::create(right.clone(), left.clone())
+            .expect("Intersect should join");
 
         assert_eq!(
-            result,
-            vec![0i64.serialize(), 3i64.serialize(), 9i64.serialize()]
+            lr_intersect.collect::<Vec<_>>(),
+            vec![vec![DataValue::Integer(0)],]
         );
+
+        assert_eq!(
+            rl_intersect.collect::<Vec<_>>(),
+            vec![vec![DataValue::Integer(3)], vec![DataValue::Integer(9)],]
+        )
     }
 }

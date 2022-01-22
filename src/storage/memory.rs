@@ -1,4 +1,6 @@
 use super::{Result, TableManager};
+use crate::index::{Index, SerialIndex};
+use crate::serdes::{Deserializable, Serializable};
 use crate::storage::types::{DatabaseManager, RecordManager, StorageManager};
 use crate::storage::Error;
 use std::borrow::BorrowMut;
@@ -78,12 +80,68 @@ impl TableManager for MemoryManager {
     }
 }
 
+type IndexType = (u64, u64);
+
 impl RecordManager for MemoryManager {
     fn add_record(&mut self, table: &str, buffer: Vec<u8>) -> Result<()> {
+        /// File format:
+        /// [u8; 16] stores the current index count, followed by all of the records in serial
+        /// without any delimiters.
         let file = self.open_pseudo_file_mut(format!("data::{}", table));
         let mut buffer = buffer;
+
+        if file.len() == 0 {
+            file.append(&mut 0u128.serialize());
+        }
+
+        // The number of records in the file
+        let counter = u128::deserialize(&file).unwrap_or(0);
+        u128::serialize_into(&(counter + 1), file);
+
+        // The location where the record starts
+        let insert_location = file.len();
+        let insert_size = buffer.len();
         file.append(&mut buffer);
+
+        // The counter is used as an index, here
+        let index_file = self.open_pseudo_file_mut(format!("index::{}", table));
+
+        let mut index_mgr =
+            SerialIndex::deserialize(index_file).unwrap_or_else(|_| SerialIndex::default());
+        index_mgr.insert(counter, (insert_location, insert_size));
+
+        *index_file = index_mgr.serialize();
+
         Ok(())
+    }
+
+    fn read_record(&mut self, table: &str, cursor: usize) -> Result<Vec<u8>> {
+        let index_file = self.open_pseudo_file_mut(format!("index::{}", table));
+
+        let index_mgr = SerialIndex::<u128, _>::deserialize(index_file)
+            .unwrap_or_else(|_| SerialIndex::default());
+
+        let (read_location, read_len): &IndexType = match index_mgr.get_by_cursor(cursor) {
+            None => return Err(Error::ReadError),
+            Some(s) => s,
+        };
+
+        let read_location = *read_location as usize;
+        let read_len = *read_len as usize;
+
+        let file = self.open_pseudo_file(format!("data::{}", table))?;
+
+        match file.get(read_location..read_location + read_len) {
+            Some(value) => Ok(value.to_vec()),
+            None => Err(Error::ReadError),
+        }
+    }
+
+    fn get_next_cursor(&mut self, table: &str, cursor: Option<u128>) -> Result<Option<Vec<u8>>> {
+        let index_file = self.open_pseudo_file_mut(format!("index::{}", table));
+        let index_mgr = SerialIndex::<u128, IndexType>::deserialize(index_file)
+            .unwrap_or_else(|_| SerialIndex::default());
+        Ok(index_mgr.get_next_key(cursor).map(|x| x.serialize()))
     }
 }
 

@@ -6,7 +6,7 @@ pub enum DataType {
     Char(u64),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, PartialOrd)]
 pub enum DataValue {
     Integer(i64),
     String(String),
@@ -44,9 +44,8 @@ impl DataType {
                     .rfind(|(id, &c)| c != 0u8)
                     .map(|(id, _)| id)
                     .ok_or(Error::ConversionError)?;
-                let bytes = slice[0..end].to_vec();
-                String::from_utf8(bytes);
-                Ok(Some(DataValue::String(String::deserialize(buffer)?)))
+                let bytes = slice[0..=end].to_vec();
+                Ok(String::from_utf8(bytes).ok().map(|d| DataValue::String(d)))
             }
         }
     }
@@ -79,12 +78,16 @@ impl DataType {
             }
             (DataType::Char(width), DataValue::String(value)) => {
                 // Prevent an overflow.
-                if value.len() >= *width as usize {
+                if value.len() > *width as usize {
                     return Err(Error::InvalidData);
                 }
                 // Zero-out a fixed-width slice and copy in the new values.
                 let mut target = vec![0; *width as usize];
-                target.copy_from_slice(value.as_bytes());
+                value
+                    .as_bytes()
+                    .iter()
+                    .enumerate()
+                    .for_each(|(index, byte)| target[index] = *byte);
                 // Then copy the formatted string over.
                 buffer
                     .get_mut(0..(*width as usize))

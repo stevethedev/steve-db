@@ -40,6 +40,8 @@ impl_serializable!(u32);
 impl_serializable!(i32);
 impl_serializable!(u64);
 impl_serializable!(i64);
+impl_serializable!(i128);
+impl_serializable!(u128);
 
 /// Serialize boolean values as single-bytes.
 impl Serializable for bool {
@@ -225,6 +227,28 @@ where
         };
 
         Ok(builder.cursor())
+    }
+}
+
+impl<T, U> Serializable for (T, U)
+where
+    T: Serializable,
+    U: Serializable,
+{
+    fn serialize_len(&self) -> usize {
+        self.0.serialize_len() + self.1.serialize_len()
+    }
+    fn serialize(&self) -> Vec<u8> {
+        let mut buffer = vec![0u8; self.serialize_len()];
+        self.serialize_into(&mut buffer)
+            .expect("Exact sized buffer");
+        buffer
+    }
+    fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
+        Ok(BufBuilder::using(target)
+            .put(&self.0)?
+            .put(&self.1)?
+            .cursor())
     }
 }
 

@@ -1,27 +1,47 @@
-use super::RecordIterator;
-use crate::data::Field;
-use crate::executor::iterators::UniversalRecordIterator;
+use super::{Record, RecordIterator, UniversalRecordIterator};
+use crate::data::{DataValue, Field};
+use crate::storage::{StorageReceiver, StorageRequest};
+use std::fmt::Formatter;
 
 /// Converts two `RecordIterators` into a single iterator, which performs the
 /// Cartesian Product (Cross-Join) on two iterators.
-#[derive(Debug, PartialEq)]
-pub struct CartesianRecordIterator {
+#[derive(Clone, PartialEq)]
+pub struct CartesianRecordIterator<
+    TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver,
+> {
     fields: Vec<Field>,
-    left: Box<UniversalRecordIterator>,
-    right: Box<UniversalRecordIterator>,
-    cur_lhs: Option<Vec<u8>>,
+    left: Box<UniversalRecordIterator<TStorageRequester>>,
+    right: Box<UniversalRecordIterator<TStorageRequester>>,
+    cur_lhs: Option<Record>,
 }
 
-impl Into<UniversalRecordIterator> for CartesianRecordIterator {
-    fn into(self) -> UniversalRecordIterator {
+impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> std::fmt::Debug
+    for CartesianRecordIterator<TStorageRequester>
+{
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "CartesianRecordIterator {{ fields: {:?}, left: {:?}, right: {:?}, cur_lhs: {:?} }}",
+            self.fields, self.left, self.right, self.cur_lhs
+        )
+    }
+}
+
+impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
+    Into<UniversalRecordIterator<TStorageRequester>>
+    for CartesianRecordIterator<TStorageRequester>
+{
+    fn into(self) -> UniversalRecordIterator<TStorageRequester> {
         UniversalRecordIterator::Cartesian(self)
     }
 }
 
-impl CartesianRecordIterator {
-    fn create(
-        left: impl Into<UniversalRecordIterator>,
-        right: impl Into<UniversalRecordIterator>,
+impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
+    CartesianRecordIterator<TStorageRequester>
+{
+    pub fn create(
+        left: impl Into<UniversalRecordIterator<TStorageRequester>>,
+        right: impl Into<UniversalRecordIterator<TStorageRequester>>,
     ) -> Self {
         let mut left = left.into();
         let right = right.into();
@@ -39,8 +59,10 @@ impl CartesianRecordIterator {
     }
 }
 
-impl Iterator for CartesianRecordIterator {
-    type Item = Vec<u8>;
+impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> Iterator
+    for CartesianRecordIterator<TStorageRequester>
+{
+    type Item = Record;
 
     fn next(&mut self) -> Option<Self::Item> {
         let rhs = match self.right.next() {
@@ -60,7 +82,9 @@ impl Iterator for CartesianRecordIterator {
     }
 }
 
-impl RecordIterator for CartesianRecordIterator {
+impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> RecordIterator
+    for CartesianRecordIterator<TStorageRequester>
+{
     fn restart(&mut self) {
         self.left.restart();
         self.right.restart();
@@ -83,11 +107,11 @@ mod tests {
     fn test_cartesian_products() {
         let left = SimpleRecordIterator::create(
             vec![Field::create("left_field".to_string(), DataType::Integer)],
-            vec![0i64.serialize(), 1i64.serialize()],
+            vec![vec![DataValue::Integer(0)], vec![DataValue::Integer(1)]],
         );
         let right = SimpleRecordIterator::create(
             vec![Field::create("right_field".to_string(), DataType::Integer)],
-            vec![5i64.serialize(), 6i64.serialize()],
+            vec![vec![DataValue::Integer(5)], vec![DataValue::Integer(6)]],
         );
 
         let cartesian = CartesianRecordIterator::create(left, right);
@@ -105,10 +129,10 @@ mod tests {
         assert_eq!(
             product,
             vec![
-                [0i64, 5i64].serialize(),
-                [0i64, 6i64].serialize(),
-                [1i64, 5i64].serialize(),
-                [1i64, 6i64].serialize()
+                vec![DataValue::Integer(0i64), DataValue::Integer(5i64)],
+                vec![DataValue::Integer(0i64), DataValue::Integer(6i64)],
+                vec![DataValue::Integer(1i64), DataValue::Integer(5i64)],
+                vec![DataValue::Integer(1i64), DataValue::Integer(6i64)],
             ]
         );
     }
@@ -118,21 +142,21 @@ mod tests {
         let left = CartesianRecordIterator::create(
             SimpleRecordIterator::create(
                 vec![Field::create("llf".to_string(), DataType::Integer)],
-                vec![0i64.serialize(), 1i64.serialize()],
+                vec![vec![DataValue::Integer(0)], vec![DataValue::Integer(1)]],
             ),
             SimpleRecordIterator::create(
                 vec![Field::create("lrf".to_string(), DataType::Integer)],
-                vec![2i64.serialize(), 3i64.serialize()],
+                vec![vec![DataValue::Integer(2)], vec![DataValue::Integer(3)]],
             ),
         );
         let right = CartesianRecordIterator::create(
             SimpleRecordIterator::create(
                 vec![Field::create("rlf".to_string(), DataType::Integer)],
-                vec![4i64.serialize(), 5i64.serialize()],
+                vec![vec![DataValue::Integer(4)], vec![DataValue::Integer(5)]],
             ),
             SimpleRecordIterator::create(
                 vec![Field::create("rrf".to_string(), DataType::Integer)],
-                vec![6i64.serialize(), 7i64.serialize()],
+                vec![vec![DataValue::Integer(6)], vec![DataValue::Integer(7)]],
             ),
         );
 
@@ -153,22 +177,102 @@ mod tests {
         assert_eq!(
             product,
             vec![
-                [0i64, 2i64, 4i64, 6i64].serialize(),
-                [0i64, 2i64, 4i64, 7i64].serialize(),
-                [0i64, 2i64, 5i64, 6i64].serialize(),
-                [0i64, 2i64, 5i64, 7i64].serialize(),
-                [0i64, 3i64, 4i64, 6i64].serialize(),
-                [0i64, 3i64, 4i64, 7i64].serialize(),
-                [0i64, 3i64, 5i64, 6i64].serialize(),
-                [0i64, 3i64, 5i64, 7i64].serialize(),
-                [1i64, 2i64, 4i64, 6i64].serialize(),
-                [1i64, 2i64, 4i64, 7i64].serialize(),
-                [1i64, 2i64, 5i64, 6i64].serialize(),
-                [1i64, 2i64, 5i64, 7i64].serialize(),
-                [1i64, 3i64, 4i64, 6i64].serialize(),
-                [1i64, 3i64, 4i64, 7i64].serialize(),
-                [1i64, 3i64, 5i64, 6i64].serialize(),
-                [1i64, 3i64, 5i64, 7i64].serialize(),
+                vec![
+                    DataValue::Integer(0),
+                    DataValue::Integer(2),
+                    DataValue::Integer(4),
+                    DataValue::Integer(6)
+                ],
+                vec![
+                    DataValue::Integer(0),
+                    DataValue::Integer(2),
+                    DataValue::Integer(4),
+                    DataValue::Integer(7)
+                ],
+                vec![
+                    DataValue::Integer(0),
+                    DataValue::Integer(2),
+                    DataValue::Integer(5),
+                    DataValue::Integer(6)
+                ],
+                vec![
+                    DataValue::Integer(0),
+                    DataValue::Integer(2),
+                    DataValue::Integer(5),
+                    DataValue::Integer(7)
+                ],
+                vec![
+                    DataValue::Integer(0),
+                    DataValue::Integer(3),
+                    DataValue::Integer(4),
+                    DataValue::Integer(6)
+                ],
+                vec![
+                    DataValue::Integer(0),
+                    DataValue::Integer(3),
+                    DataValue::Integer(4),
+                    DataValue::Integer(7)
+                ],
+                vec![
+                    DataValue::Integer(0),
+                    DataValue::Integer(3),
+                    DataValue::Integer(5),
+                    DataValue::Integer(6)
+                ],
+                vec![
+                    DataValue::Integer(0),
+                    DataValue::Integer(3),
+                    DataValue::Integer(5),
+                    DataValue::Integer(7)
+                ],
+                vec![
+                    DataValue::Integer(1),
+                    DataValue::Integer(2),
+                    DataValue::Integer(4),
+                    DataValue::Integer(6)
+                ],
+                vec![
+                    DataValue::Integer(1),
+                    DataValue::Integer(2),
+                    DataValue::Integer(4),
+                    DataValue::Integer(7)
+                ],
+                vec![
+                    DataValue::Integer(1),
+                    DataValue::Integer(2),
+                    DataValue::Integer(5),
+                    DataValue::Integer(6)
+                ],
+                vec![
+                    DataValue::Integer(1),
+                    DataValue::Integer(2),
+                    DataValue::Integer(5),
+                    DataValue::Integer(7)
+                ],
+                vec![
+                    DataValue::Integer(1),
+                    DataValue::Integer(3),
+                    DataValue::Integer(4),
+                    DataValue::Integer(6)
+                ],
+                vec![
+                    DataValue::Integer(1),
+                    DataValue::Integer(3),
+                    DataValue::Integer(4),
+                    DataValue::Integer(7)
+                ],
+                vec![
+                    DataValue::Integer(1),
+                    DataValue::Integer(3),
+                    DataValue::Integer(5),
+                    DataValue::Integer(6)
+                ],
+                vec![
+                    DataValue::Integer(1),
+                    DataValue::Integer(3),
+                    DataValue::Integer(5),
+                    DataValue::Integer(7)
+                ],
             ]
         );
     }

@@ -1,3 +1,4 @@
+mod algebra;
 mod iterators;
 mod processor;
 mod vm;

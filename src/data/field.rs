@@ -22,6 +22,25 @@ pub fn serialize_field_values(fields: &[Field], values: &[DataValue]) -> Option<
         })
 }
 
+pub fn deserialize_field_values(fields: &[Field], values: &[u8]) -> Option<Vec<DataValue>> {
+    fields
+        .iter()
+        .fold(Some((vec![], 0usize)), |acc, field| match acc {
+            None => None,
+            Some((mut vec, offset)) => {
+                let value = field
+                    .data_type()
+                    .deserialize_value(values.get(offset..)?)
+                    .ok()
+                    .flatten()?;
+                let serial_len = field.data_type().serialize_value(&value).unwrap().len();
+                vec.push(value);
+                Some((vec, offset + serial_len))
+            }
+        })
+        .map(|(x, _)| x)
+}
+
 /// Describes field metadata for the application.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Field {

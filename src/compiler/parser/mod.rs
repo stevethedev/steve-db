@@ -5,8 +5,9 @@ mod create_table;
 mod error;
 mod insert_into;
 mod parser;
+mod select_from;
 mod table_builder;
 mod util;
 
-pub use command::{Command, Creatable, Showable};
+pub use command::{Command, Creatable, Joinable, Showable};
 pub use parser::parse;

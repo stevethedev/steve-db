@@ -1,4 +1,5 @@
 use crate::data::Field;
+use crate::index::Index;
 use std::ops::Range;
 use std::slice::Iter;
 
@@ -38,4 +39,9 @@ pub trait TableManager {
 
 pub trait RecordManager {
     fn add_record(&mut self, table: &str, buffer: Vec<u8>) -> Result<()>;
+
+    fn read_record(&mut self, table: &str, cursor: usize) -> Result<Vec<u8>>;
+
+    /// Use `cursor: None` to get the first available cursor.
+    fn get_next_cursor(&mut self, table: &str, cursor: Option<u128>) -> Result<Option<Vec<u8>>>;
 }
