@@ -15,6 +15,9 @@ pub enum Instruction {
     Difference,
     Union,
 
+    /// Copies the columns from the previous iterator on the stack.
+    CopyColumns,
+
     /// Copies the value at the top of the stack into the accumulator.
     Clone,
 

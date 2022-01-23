@@ -78,8 +78,12 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                             // <LxR> [LaR]
                             instructions.push(Instruction::Select { expression: on });
                             // <s(LxR)> [LaR]
+                            instructions.push(Instruction::Swap);
+                            // <LaR> [s(LxR)]
+                            instructions.push(Instruction::CopyColumns);
+                            // <c(LaR)> [s(LxR)]
                             instructions.push(Instruction::Union);
-                            // <u(s(LxR), LaR)> []
+                            // <u(s(LxR), c(LaR))> []
                         }
                         Joinable::Right { table, on } => {
                             // <> [L]
@@ -111,8 +115,10 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                             // <s(LxR)> [RaL]
                             instructions.push(Instruction::Swap);
                             // <RaL> [s(LxR)]
+                            instructions.push(Instruction::CopyColumns);
+                            // <c(RaL)> [s(LxR)]
                             instructions.push(Instruction::Union);
-                            // <u(s(LxR), RaL)> []
+                            // <u(s(LxR), c(RaL))> []
                         }
                         Joinable::Outer { table, on } => {
                             // <> [L]
@@ -146,20 +152,24 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                                 expression: on.clone(),
                             });
                             // <LaR> [s(LxR), L]
+                            instructions.push(Instruction::CopyColumns);
+                            // <c(LaR)> [s(LxR), L]
                             instructions.push(Instruction::Union);
-                            // <u(s(LxR), LaR)> [L]
+                            // <u(s(LxR), c(LaR))> [L]
                             instructions.push(Instruction::Swap);
-                            // <L> [u(s(LxR), LaR)]
+                            // <L> [u(s(LxR), c(LaR))]
                             instructions.push(Instruction::Push);
-                            // <> [L, u(s(LxR), LaR)]
+                            // <> [L, u(s(LxR), c(LaR))]
                             instructions.push(Instruction::Read { table });
-                            // <R> [L, u(s(LxR), LaR)]
+                            // <R> [L, u(s(LxR), c(LaR))]
                             instructions.push(Instruction::Swap);
-                            // <L> [R, u(s(LxR), LaR)]
+                            // <L> [R, u(s(LxR), c(LaR))]
                             instructions.push(Instruction::Antijoin { expression: on });
-                            // <RaL> [u(s(LxR), LaR)]
+                            // <RaL> [u(s(LxR), c(LaR))]
+                            instructions.push(Instruction::CopyColumns);
+                            // <c(RaL)> [u(s(LxR), c(LaR))]
                             instructions.push(Instruction::Union);
-                            // <u(u(s(LxR), LaR),RaL)> []
+                            // <u(u(s(LxR), c(LaR)),c(RaL))> []
                         }
                     }
                 }

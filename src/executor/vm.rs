@@ -1,7 +1,8 @@
+use crate::data::Instruction::Project;
 use crate::data::{serialize_field_values, Field, Instruction, Table};
 use crate::executor::iterators::{
-    AntijoinRecordIterator, CartesianRecordIterator, ReadRecordIterator, Record, RecordIterator,
-    SelectRecordIterator, SimpleRecordIterator, UnionRecordIterator,
+    AntijoinRecordIterator, CartesianRecordIterator, ProjectRecordIterator, ReadRecordIterator,
+    Record, RecordIterator, SelectRecordIterator, SimpleRecordIterator, UnionRecordIterator,
 };
 use crate::executor::processor::Processor;
 use crate::serdes::Deserializable;
@@ -104,6 +105,37 @@ pub fn run(
                     .ok_or_else(|| Error::Runtime(String::from("Could not create union")))?;
 
                 proc = proc.put(union);
+            }
+            Instruction::CopyColumns => {
+                let mut copy_from = None;
+                let mut copy_into = None;
+
+                proc = proc.take(&mut copy_into);
+                proc = proc.pop();
+                proc = proc.take(&mut copy_from);
+
+                let copy_from = copy_from.ok_or_else(|| {
+                    Error::Runtime(String::from(
+                        "Attempted to read from a nonexistent iterator",
+                    ))
+                })?;
+                let copy_into = copy_into.ok_or_else(|| {
+                    Error::Runtime(String::from(
+                        "Attempted to read from a nonexistent iterator",
+                    ))
+                })?;
+
+                let fields = copy_from
+                    .fields()
+                    .iter()
+                    .map(|field| field.name().to_string())
+                    .collect();
+
+                let copy_over = ProjectRecordIterator::create(copy_into, fields);
+
+                proc = proc.put(copy_from);
+                proc = proc.push();
+                proc = proc.put(copy_over);
             }
             Instruction::Cross => {
                 let mut left = None;

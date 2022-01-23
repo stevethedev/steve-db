@@ -1,10 +1,22 @@
 use crate::serdes::{create_buffer, BufBuilder, BufReader, Deserializable, Error, Serializable};
 
-#[derive(Copy, Clone, Debug, PartialEq)]
+#[derive(Copy, Clone, Debug)]
 pub enum DataType {
     Null,
     Integer,
     Char(u64),
+}
+
+impl PartialEq for DataType {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Null, _) => true,
+            (_, Self::Null) => true,
+            (Self::Integer, Self::Integer) => true,
+            (Self::Char(_), Self::Char(_)) => true,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, PartialOrd)]

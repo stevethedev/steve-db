@@ -12,13 +12,13 @@ pub use antijoin::AntijoinRecordIterator;
 pub use cartesian::CartesianRecordIterator;
 pub use difference::DifferenceRecordIterator;
 pub use intersect::IntersectRecordIterator;
+pub use project::ProjectRecordIterator;
 pub use read::ReadRecordIterator;
 pub use select::SelectRecordIterator;
 pub use simple::SimpleRecordIterator;
 pub use union::UnionRecordIterator;
 
 use crate::data::{DataValue, Field};
-use crate::executor::iterators::project::ProjectRecordIterator;
 
 pub type Record = Vec<DataValue>;
 
