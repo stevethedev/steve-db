@@ -1,14 +1,11 @@
 use super::parser::{Command, Creatable, Showable};
-use crate::compiler::lexer::Identifier;
 use crate::compiler::parser::Joinable;
-use crate::data::{serialize_field_values, DataType, DataValue, Database, Field, Instruction};
+use crate::data::Instruction;
 use crate::serdes::Serializable;
 
 #[derive(Debug, PartialEq)]
 pub enum Error {
-    SerializationError,
-    InvalidIdentifier,
-    ColumnCountMismatch { columns: usize, values: usize },
+    // ColumnCountMismatch { columns: usize, values: usize },
 }
 
 pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
@@ -164,7 +161,6 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                             instructions.push(Instruction::Union);
                             // <u(u(s(LxR), LaR),RaL)> []
                         }
-                        _ => unimplemented!(),
                     }
                 }
 
@@ -179,34 +175,34 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
 
             Command::Insert {
                 table,
-                columns,
+                columns: _,
                 values,
             } => {
                 // TODO: Support partial-tuple insertions.
-                let fields = match columns {
-                    Some(columns) if columns.len() != values.len() => {
-                        return Err(Error::ColumnCountMismatch {
-                            columns: columns.len(),
-                            values: values.len(),
-                        });
-                    }
-                    Some(columns) => columns
-                        .into_iter()
-                        .enumerate()
-                        .map(|(index, col)| Ok(Field::create(col, values[index].clone().into())))
-                        .collect::<Result<Vec<_>, _>>()?,
-
-                    None => values
-                        .iter()
-                        .map(|y| {
-                            let data_type = match y {
-                                DataValue::Integer(_) => DataType::Integer,
-                                DataValue::String(s) => DataType::Char(s.len() as u64),
-                            };
-                            Field::create("".to_string(), data_type)
-                        })
-                        .collect(),
-                };
+                // let fields = match columns {
+                //     Some(columns) if columns.len() != values.len() => {
+                //         return Err(Error::ColumnCountMismatch {
+                //             columns: columns.len(),
+                //             values: values.len(),
+                //         });
+                //     }
+                //     Some(columns) => columns
+                //         .into_iter()
+                //         .enumerate()
+                //         .map(|(index, col)| Ok(Field::create(col, values[index].clone().into())))
+                //         .collect::<Result<Vec<_>, _>>()?,
+                //
+                //     None => values
+                //         .iter()
+                //         .map(|y| {
+                //             let data_type = match y {
+                //                 DataValue::Integer(_) => DataType::Integer,
+                //                 DataValue::String(s) => DataType::Char(s.len() as u64),
+                //             };
+                //             Field::create("".to_string(), data_type)
+                //         })
+                //         .collect(),
+                // };
 
                 instructions.push(Instruction::Put {
                     table: table.to_string(),

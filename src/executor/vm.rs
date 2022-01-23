@@ -1,40 +1,33 @@
-use crate::compiler::{Command, Creatable};
-use crate::data::{
-    deserialize_field_values, serialize_field_values, DataType, DataValue, Field, Instruction,
-    Table,
-};
+use crate::data::{serialize_field_values, Field, Instruction, Table};
 use crate::executor::iterators::{
-    AntijoinRecordIterator, CartesianRecordIterator, DifferenceRecordIterator, ReadRecordIterator,
-    Record, RecordIterator, SelectRecordIterator, SimpleRecordIterator, UnionRecordIterator,
-    UniversalRecordIterator,
+    AntijoinRecordIterator, CartesianRecordIterator, ReadRecordIterator, Record, RecordIterator,
+    SelectRecordIterator, SimpleRecordIterator, UnionRecordIterator,
 };
 use crate::executor::processor::Processor;
-use crate::serdes::{Deserializable, Serializable};
-use crate::storage::{
-    start_workers, Error as StorageError, StorageManager, StorageReceiver, StorageRequest,
-    StorageResponse,
-};
-use crate::MemoryManager;
-use std::sync::mpsc::{Receiver, RecvError};
+use crate::serdes::Deserializable;
+use crate::storage::{Error as StorageError, StorageReceiver, StorageRequest, StorageResponse};
+use std::sync::mpsc::RecvError;
 
 #[derive(Debug, PartialEq)]
 pub enum Error {
-    RecvError(RecvError),
-    StorageError(StorageError),
+    Recv(RecvError),
+    Storage(StorageError),
     Invalid(String),
     Runtime(String),
 }
 
 fn flatten_result<T>(result: Result<Result<T, StorageError>, RecvError>) -> Result<T, Error> {
     result
-        .map_err(Error::RecvError)
-        .and_then(|outer| outer.map_err(Error::StorageError))
+        .map_err(Error::Recv)
+        .and_then(|outer| outer.map_err(Error::Storage))
 }
+
+pub type Response = (Vec<Field>, Vec<Record>);
 
 pub fn run<TStorageRequester>(
     storage_req: TStorageRequester,
     instructions: Vec<Instruction>,
-) -> Result<Option<(Vec<Field>, Vec<Record>)>, Error>
+) -> Result<Option<Response>, Error>
 where
     TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver,
 {
@@ -84,7 +77,7 @@ where
                     })?;
                 proc = proc.put(select);
             }
-            Instruction::Project { columns } => {
+            Instruction::Project { columns: _ } => {
                 // TODO: ProjectRecordIterator
             }
             Instruction::Union => {
@@ -188,7 +181,9 @@ where
                 println!("{:?}", names);
             }
             Instruction::CreateDatabase(database, buffer) => {
-                storage_req(StorageRequest::WriteDatabaseMetadata { database, buffer }).recv();
+                flatten_result(
+                    storage_req(StorageRequest::WriteDatabaseMetadata { database, buffer }).recv(),
+                )?;
             }
             Instruction::ShowDatabase(database) => {
                 let result = flatten_result(
@@ -232,8 +227,8 @@ where
             Instruction::Write { table } => {
                 let mut acc = None;
                 proc = proc.take(&mut acc);
-                let mut acc =
-                    acc.ok_or(Error::Invalid("No accumulator on the stack".to_string()))?;
+                let acc =
+                    acc.ok_or_else(|| Error::Invalid("No accumulator on the stack".to_string()))?;
 
                 let metadata = retrieve_metadata(&storage_req, table.to_string())?;
                 let fields = metadata.fields();
@@ -282,12 +277,12 @@ where
     }
 
     let mut acc = None;
-    proc = proc.take(&mut acc);
+    proc.take(&mut acc);
 
-    Ok(acc.and_then(|acc| {
+    Ok(acc.map(|acc| {
         let fields = acc.fields().to_vec();
         let values = acc.collect::<Vec<_>>();
-        Some((fields, values))
+        (fields, values)
     }))
 }
 

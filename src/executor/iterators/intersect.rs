@@ -28,11 +28,11 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
 }
 
 impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    Into<UniversalRecordIterator<TStorageRequester>>
-    for IntersectRecordIterator<TStorageRequester>
+    From<IntersectRecordIterator<TStorageRequester>>
+    for UniversalRecordIterator<TStorageRequester>
 {
-    fn into(self) -> UniversalRecordIterator<TStorageRequester> {
-        UniversalRecordIterator::Intersect(self)
+    fn from(value: IntersectRecordIterator<TStorageRequester>) -> Self {
+        Self::Intersect(value)
     }
 }
 
@@ -58,7 +58,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
                     .fields()
                     .iter()
                     .find(|&last_field| first_field == last_field)
-                    .map(|val| val.clone())
+                    .cloned()
             })
             .collect::<Option<Vec<_>>>()?;
 
@@ -76,9 +76,9 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     type Item = Record;
 
     fn next(&mut self) -> Option<Self::Item> {
-        while let Some(left) = self.left.next() {
+        for left in self.left.by_ref() {
             self.right.restart();
-            while let Some(right) = self.right.next() {
+            for right in self.right.by_ref() {
                 if left == right {
                     return Some(left);
                 }

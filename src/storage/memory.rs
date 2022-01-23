@@ -3,12 +3,7 @@ use crate::index::{Index, SerialIndex};
 use crate::serdes::{Deserializable, Serializable};
 use crate::storage::types::{DatabaseManager, RecordManager, StorageManager};
 use crate::storage::Error;
-use std::borrow::BorrowMut;
 use std::collections::HashMap;
-use std::ops::Range;
-use std::rc::Rc;
-use std::slice::Iter;
-use std::sync::{Arc, RwLock};
 
 #[derive(Default)]
 pub struct MemoryManager {
@@ -24,7 +19,7 @@ impl MemoryManager {
     }
 
     fn open_pseudo_file_mut(&mut self, filename: String) -> &mut Vec<u8> {
-        self.storage.entry(filename).or_insert(vec![])
+        self.storage.entry(filename).or_insert_with(Vec::new)
     }
 }
 
@@ -84,19 +79,19 @@ type IndexType = (u64, u64);
 
 impl RecordManager for MemoryManager {
     fn add_record(&mut self, table: &str, buffer: Vec<u8>) -> Result<()> {
-        /// File format:
-        /// [u8; 16] stores the current index count, followed by all of the records in serial
-        /// without any delimiters.
+        // File format:
+        // [u8; 16] stores the current index count, followed by all of the records in serial
+        // without any delimiters.
         let file = self.open_pseudo_file_mut(format!("data::{}", table));
         let mut buffer = buffer;
 
-        if file.len() == 0 {
+        if file.is_empty() {
             file.append(&mut 0u128.serialize());
         }
 
         // The number of records in the file
-        let counter = u128::deserialize(&file).unwrap_or(0);
-        u128::serialize_into(&(counter + 1), file);
+        let counter = u128::deserialize(file).unwrap_or(0);
+        u128::serialize_into(&(counter + 1), file).map_err(|_| Error::WriteError)?;
 
         // The location where the record starts
         let insert_location = file.len();

@@ -2,7 +2,6 @@ use super::RecordIterator;
 use crate::data::Field;
 use crate::executor::iterators::{Record, UniversalRecordIterator};
 use crate::storage::{StorageReceiver, StorageRequest};
-use std::fmt::Formatter;
 
 /// The `UnionRecordIterator` combines two iterators in serial, so that
 /// when the first iterator finishes processing, the last iterator can
@@ -31,10 +30,10 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
 }
 
 impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    Into<UniversalRecordIterator<TStorageRequester>> for SimpleRecordIterator<TStorageRequester>
+    From<SimpleRecordIterator<TStorageRequester>> for UniversalRecordIterator<TStorageRequester>
 {
-    fn into(self) -> UniversalRecordIterator<TStorageRequester> {
-        UniversalRecordIterator::Simple(self)
+    fn from(value: SimpleRecordIterator<TStorageRequester>) -> Self {
+        UniversalRecordIterator::Simple(value)
     }
 }
 

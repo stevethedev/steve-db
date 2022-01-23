@@ -1,8 +1,3 @@
-use crate::data::Field;
-use crate::index::Index;
-use std::ops::Range;
-use std::slice::Iter;
-
 #[derive(PartialEq, Debug)]
 pub enum Error {
     WriteError,

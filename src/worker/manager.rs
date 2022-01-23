@@ -1,4 +1,4 @@
-use std::sync::mpsc::{channel, Receiver, RecvError, SendError, Sender};
+use std::sync::mpsc::{channel, Receiver, Sender};
 
 /// This function accepts a worker function that provides a bottle-neck to a
 /// managed resource. Only one instance of the worker is started, and client
@@ -30,24 +30,30 @@ where
     let (stop_sender, stop_receiver) = channel::<()>();
 
     let handle = std::thread::spawn(move || loop {
-        if let Ok(_) = stop_receiver.try_recv() {
+        if stop_receiver.try_recv().is_ok() {
             break;
         }
 
         if let Ok((responder, request)) = receiver.try_recv() {
             let response = worker(request);
-            responder.send(response);
+            if let Err(err) = responder.send(response) {
+                eprintln!("Error sending response from worker: {:?}", err);
+            }
         }
     });
 
     let terminator = move || {
-        stop_sender.send(());
+        if let Err(err) = stop_sender.send(()) {
+            eprintln!("Error stopping worker: {:?}", err);
+        }
         handle.join()
     };
 
     let callback = move |arg: TRequest| -> Receiver<TResponse> {
         let (tx, rx) = channel();
-        sender.send((tx, arg));
+        if let Err(err) = sender.send((tx, arg)) {
+            eprintln!("Error communicating with worker: {:?}", err);
+        }
         rx
     };
 

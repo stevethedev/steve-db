@@ -1,12 +1,9 @@
-use crate::compiler::lexer::Literal;
-use crate::compiler::Identifier;
 use crate::data::{DataValue, Database, Expression, Role, Table};
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
     Show(Showable),
     Create(Creatable),
-    Ident(Identifier),
 
     Insert {
         table: String,

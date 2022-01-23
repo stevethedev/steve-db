@@ -3,9 +3,7 @@ use std::ops::Range;
 
 /// Allocate a variable-length buffer with a specific size.
 pub fn create_buffer(len: usize) -> Vec<u8> {
-    let mut buffer = Vec::with_capacity(len);
-    buffer.resize(len, 0);
-    buffer
+    vec![0; len]
 }
 
 /// Safely acquire a buffer-slice with bounds-checking and a standard error message.
@@ -35,7 +33,7 @@ impl<'a> Builder<'a> {
 
     pub fn put<T: Serializable>(&mut self, element: &T) -> Result<&mut Self, super::Error> {
         self.cursor += element.serialize_into(get_buffer_mut(
-            &mut self.buffer,
+            self.buffer,
             self.cursor..self.cursor + element.serialize_len(),
         )?)?;
         Ok(self)

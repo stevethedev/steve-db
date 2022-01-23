@@ -56,7 +56,7 @@ impl Deserializable for bool {
 impl Deserializable for usize {
     fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
         let num = u64::deserialize(buffer)?;
-        usize::try_from(num).map_err(|_| Error::ConversionError)
+        usize::try_from(num).map_err(|_| Error::Conversion)
     }
 
     fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
@@ -68,7 +68,7 @@ impl Deserializable for usize {
 impl Deserializable for isize {
     fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
         let num = i64::deserialize(buffer)?;
-        isize::try_from(num).map_err(|_| Error::ConversionError)
+        isize::try_from(num).map_err(|_| Error::Conversion)
     }
 
     fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
@@ -103,8 +103,8 @@ where
 
     fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
         let mut reader = BufReader::using(buffer);
-        for index in 0..S {
-            self[index] = reader.read()?;
+        for item in self.iter_mut().take(S) {
+            *item = reader.read()?;
         }
         Ok(())
     }

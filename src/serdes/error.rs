@@ -2,5 +2,5 @@
 pub enum Error {
     OutOfBounds,
     InvalidData,
-    ConversionError,
+    Conversion,
 }

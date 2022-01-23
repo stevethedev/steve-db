@@ -13,7 +13,7 @@ pub fn start(tx: Sender<String>, rx: Receiver<String>) {
 
         let trimmed = user_input.trim();
 
-        if trimmed.len() == 0 {
+        if trimmed.is_empty() {
             continue;
         }
 

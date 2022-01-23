@@ -1,4 +1,4 @@
-use super::error::{Error, Result};
+use super::error::Result;
 use crate::compiler::lexer::{Literal, Reserved, Token};
 use crate::compiler::parser::util::{
     expect_literal, expect_simple_identifier, expect_token, take_if_token,

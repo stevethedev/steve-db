@@ -1,4 +1,4 @@
-use crate::data::{DataValue, Database, Expression, Field, Table};
+use crate::data::{DataValue, Expression};
 
 pub enum Instruction {
     ShowDatabases,

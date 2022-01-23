@@ -12,21 +12,12 @@ pub enum DataValue {
     String(String),
 }
 
-impl Into<DataValue> for DataType {
-    fn into(self) -> DataValue {
-        match self {
-            Self::Integer => DataValue::Integer(0),
-            Self::Char(len) => DataValue::String(String::with_capacity(len as usize)),
-        }
-    }
-}
-
 /// This is useful for getting a data-value.
-impl Into<DataType> for DataValue {
-    fn into(self) -> DataType {
-        match self {
-            Self::Integer(_) => DataType::Integer,
-            Self::String(s) => DataType::Char(s.len() as u64),
+impl From<DataValue> for DataType {
+    fn from(value: DataValue) -> Self {
+        match value {
+            DataValue::Integer(_) => Self::Integer,
+            DataValue::String(s) => Self::Char(s.len() as u64),
         }
     }
 }
@@ -41,11 +32,11 @@ impl DataType {
                 let end = slice
                     .iter()
                     .enumerate()
-                    .rfind(|(id, &c)| c != 0u8)
+                    .rfind(|(_, &c)| c != 0u8)
                     .map(|(id, _)| id)
-                    .ok_or(Error::ConversionError)?;
+                    .ok_or(Error::Conversion)?;
                 let bytes = slice[0..=end].to_vec();
-                Ok(String::from_utf8(bytes).ok().map(|d| DataValue::String(d)))
+                Ok(String::from_utf8(bytes).ok().map(DataValue::String))
             }
         }
     }
@@ -63,7 +54,7 @@ impl DataType {
                 self.serialize_value_into(&mut buffer, data_value)?;
                 buffer
             }
-            _ => return Err(Error::ConversionError),
+            _ => return Err(Error::Conversion),
         })
     }
 
@@ -94,7 +85,7 @@ impl DataType {
                     .ok_or(Error::OutOfBounds)?
                     .copy_from_slice(&target);
             }
-            _ => return Err(Error::ConversionError),
+            _ => return Err(Error::Conversion),
         }
 
         Ok(())
@@ -142,4 +133,12 @@ impl Deserializable for DataType {
             _ => Err(Error::InvalidData),
         }
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_string_serdes() {}
 }

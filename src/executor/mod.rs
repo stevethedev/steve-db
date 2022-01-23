@@ -3,9 +3,5 @@ mod iterators;
 mod processor;
 mod vm;
 
-use iterators::{
-    CartesianRecordIterator, DifferenceRecordIterator, IntersectRecordIterator,
-    SimpleRecordIterator, UnionRecordIterator, UniversalRecordIterator,
-};
-use processor::Processor;
+use iterators::UniversalRecordIterator;
 pub use vm::run;

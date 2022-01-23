@@ -13,9 +13,9 @@ impl Role {
         Self { name, password }
     }
 
-    pub fn name(&self) -> &str {
-        self.name.as_str()
-    }
+    // pub fn name(&self) -> &str {
+    //     self.name.as_str()
+    // }
 }
 
 impl Serializable for Role {

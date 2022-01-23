@@ -2,7 +2,7 @@
 pub enum Error {
     InvalidToken(String),
     Incomplete,
-    Unterminated,
+    // Unterminated,
     Validation(String),
 }
 

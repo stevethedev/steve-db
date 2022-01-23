@@ -1,9 +1,6 @@
 use super::RecordIterator;
 use super::UniversalRecordIterator;
-use crate::data::{
-    deserialize_field_values, ComplexExpression, DataValue, Expression, Field, Operand,
-    SimpleExpression,
-};
+use crate::data::{Expression, Field};
 use crate::executor::algebra::check_filters;
 use crate::executor::iterators::Record;
 use crate::storage::{StorageReceiver, StorageRequest};
@@ -45,10 +42,10 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
 }
 
 impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    Into<UniversalRecordIterator<TStorageRequester>> for SelectRecordIterator<TStorageRequester>
+    From<SelectRecordIterator<TStorageRequester>> for UniversalRecordIterator<TStorageRequester>
 {
-    fn into(self) -> UniversalRecordIterator<TStorageRequester> {
-        UniversalRecordIterator::Select(self)
+    fn from(value: SelectRecordIterator<TStorageRequester>) -> Self {
+        Self::Select(value)
     }
 }
 
@@ -60,7 +57,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     fn next(&mut self) -> Option<Self::Item> {
         let fields = self.fields().to_vec();
         let target = &mut *self.target;
-        while let Some(record) = target.next() {
+        for record in target {
             let expression = &self.expression;
             if check_filters(&fields, &record, expression) {
                 return Some(record);
@@ -86,7 +83,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::DataType;
+    use crate::data::{DataType, DataValue, Operand, SimpleExpression};
     use crate::executor::iterators::SimpleRecordIterator;
     use crate::serdes::Serializable;
 

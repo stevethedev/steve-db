@@ -53,9 +53,9 @@ pub enum Literal {
     Integer(i64),
 }
 
-impl Into<Token> for Literal {
-    fn into(self) -> Token {
-        Token::Literal(self)
+impl From<Literal> for Token {
+    fn from(value: Literal) -> Self {
+        Self::Literal(value)
     }
 }
 
@@ -83,9 +83,9 @@ pub enum Identifier {
     Compound(String, String),
 }
 
-impl Into<Token> for Identifier {
-    fn into(self) -> Token {
-        Token::Identifier(self)
+impl From<Identifier> for Token {
+    fn from(value: Identifier) -> Self {
+        Self::Identifier(value)
     }
 }
 
@@ -128,9 +128,9 @@ pub enum Reserved {
     Or,
 }
 
-impl Into<Token> for Reserved {
-    fn into(self) -> Token {
-        Token::Reserved(self)
+impl From<Reserved> for Token {
+    fn from(value: Reserved) -> Self {
+        Self::Reserved(value)
     }
 }
 
@@ -242,9 +242,11 @@ fn lex_string(chars: &mut Peekable<Chars>) -> Result<Token, Error> {
 
     while let Some(char) = chars.next() {
         match char {
-            '\\' => token.push(chars.next().ok_or(Error::InvalidCharacter(String::from(
-                "after escaped character",
-            )))?),
+            '\\' => {
+                token.push(chars.next().ok_or_else(|| {
+                    Error::InvalidCharacter(String::from("after escaped character"))
+                })?)
+            }
             '"' => {
                 break;
             }

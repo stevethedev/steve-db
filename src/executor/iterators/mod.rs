@@ -14,11 +14,9 @@ pub use intersect::IntersectRecordIterator;
 pub use read::ReadRecordIterator;
 pub use select::SelectRecordIterator;
 pub use simple::SimpleRecordIterator;
-use std::fmt::{Debug, Formatter};
 pub use union::UnionRecordIterator;
 
-use crate::data::{DataType, DataValue, Field};
-use crate::serdes::{Error, Serializable};
+use crate::data::{DataValue, Field};
 use crate::storage::{StorageReceiver, StorageRequest};
 
 pub type Record = Vec<DataValue>;
@@ -48,7 +46,7 @@ pub enum UniversalRecordIterator<
 impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> std::fmt::Debug
     for UniversalRecordIterator<TStorageRequester>
 {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Cartesian(c) => write!(f, "{:?}", c),
             Self::Difference(d) => write!(f, "{:?}", d),

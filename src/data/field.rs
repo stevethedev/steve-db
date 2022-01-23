@@ -9,7 +9,7 @@ pub fn serialize_field_values(fields: &[Field], values: &[DataValue]) -> Option<
     fields
         .iter()
         .zip(values.iter())
-        .fold(Some(vec![]), |mut acc, (field, value)| match acc {
+        .fold(Some(vec![]), |acc, (field, value)| match acc {
             None => None,
             Some(mut acc) => {
                 if let Ok(mut buffer) = field.data_type().serialize_value(value) {
@@ -59,17 +59,17 @@ impl Field {
         self.name.as_ref()
     }
 
-    pub fn set_name(&mut self, name: String) {
-        self.name = name;
-    }
+    // pub fn set_name(&mut self, name: String) {
+    //     self.name = name;
+    // }
 
     pub fn data_type(&self) -> DataType {
         self.data_type
     }
 
-    pub fn set_data_type(&mut self, data_type: DataType) {
-        self.data_type = data_type
-    }
+    // pub fn set_data_type(&mut self, data_type: DataType) {
+    //     self.data_type = data_type
+    // }
 }
 
 impl Serializable for Field {

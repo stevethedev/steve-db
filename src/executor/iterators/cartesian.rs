@@ -1,5 +1,5 @@
 use super::{Record, RecordIterator, UniversalRecordIterator};
-use crate::data::{DataValue, Field};
+use crate::data::Field;
 use crate::storage::{StorageReceiver, StorageRequest};
 use std::fmt::Formatter;
 
@@ -28,11 +28,11 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
 }
 
 impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    Into<UniversalRecordIterator<TStorageRequester>>
-    for CartesianRecordIterator<TStorageRequester>
+    From<CartesianRecordIterator<TStorageRequester>>
+    for UniversalRecordIterator<TStorageRequester>
 {
-    fn into(self) -> UniversalRecordIterator<TStorageRequester> {
-        UniversalRecordIterator::Cartesian(self)
+    fn from(value: CartesianRecordIterator<TStorageRequester>) -> Self {
+        Self::Cartesian(value)
     }
 }
 
@@ -99,7 +99,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::DataType;
+    use crate::data::{DataType, DataValue};
     use crate::executor::iterators::SimpleRecordIterator;
     use crate::serdes::Serializable;
 

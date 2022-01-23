@@ -4,10 +4,262 @@ mod create_role;
 mod create_table;
 mod error;
 mod insert_into;
-mod parser;
 mod select_from;
 mod table_builder;
 mod util;
 
-pub use command::{Command, Creatable, Joinable, Showable};
-pub use parser::parse;
+pub use self::command::{Command, Creatable, Joinable, Showable};
+use self::{
+    create_database::parse_create_database,
+    create_role::parse_create_role,
+    create_table::parse_create_table,
+    error::{Error, Result},
+    insert_into::parse_insert,
+    select_from::parse_select,
+    util::{expect_token, next_token},
+};
+use crate::compiler::{Reserved, Token};
+use std::iter::Peekable;
+
+pub fn parse<T>(tokens: T) -> Result<Vec<Command>>
+where
+    T: IntoIterator<Item = Token>,
+{
+    let mut parsed_tokens = vec![];
+    let mut token_iter = tokens.into_iter().peekable();
+
+    while token_iter.peek().is_some() {
+        parsed_tokens.push(parse_tree(&mut token_iter)?);
+    }
+
+    Ok(parsed_tokens)
+}
+
+fn parse_tree<T>(tokens: &mut Peekable<T>) -> Result<Command>
+where
+    T: Iterator<Item = Token>,
+{
+    match next_token(tokens)? {
+        Token::Reserved(reserved) => match reserved {
+            Reserved::Create => parse_create(tokens),
+            Reserved::Show => parse_show(tokens),
+            Reserved::Insert => parse_insert(tokens),
+            Reserved::Select => parse_select(tokens),
+            _ => unimplemented!(),
+        },
+        x => unimplemented!("{:?}", x),
+    }
+}
+
+fn parse_create<T>(tokens: &mut Peekable<T>) -> Result<Command>
+where
+    T: Iterator<Item = Token>,
+{
+    match next_token(tokens)? {
+        Token::Reserved(Reserved::Database) => parse_create_database(tokens),
+        Token::Reserved(Reserved::Role) => parse_create_role(tokens),
+        Token::Reserved(Reserved::Table) => parse_create_table(tokens),
+        token => Err(Error::InvalidToken(format!(
+            "expected a DATABASE, ROLE, or TABLE, but found {:?}",
+            token
+        ))),
+    }
+}
+
+fn parse_show<T>(tokens: &mut Peekable<T>) -> Result<Command>
+where
+    T: Iterator<Item = Token>,
+{
+    let command = match next_token(tokens)? {
+        Token::Reserved(Reserved::Database) => Command::Show(Showable::Database),
+        Token::Reserved(Reserved::Table) => Command::Show(Showable::Table),
+        Token::Reserved(Reserved::Role) => Command::Show(Showable::Role),
+        token => {
+            return Err(Error::InvalidToken(format!(
+                "expected a DATABASE, ROLE, or TABLE, but found {:?}",
+                token
+            )))
+        }
+    };
+    expect_token(tokens, Token::Semicolon)?;
+    Ok(command)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::compiler::lexer::{Identifier, Literal, Reserved};
+    use crate::compiler::parser::command::Creatable;
+    use crate::data::{DataType, Database, Field, Role, Table};
+
+    #[test]
+    fn create_database() {
+        let tokens = vec![
+            Token::Reserved(Reserved::Create),
+            Token::Reserved(Reserved::Database),
+            Token::Identifier(Identifier::Simple(String::from("dbname"))),
+            Token::Semicolon,
+        ];
+        let expected = Command::Create(Creatable::Database(Database::create(
+            String::from("dbname"),
+            None,
+        )));
+
+        let actual = parse(tokens);
+
+        assert_eq!(actual, Ok(vec![expected]))
+    }
+
+    #[test]
+    fn create_database_role() {
+        let tokens = vec![
+            Token::Reserved(Reserved::Create),
+            Token::Reserved(Reserved::Database),
+            Token::Identifier(Identifier::Simple(String::from("dbname"))),
+            Token::Reserved(Reserved::Owner),
+            Token::Identifier(Identifier::Simple(String::from("role_name"))),
+            Token::Semicolon,
+        ];
+        let expected = Command::Create(Creatable::Database(Database::create(
+            String::from("dbname"),
+            Some(String::from("role_name")),
+        )));
+
+        let actual = parse(tokens);
+
+        assert_eq!(actual, Ok(vec![expected]))
+    }
+
+    #[test]
+    fn create_role() {
+        let tokens = vec![
+            Token::Reserved(Reserved::Create),
+            Token::Reserved(Reserved::Role),
+            Token::Identifier(Identifier::Simple(String::from("dbrole"))),
+            Token::Semicolon,
+        ];
+        let expected = Command::Create(Creatable::Role(Role::create(String::from("dbrole"), None)));
+
+        let actual = parse(tokens);
+
+        assert_eq!(actual, Ok(vec![expected]))
+    }
+
+    #[test]
+    fn create_role_password() {
+        let tokens = vec![
+            Token::Reserved(Reserved::Create),
+            Token::Reserved(Reserved::Role),
+            Token::Identifier(Identifier::Simple(String::from("dbrole"))),
+            Token::Reserved(Reserved::Password),
+            Token::Literal(Literal::from("pass")),
+            Token::Semicolon,
+        ];
+        let expected = Command::Create(Creatable::Role(Role::create(
+            String::from("dbrole"),
+            Some(String::from("pass")),
+        )));
+
+        let actual = parse(tokens);
+
+        assert_eq!(actual, Ok(vec![expected]))
+    }
+
+    #[test]
+    fn create_table() {
+        let tokens = vec![
+            Token::Reserved(Reserved::Create),
+            Token::Reserved(Reserved::Table),
+            Token::Identifier(Identifier::Simple("table_name".into())),
+            Token::LeftParen,
+            Token::Identifier(Identifier::Simple("column_name".into())),
+            Token::Reserved(Reserved::Integer),
+            Token::RightParen,
+            Token::Semicolon,
+        ];
+        let expected = Command::Create(
+            Table::create(
+                "table_name".into(),
+                vec![Field::create("column_name".into(), DataType::Integer)],
+                vec![],
+            )
+            .into(),
+        );
+        let actual = parse(tokens);
+
+        assert_eq!(actual, Ok(vec![expected]))
+    }
+
+    #[test]
+    fn create_table_mult_columns() {
+        let tokens = vec![
+            Token::Reserved(Reserved::Create),
+            Token::Reserved(Reserved::Table),
+            Token::Identifier(Identifier::Simple("table_name".into())),
+            Token::LeftParen,
+            Token::Identifier(Identifier::Simple("column_name".into())),
+            Token::Reserved(Reserved::Integer),
+            Token::Comma,
+            Token::Identifier(Identifier::Simple("colname_2".into())),
+            Token::Reserved(Reserved::Char),
+            Token::LeftParen,
+            Token::Literal(Literal::Integer(300)),
+            Token::RightParen,
+            Token::RightParen,
+            Token::Semicolon,
+        ];
+        let expected = Command::Create(
+            Table::create(
+                "table_name".into(),
+                vec![
+                    Field::create("column_name".into(), DataType::Integer),
+                    Field::create("colname_2".into(), DataType::Char(300)),
+                ],
+                vec![],
+            )
+            .into(),
+        );
+        let actual = parse(tokens);
+
+        assert_eq!(actual, Ok(vec![expected]))
+    }
+
+    #[test]
+    fn create_primary_key() {
+        let tokens = vec![
+            Token::Reserved(Reserved::Create),
+            Token::Reserved(Reserved::Table),
+            Token::Identifier(Identifier::Simple("table_name".into())),
+            Token::LeftParen,
+            Token::Identifier(Identifier::Simple("column_name".into())),
+            Token::Reserved(Reserved::Integer),
+            Token::Comma,
+            Token::Identifier(Identifier::Simple("colname_2".into())),
+            Token::Reserved(Reserved::Integer),
+            Token::Comma,
+            Token::Reserved(Reserved::Primary),
+            Token::Reserved(Reserved::Key),
+            Token::LeftParen,
+            Identifier::Simple("column_name".into()).into(),
+            Token::Comma,
+            Identifier::Simple("colname_2".into()).into(),
+            Token::RightParen,
+            Token::RightParen,
+            Token::Semicolon,
+        ];
+        let expected = Command::Create(
+            Table::create(
+                "table_name".into(),
+                vec![
+                    Field::create("column_name".into(), DataType::Integer),
+                    Field::create("colname_2".into(), DataType::Integer),
+                ],
+                vec![0, 1],
+            )
+            .into(),
+        );
+        let actual = parse(tokens);
+
+        assert_eq!(actual, Ok(vec![expected]))
+    }
+}

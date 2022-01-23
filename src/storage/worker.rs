@@ -1,8 +1,8 @@
 use crate::serdes::Serializable;
 use crate::storage::{Error, Result, StorageManager};
 use crate::worker::manage;
-use std::sync::mpsc::{Receiver, Sender};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::mpsc::Receiver;
+use std::sync::{Arc, RwLock};
 
 #[derive(Debug, PartialEq)]
 pub enum StorageRequest {
@@ -45,7 +45,7 @@ pub type StorageReceiver = Receiver<Result<StorageResponse>>;
 ///      or other potentially-computationally-heavy jobs away from the
 ///      user-facing code.
 pub fn start_workers(
-    mut storage_manager: impl 'static + StorageManager + Send + Sync,
+    storage_manager: impl 'static + StorageManager + Send + Sync,
 ) -> (
     impl FnOnce() -> std::thread::Result<()>,
     impl Clone + Fn(StorageRequest) -> StorageReceiver,

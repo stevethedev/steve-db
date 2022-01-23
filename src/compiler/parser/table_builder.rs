@@ -22,11 +22,6 @@ impl Builder {
         }
     }
 
-    pub fn named(&mut self, name: String) -> &mut Self {
-        self.name = name;
-        self
-    }
-
     pub fn with_field(&mut self, name: String, data_type: DataType) -> &mut Self {
         self.fields.push(Field::create(name, data_type));
         self

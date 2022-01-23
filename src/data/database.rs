@@ -1,6 +1,4 @@
-use crate::data::Table;
 use crate::serdes::{create_buffer, BufBuilder, BufReader, Deserializable, Error, Serializable};
-use std::io::BufWriter;
 
 #[derive(Debug, PartialEq)]
 struct TableRegistryEntry {
@@ -68,6 +66,7 @@ impl Database {
         self.name.as_str()
     }
 
+    // TODO: Associate created tables with a particular database.
     pub fn has_table(&self, table_name: &str) -> bool {
         self.get_table_id(table_name).is_some()
     }

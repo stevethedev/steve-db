@@ -27,11 +27,11 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
 }
 
 impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    Into<UniversalRecordIterator<TStorageRequester>>
-    for DifferenceRecordIterator<TStorageRequester>
+    From<DifferenceRecordIterator<TStorageRequester>>
+    for UniversalRecordIterator<TStorageRequester>
 {
-    fn into(self) -> UniversalRecordIterator<TStorageRequester> {
-        UniversalRecordIterator::Difference(self)
+    fn from(value: DifferenceRecordIterator<TStorageRequester>) -> Self {
+        Self::Difference(value)
     }
 }
 
@@ -57,7 +57,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
                     .fields()
                     .iter()
                     .find(|&last_field| first_field == last_field)
-                    .map(|val| val.clone())
+                    .cloned()
             })
             .collect::<Option<Vec<_>>>()?;
 
@@ -73,9 +73,9 @@ fn find_next<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageR
     needle: &mut UniversalRecordIterator<TStorageRequester>,
     haystack: &mut UniversalRecordIterator<TStorageRequester>,
 ) -> Option<Record> {
-    'outer: while let Some(needle_value) = needle.next() {
+    'outer: for needle_value in needle {
         haystack.restart();
-        while let Some(haystack_value) = haystack.next() {
+        for haystack_value in haystack.by_ref() {
             if needle_value == haystack_value {
                 continue 'outer;
             }

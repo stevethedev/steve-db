@@ -1,9 +1,6 @@
 use super::RecordIterator;
 use super::UniversalRecordIterator;
-use crate::data::{
-    deserialize_field_values, ComplexExpression, DataValue, Expression, Field, Operand,
-    SimpleExpression,
-};
+use crate::data::{Expression, Field};
 use crate::executor::algebra::check_filters;
 use crate::executor::iterators::Record;
 use crate::storage::{StorageReceiver, StorageRequest};
@@ -48,10 +45,10 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
 }
 
 impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    Into<UniversalRecordIterator<TStorageRequester>> for AntijoinRecordIterator<TStorageRequester>
+    From<AntijoinRecordIterator<TStorageRequester>> for UniversalRecordIterator<TStorageRequester>
 {
-    fn into(self) -> UniversalRecordIterator<TStorageRequester> {
-        UniversalRecordIterator::Antijoin(self)
+    fn from(value: AntijoinRecordIterator<TStorageRequester>) -> Self {
+        Self::Antijoin(value)
     }
 }
 
@@ -67,9 +64,9 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
             fields
         };
 
-        'outer: while let Some(left) = self.left.next() {
+        'outer: for left in self.left.by_ref() {
             self.right.restart();
-            while let Some(right) = self.right.next() {
+            for right in self.right.by_ref() {
                 let records = {
                     let mut records = left.to_vec();
                     records.append(&mut right.to_vec());
@@ -102,12 +99,12 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::DataType;
+    use crate::data::{DataType, DataValue, Operand, SimpleExpression};
     use crate::executor::iterators::SimpleRecordIterator;
     use crate::serdes::Serializable;
 
     #[test]
-    fn test_select_opreations() {
+    fn test_select_operations() {
         let left = SimpleRecordIterator::create(
             vec![Field::create("left".to_string(), DataType::Integer)],
             vec![

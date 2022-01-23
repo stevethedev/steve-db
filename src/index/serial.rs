@@ -1,9 +1,5 @@
 use crate::index::Index;
 use crate::serdes::{BufBuilder, BufReader, Deserializable, Error, Serializable};
-use std::cmp::Ordering;
-use std::convert::Infallible;
-use std::io::BufWriter;
-use std::ops::Deref;
 
 #[derive(Default, Debug, PartialEq)]
 pub struct Serial<TKey, TValue>
@@ -64,14 +60,14 @@ where
     fn delete(&mut self, key: TKey) -> Option<(TKey, TValue)> {
         self.inner.sort_by(|a, b| {
             if a.0 == key {
-                Ordering::Greater
+                std::cmp::Ordering::Greater
             } else if b.0 == key {
-                Ordering::Less
+                std::cmp::Ordering::Less
             } else {
                 a.0.cmp(&b.0)
             }
         });
-        let found = self.inner.get(self.inner.len() - 1)?;
+        let found = self.inner.last()?;
         if found.0 == key {
             self.inner.pop()
         } else {
@@ -93,14 +89,14 @@ where
     }
 
     fn get_by_cursor(&self, cursor: usize) -> Option<&TValue> {
-        let (_, value) = self.inner.iter().skip(cursor).next()?;
+        let (_, value) = self.inner.get(cursor)?;
         Some(value)
     }
 
     fn get_next_key(&self, cursor: Option<TKey>) -> Option<TKey> {
         match cursor {
             None => self.inner.get(0).map(|(key, _)| key.clone()),
-            Some(_) if self.inner.len() == 0 => None,
+            Some(_) if self.inner.is_empty() => None,
             Some(current) => self.inner.iter().find_map(|(candidate, _)| {
                 if *candidate > current {
                     Some((*candidate).clone())

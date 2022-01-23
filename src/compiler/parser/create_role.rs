@@ -21,5 +21,5 @@ where
 
     let create_role = Role::create(name, password);
 
-    return Ok(Command::Create(Creatable::Role(create_role)));
+    Ok(Command::Create(Creatable::Role(create_role)))
 }

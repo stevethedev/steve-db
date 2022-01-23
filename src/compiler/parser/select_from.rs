@@ -1,8 +1,7 @@
 use super::error::{Error, Result};
 use crate::compiler::lexer::{Identifier, Literal, Reserved, Token};
 use crate::compiler::parser::util::{
-    expect_identifier, expect_literal, expect_simple_identifier, expect_token, next_token,
-    take_if_token,
+    expect_simple_identifier, expect_token, next_token, take_if_token,
 };
 use crate::compiler::parser::Joinable;
 use crate::compiler::Command;
@@ -81,9 +80,7 @@ fn parse_expression<T>(tokens: &mut Peekable<T>) -> Result<Expression>
 where
     T: Iterator<Item = Token>,
 {
-    let mut expression = None;
-
-    if take_if_token(tokens, Token::LeftParen) {
+    let expression = if take_if_token(tokens, Token::LeftParen) {
         let mut expr = parse_expression(tokens)?;
         expect_token(tokens, Token::RightParen)?;
 
@@ -101,7 +98,7 @@ where
             ));
         }
 
-        expression = Some(expr);
+        Some(expr)
     } else {
         let left = match next_token(tokens)? {
             Token::Identifier(Identifier::Simple(ident)) => Operand::Identifier(ident),
@@ -137,7 +134,7 @@ where
             }
         };
 
-        expression = Some(Expression::SimpleExpression(match oper {
+        Some(Expression::SimpleExpression(match oper {
             Token::LessThan => SimpleExpression::LessThan(left, right),
             Token::GreaterThanEqual => SimpleExpression::GreaterEqualTo(left, right),
             Token::GreaterThan => SimpleExpression::GreaterThan(left, right),
@@ -145,8 +142,8 @@ where
             Token::Equal => SimpleExpression::EqualTo(left, right),
             Token::NotEqual => SimpleExpression::NotEqualTo(left, right),
             _ => return Err(Error::InvalidToken(String::from("Expected an operator"))),
-        }));
-    }
+        }))
+    };
 
     expression.ok_or(Error::Incomplete)
 }

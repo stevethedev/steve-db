@@ -33,9 +33,9 @@ impl Table {
         self.fields.as_slice()
     }
 
-    pub fn primary_key(&self) -> &[u64] {
-        self.primary_key.as_slice()
-    }
+    // pub fn primary_key(&self) -> &[u64] {
+    //     self.primary_key.as_slice()
+    // }
 }
 
 impl serdes::Serializable for Table {
@@ -51,7 +51,7 @@ impl serdes::Serializable for Table {
         let mut buffer = serdes::create_buffer(self.serialize_len());
         (0..buffer.len()).for_each(|i| buffer[i] = i as u8);
         self.serialize_into(&mut buffer).unwrap();
-        return buffer;
+        buffer
     }
 
     fn serialize_into(&self, target: &mut [u8]) -> Result<usize, serdes::Error> {

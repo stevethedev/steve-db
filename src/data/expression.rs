@@ -4,7 +4,6 @@ use crate::data::DataValue;
 pub enum Operand {
     Identifier(String),
     DataValue(DataValue),
-    Null,
 }
 
 #[derive(Clone, Debug, PartialEq)]

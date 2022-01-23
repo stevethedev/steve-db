@@ -71,10 +71,10 @@ where
 
     let create_table = table_builder.build().map_err(|err| {
         Error::Validation(match err {
-            TableBuilderError::Name => format!("Invalid table name"),
-            TableBuilderError::Fields => format!("Invalid table fields"),
-            TableBuilderError::PrimaryKey => format!("Invalid table primary key"),
+            TableBuilderError::Name => String::from("Invalid table name"),
+            TableBuilderError::Fields => String::from("Invalid table fields"),
+            TableBuilderError::PrimaryKey => String::from("Invalid table primary key"),
         })
     })?;
-    return Ok(Command::Create(Creatable::Table(create_table)));
+    Ok(Command::Create(Creatable::Table(create_table)))
 }
