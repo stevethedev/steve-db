@@ -76,6 +76,6 @@ mod tests {
         let (join, request) = manage_worker(|request| request);
         let result = request.send(5).recv();
         assert_eq!(result, Ok(5));
-        join();
+        join().unwrap();
     }
 }

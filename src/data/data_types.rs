@@ -2,20 +2,33 @@ use crate::serdes::{create_buffer, BufBuilder, BufReader, Deserializable, Error,
 
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum DataType {
+    Null,
     Integer,
     Char(u64),
 }
 
 #[derive(Clone, Debug, PartialEq, PartialOrd)]
 pub enum DataValue {
+    Null,
     Integer(i64),
     String(String),
+}
+
+impl std::fmt::Display for DataValue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DataValue::Null => write!(f, "NULL"),
+            DataValue::Integer(int) => write!(f, "{}", int),
+            DataValue::String(str) => write!(f, "\"{}\"", str),
+        }
+    }
 }
 
 /// This is useful for getting a data-value.
 impl From<DataValue> for DataType {
     fn from(value: DataValue) -> Self {
         match value {
+            DataValue::Null => Self::Null,
             DataValue::Integer(_) => Self::Integer,
             DataValue::String(s) => Self::Char(s.len() as u64),
         }
@@ -23,34 +36,48 @@ impl From<DataValue> for DataType {
 }
 
 impl DataType {
-    pub fn deserialize_value(&self, buffer: &[u8]) -> Result<Option<DataValue>, Error> {
+    pub fn deserialize_value(&self, buffer: &[u8]) -> Result<DataValue, Error> {
         match self {
-            DataType::Integer => Ok(Some(DataValue::Integer(i64::deserialize(buffer)?))),
-            DataType::Char(width) => {
-                let slice = buffer.get(0..(*width as usize)).ok_or(Error::InvalidData)?;
-                // Truncate the zeroes at the end of the string, since they're _almost certainly_ non-deliberate.
-                let end = slice
-                    .iter()
-                    .enumerate()
-                    .rfind(|(_, &c)| c != 0u8)
-                    .map(|(id, _)| id)
-                    .ok_or(Error::Conversion)?;
-                let bytes = slice[0..=end].to_vec();
-                Ok(String::from_utf8(bytes).ok().map(DataValue::String))
-            }
+            DataType::Null => Ok(DataValue::Null),
+            DataType::Integer => match BufReader::using(buffer).read::<Option<i64>>() {
+                Ok(Some(value)) => Ok(DataValue::Integer(value)),
+                Ok(None) => Ok(DataValue::Null),
+                Err(err) => Err(err),
+            },
+            DataType::Char(_) => match BufReader::using(buffer).read() {
+                Ok(Some(value)) => Ok(DataValue::String(value)),
+                Ok(None) => Ok(DataValue::Null),
+                Err(err) => Err(err),
+            },
         }
     }
 
     pub fn serialize_value(&self, data_value: &DataValue) -> Result<Vec<u8>, Error> {
         Ok(match (self, data_value) {
             (DataType::Integer, DataValue::Integer(value)) => {
-                let mut buffer = vec![0; value.serialize_len()];
+                let mut buffer = vec![0; Some(*value).serialize_len()];
                 self.serialize_value_into(&mut buffer, data_value)?;
                 buffer
             }
-            (DataType::Char(width), DataValue::String(_)) => {
+            (DataType::Integer, DataValue::Null) => {
+                let mut buffer = vec![0; None::<i64>.serialize_len()];
+                self.serialize_value_into(&mut buffer, data_value)?;
+                buffer
+            }
+            (DataType::Char(_), DataValue::String(value)) => {
                 // Zero-out a fixed-width slice and copy in the new values.
-                let mut buffer = vec![0; *width as usize];
+                // This uses "None" instead of "Some" to avoid over-sizing this array.
+                let mut buffer = vec![0; Some(value.as_str()).serialize_len()];
+                self.serialize_value_into(&mut buffer, data_value)?;
+                buffer
+            }
+            (DataType::Char(_), DataValue::Null) => {
+                let mut buffer = vec![0; None::<String>.serialize_len()];
+                self.serialize_value_into(&mut buffer, data_value)?;
+                buffer
+            }
+            (DataType::Null, _) => {
+                let mut buffer = vec![0; None::<u8>.serialize_len()];
                 self.serialize_value_into(&mut buffer, data_value)?;
                 buffer
             }
@@ -58,6 +85,7 @@ impl DataType {
         })
     }
 
+    /// Serializes values into the buffer.
     pub fn serialize_value_into(
         &self,
         buffer: &mut [u8],
@@ -65,25 +93,24 @@ impl DataType {
     ) -> Result<(), Error> {
         match (self, data_value) {
             (DataType::Integer, DataValue::Integer(value)) => {
-                value.serialize_into(buffer)?;
+                BufBuilder::using(buffer).put(&Some(*value))?;
+            }
+            (DataType::Integer, DataValue::Null) => {
+                BufBuilder::using(buffer).put(&None::<i64>)?;
             }
             (DataType::Char(width), DataValue::String(value)) => {
                 // Prevent an overflow.
                 if value.len() > *width as usize {
                     return Err(Error::InvalidData);
                 }
-                // Zero-out a fixed-width slice and copy in the new values.
-                let mut target = vec![0; *width as usize];
-                value
-                    .as_bytes()
-                    .iter()
-                    .enumerate()
-                    .for_each(|(index, byte)| target[index] = *byte);
-                // Then copy the formatted string over.
-                buffer
-                    .get_mut(0..(*width as usize))
-                    .ok_or(Error::OutOfBounds)?
-                    .copy_from_slice(&target);
+
+                BufBuilder::using(buffer).put(&Some(value.as_str()))?;
+            }
+            (DataType::Char(_), DataValue::Null) => {
+                BufBuilder::using(buffer).put(&None::<Vec<u8>>)?;
+            }
+            (_, DataValue::Null) => {
+                BufBuilder::using(buffer).put(&false)?;
             }
             _ => return Err(Error::Conversion),
         }
@@ -97,6 +124,7 @@ type SerializedDataType = (u8, u64);
 impl DataType {
     fn get_data_type(&self) -> SerializedDataType {
         match self {
+            DataType::Null => (0, 0),
             DataType::Integer => (1, std::mem::size_of::<i64>() as u64),
             DataType::Char(width) => (2, *width),
         }
@@ -140,5 +168,77 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_string_serdes() {}
+    fn test_string_serdes() {
+        let data_type = DataType::Char(50);
+        let source = DataValue::String(String::from("foo"));
+
+        let serialized = data_type
+            .serialize_value(&source)
+            .expect("Serialization failed");
+        let deserialized = data_type
+            .deserialize_value(&serialized)
+            .expect("Deserialization failed");
+
+        assert_eq!(deserialized, source);
+    }
+
+    #[test]
+    fn test_null_string_serdes() {
+        let data_type = DataType::Char(50);
+        let source = DataValue::Null;
+
+        let serialized = data_type
+            .serialize_value(&source)
+            .expect("Serialization failed");
+        let deserialized = data_type
+            .deserialize_value(&serialized)
+            .expect("Deserialization failed");
+
+        assert_eq!(deserialized, source);
+    }
+
+    #[test]
+    fn test_integer_serdes() {
+        let data_type = DataType::Integer;
+        let source = DataValue::Integer(25);
+
+        let serialized = data_type
+            .serialize_value(&source)
+            .expect("Serialization failed");
+        let deserialized = data_type
+            .deserialize_value(&serialized)
+            .expect("Deserialization failed");
+
+        assert_eq!(deserialized, source);
+    }
+
+    #[test]
+    fn test_null_integer_serdes() {
+        let data_type = DataType::Integer;
+        let source = DataValue::Null;
+
+        let serialized = data_type
+            .serialize_value(&source)
+            .expect("Serialization failed");
+        let deserialized = data_type
+            .deserialize_value(&serialized)
+            .expect("Deserialization failed");
+
+        assert_eq!(deserialized, source);
+    }
+
+    #[test]
+    fn test_null_serdes() {
+        let data_type = DataType::Null;
+        let source = DataValue::Null;
+
+        let serialized = data_type
+            .serialize_value(&source)
+            .expect("Serialization failed");
+        let deserialized = data_type
+            .deserialize_value(&serialized)
+            .expect("Deserialization failed");
+
+        assert_eq!(deserialized, source);
+    }
 }

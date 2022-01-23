@@ -31,8 +31,7 @@ pub fn deserialize_field_values(fields: &[Field], values: &[u8]) -> Option<Vec<D
                 let value = field
                     .data_type()
                     .deserialize_value(values.get(offset..)?)
-                    .ok()
-                    .flatten()?;
+                    .ok()?;
                 let serial_len = field.data_type().serialize_value(&value).unwrap().len();
                 vec.push(value);
                 Some((vec, offset + serial_len))

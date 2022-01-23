@@ -88,7 +88,6 @@ mod tests {
     use super::*;
     use crate::data::{DataType, DataValue, Operand, SimpleExpression};
     use crate::executor::iterators::SimpleRecordIterator;
-    use crate::serdes::Serializable;
 
     #[test]
     fn test_select_operations() {
