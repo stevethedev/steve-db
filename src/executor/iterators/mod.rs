@@ -2,6 +2,7 @@ mod antijoin;
 mod cartesian;
 mod difference;
 mod intersect;
+mod project;
 mod read;
 mod select;
 mod simple;
@@ -17,6 +18,7 @@ pub use simple::SimpleRecordIterator;
 pub use union::UnionRecordIterator;
 
 use crate::data::{DataValue, Field};
+use crate::executor::iterators::project::ProjectRecordIterator;
 
 pub type Record = Vec<DataValue>;
 
@@ -38,6 +40,7 @@ pub enum UniversalRecordIterator {
     Read(ReadRecordIterator),
     Select(SelectRecordIterator),
     Antijoin(AntijoinRecordIterator),
+    Project(ProjectRecordIterator),
 }
 
 impl std::fmt::Debug for UniversalRecordIterator {
@@ -51,6 +54,7 @@ impl std::fmt::Debug for UniversalRecordIterator {
             Self::Read(r) => write!(f, "{:?}", r),
             Self::Select(s) => write!(f, "{:?}", s),
             Self::Antijoin(a) => write!(f, "{:?}", a),
+            Self::Project(a) => write!(f, "{:?}", a),
         }
     }
 }
@@ -66,6 +70,7 @@ impl RecordIterator for UniversalRecordIterator {
             Self::Read(r) => r.fields(),
             Self::Select(s) => s.fields(),
             Self::Antijoin(a) => a.fields(),
+            Self::Project(p) => p.fields(),
         }
     }
 
@@ -79,6 +84,7 @@ impl RecordIterator for UniversalRecordIterator {
             Self::Read(r) => r.restart(),
             Self::Select(s) => s.restart(),
             Self::Antijoin(a) => a.restart(),
+            Self::Project(p) => p.restart(),
         }
     }
 }
@@ -96,6 +102,7 @@ impl Iterator for UniversalRecordIterator {
             Self::Read(r) => r.next(),
             Self::Select(s) => s.next(),
             Self::Antijoin(a) => a.next(),
+            Self::Project(a) => a.next(),
         }
     }
 }
