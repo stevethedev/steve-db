@@ -75,8 +75,13 @@ pub fn run(
                     })?;
                 proc = proc.put(select);
             }
-            Instruction::Project { columns: _ } => {
-                // TODO: ProjectRecordIterator
+            Instruction::Project { columns } => {
+                let mut source = None;
+                proc = proc.take(&mut source);
+                let source = source.ok_or_else(|| {
+                    Error::Runtime(String::from("Attempted to read from a nonexistent stack"))
+                })?;
+                proc = proc.put(ProjectRecordIterator::create(source, columns));
             }
             Instruction::Union => {
                 let mut after = None;
