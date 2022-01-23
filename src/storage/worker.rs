@@ -1,10 +1,9 @@
 use crate::serdes::Serializable;
 use crate::storage::{Error, Result, StorageManager};
-use crate::worker::manage;
-use std::sync::mpsc::Receiver;
+use crate::worker::{manage, WorkerSender};
 use std::sync::{Arc, RwLock};
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum StorageRequest {
     WriteDatabaseMetadata { database: String, buffer: Vec<u8> },
     ReadDatabaseMetadata { database: String },
@@ -19,13 +18,13 @@ pub enum StorageRequest {
     // ReadAtCursor { table: String, cursor: u128 },
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum StorageResponse {
     Bytes(Vec<u8>),
     Empty,
 }
 
-pub type StorageReceiver = Receiver<Result<StorageResponse>>;
+pub type StorageWorkerSender = WorkerSender<StorageRequest, Result<StorageResponse>>;
 
 /// Launches a worker thread to handle the system I/O.
 ///
@@ -48,7 +47,7 @@ pub fn start_workers(
     storage_manager: impl 'static + StorageManager + Send + Sync,
 ) -> (
     impl FnOnce() -> std::thread::Result<()>,
-    impl Clone + Fn(StorageRequest) -> StorageReceiver,
+    StorageWorkerSender,
 ) {
     let storage_manager = Arc::new(RwLock::new(storage_manager));
     manage(move |request| {

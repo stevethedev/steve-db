@@ -22,11 +22,11 @@ fn main() {
     });
 
     let db_thread = std::thread::spawn(move || {
-        let (join_storage, storage_req) = start_workers(MemoryManager::default());
+        let (join_storage, storage) = start_workers(MemoryManager::default());
         // let mut storage_mgr = MemoryManager::default();
         println!("Started database thread");
         while let Some(message) = db_rx.iter().next() {
-            crate::engine::run_query(storage_req.clone(), message);
+            crate::engine::run_query(storage.clone(), message);
             if let Err(err) = repl_tx.send(String::from("Message received")) {
                 eprintln!("Error: {:?}", err);
             }

@@ -1,25 +1,19 @@
 use super::RecordIterator;
 use crate::data::Field;
 use crate::executor::iterators::{Record, UniversalRecordIterator};
-use crate::storage::{StorageReceiver, StorageRequest};
 
 /// The `UnionRecordIterator` combines two iterators in serial, so that
 /// when the first iterator finishes processing, the last iterator can
 /// begin returning results. This iterator returns `None` when the final
 /// element is returned from the last iterator.
 #[derive(Clone, PartialEq)]
-pub struct SimpleRecordIterator<
-    TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver,
-> {
+pub struct SimpleRecordIterator {
     cursor: usize,
     fields: Vec<Field>,
     records: Vec<Record>,
-    _marker: std::marker::PhantomData<TStorageRequester>,
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> std::fmt::Debug
-    for SimpleRecordIterator<TStorageRequester>
-{
+impl std::fmt::Debug for SimpleRecordIterator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
@@ -29,30 +23,23 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    From<SimpleRecordIterator<TStorageRequester>> for UniversalRecordIterator<TStorageRequester>
-{
-    fn from(value: SimpleRecordIterator<TStorageRequester>) -> Self {
+impl From<SimpleRecordIterator> for UniversalRecordIterator {
+    fn from(value: SimpleRecordIterator) -> Self {
         UniversalRecordIterator::Simple(value)
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    SimpleRecordIterator<TStorageRequester>
-{
+impl SimpleRecordIterator {
     pub fn create(fields: Vec<Field>, records: Vec<Record>) -> Self {
         Self {
             cursor: 0,
             fields,
             records,
-            _marker: std::marker::PhantomData,
         }
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> Iterator
-    for SimpleRecordIterator<TStorageRequester>
-{
+impl Iterator for SimpleRecordIterator {
     type Item = Record;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -63,9 +50,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> RecordIterator
-    for SimpleRecordIterator<TStorageRequester>
-{
+impl RecordIterator for SimpleRecordIterator {
     fn restart(&mut self) {
         self.cursor = 0;
     }

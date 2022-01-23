@@ -1,24 +1,19 @@
 use super::RecordIterator;
 use crate::data::Field;
 use crate::executor::iterators::{Record, UniversalRecordIterator};
-use crate::storage::{StorageReceiver, StorageRequest};
 
 /// The `UnionRecordIterator` combines two iterators in serial, so that
 /// when the first iterator finishes processing, the last iterator can
 /// begin returning results. This iterator returns `None` when the final
 /// element is returned from the last iterator.
 #[derive(Clone, PartialEq)]
-pub struct UnionRecordIterator<
-    TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver,
-> {
+pub struct UnionRecordIterator {
     fields: Vec<Field>,
-    first: Box<UniversalRecordIterator<TStorageRequester>>,
-    last: Box<UniversalRecordIterator<TStorageRequester>>,
+    first: Box<UniversalRecordIterator>,
+    last: Box<UniversalRecordIterator>,
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> std::fmt::Debug
-    for UnionRecordIterator<TStorageRequester>
-{
+impl std::fmt::Debug for UnionRecordIterator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
@@ -28,22 +23,18 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    From<UnionRecordIterator<TStorageRequester>> for UniversalRecordIterator<TStorageRequester>
-{
-    fn from(value: UnionRecordIterator<TStorageRequester>) -> Self {
+impl From<UnionRecordIterator> for UniversalRecordIterator {
+    fn from(value: UnionRecordIterator) -> Self {
         Self::Union(value)
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    UnionRecordIterator<TStorageRequester>
-{
+impl UnionRecordIterator {
     /// The specification calls for unions to only work if the fields are the same.
     /// If creation fails, then the constructor terminates and returns `None`.
     pub fn create(
-        first: impl Into<UniversalRecordIterator<TStorageRequester>>,
-        last: impl Into<UniversalRecordIterator<TStorageRequester>>,
+        first: impl Into<UniversalRecordIterator>,
+        last: impl Into<UniversalRecordIterator>,
     ) -> Option<Self> {
         let first = first.into();
         let last = last.into();
@@ -71,9 +62,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> Iterator
-    for UnionRecordIterator<TStorageRequester>
-{
+impl Iterator for UnionRecordIterator {
     type Item = Record;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -81,9 +70,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> RecordIterator
-    for UnionRecordIterator<TStorageRequester>
-{
+impl RecordIterator for UnionRecordIterator {
     fn restart(&mut self) {
         self.first.restart();
         self.last.restart();

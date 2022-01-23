@@ -4,4 +4,4 @@ mod worker;
 
 pub use memory::MemoryManager;
 pub use types::{Error, Result, StorageManager, TableManager};
-pub use worker::{start_workers, StorageReceiver, StorageRequest, StorageResponse};
+pub use worker::{start_workers, StorageRequest, StorageResponse, StorageWorkerSender};

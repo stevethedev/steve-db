@@ -1,22 +1,17 @@
 use super::RecordIterator;
 use crate::data::Field;
 use crate::executor::iterators::{Record, UniversalRecordIterator};
-use crate::storage::{StorageReceiver, StorageRequest};
 
 /// The `DifferenceRecordIterator` combines two so that only the records
 /// that appear in one or the other is returned.
 #[derive(Clone, PartialEq)]
-pub struct DifferenceRecordIterator<
-    TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver,
-> {
+pub struct DifferenceRecordIterator {
     fields: Vec<Field>,
-    left: Box<UniversalRecordIterator<TStorageRequester>>,
-    right: Box<UniversalRecordIterator<TStorageRequester>>,
+    left: Box<UniversalRecordIterator>,
+    right: Box<UniversalRecordIterator>,
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> std::fmt::Debug
-    for DifferenceRecordIterator<TStorageRequester>
-{
+impl std::fmt::Debug for DifferenceRecordIterator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
@@ -26,21 +21,16 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    From<DifferenceRecordIterator<TStorageRequester>>
-    for UniversalRecordIterator<TStorageRequester>
-{
-    fn from(value: DifferenceRecordIterator<TStorageRequester>) -> Self {
+impl From<DifferenceRecordIterator> for UniversalRecordIterator {
+    fn from(value: DifferenceRecordIterator) -> Self {
         Self::Difference(value)
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    DifferenceRecordIterator<TStorageRequester>
-{
+impl DifferenceRecordIterator {
     pub fn create(
-        left: impl Into<UniversalRecordIterator<TStorageRequester>>,
-        right: impl Into<UniversalRecordIterator<TStorageRequester>>,
+        left: impl Into<UniversalRecordIterator>,
+        right: impl Into<UniversalRecordIterator>,
     ) -> Option<Self> {
         let left = left.into();
         let right = right.into();
@@ -69,9 +59,9 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-fn find_next<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>(
-    needle: &mut UniversalRecordIterator<TStorageRequester>,
-    haystack: &mut UniversalRecordIterator<TStorageRequester>,
+fn find_next(
+    needle: &mut UniversalRecordIterator,
+    haystack: &mut UniversalRecordIterator,
 ) -> Option<Record> {
     'outer: for needle_value in needle {
         haystack.restart();
@@ -86,9 +76,7 @@ fn find_next<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageR
     None
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> Iterator
-    for DifferenceRecordIterator<TStorageRequester>
-{
+impl Iterator for DifferenceRecordIterator {
     type Item = Record;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -96,9 +84,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> RecordIterator
-    for DifferenceRecordIterator<TStorageRequester>
-{
+impl RecordIterator for DifferenceRecordIterator {
     fn restart(&mut self) {
         self.left.restart();
         self.right.restart();

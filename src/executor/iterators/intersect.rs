@@ -2,22 +2,17 @@ use super::RecordIterator;
 use super::UniversalRecordIterator;
 use crate::data::Field;
 use crate::executor::iterators::Record;
-use crate::storage::{StorageReceiver, StorageRequest};
 
 /// The `IntersectRecordIterator` combines two so that only the records
 /// that appear in both iterators are returned.
 #[derive(Clone, PartialEq)]
-pub struct IntersectRecordIterator<
-    TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver,
-> {
+pub struct IntersectRecordIterator {
     fields: Vec<Field>,
-    left: Box<UniversalRecordIterator<TStorageRequester>>,
-    right: Box<UniversalRecordIterator<TStorageRequester>>,
+    left: Box<UniversalRecordIterator>,
+    right: Box<UniversalRecordIterator>,
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> std::fmt::Debug
-    for IntersectRecordIterator<TStorageRequester>
-{
+impl std::fmt::Debug for IntersectRecordIterator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
@@ -27,21 +22,16 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    From<IntersectRecordIterator<TStorageRequester>>
-    for UniversalRecordIterator<TStorageRequester>
-{
-    fn from(value: IntersectRecordIterator<TStorageRequester>) -> Self {
+impl From<IntersectRecordIterator> for UniversalRecordIterator {
+    fn from(value: IntersectRecordIterator) -> Self {
         Self::Intersect(value)
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    IntersectRecordIterator<TStorageRequester>
-{
+impl IntersectRecordIterator {
     pub fn create(
-        left: impl Into<UniversalRecordIterator<TStorageRequester>>,
-        right: impl Into<UniversalRecordIterator<TStorageRequester>>,
+        left: impl Into<UniversalRecordIterator>,
+        right: impl Into<UniversalRecordIterator>,
     ) -> Option<Self> {
         let left = left.into();
         let right = right.into();
@@ -70,9 +60,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> Iterator
-    for IntersectRecordIterator<TStorageRequester>
-{
+impl Iterator for IntersectRecordIterator {
     type Item = Record;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -89,9 +77,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> RecordIterator
-    for IntersectRecordIterator<TStorageRequester>
-{
+impl RecordIterator for IntersectRecordIterator {
     fn restart(&mut self) {
         self.left.restart();
         self.right.restart();

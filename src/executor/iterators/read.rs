@@ -1,7 +1,7 @@
 use super::RecordIterator;
 use crate::data::{deserialize_field_values, Field};
 use crate::executor::iterators::{Record, UniversalRecordIterator};
-use crate::storage::{StorageReceiver, StorageRequest, StorageResponse};
+use crate::storage::{StorageRequest, StorageResponse, StorageWorkerSender};
 use std::fmt::{Debug, Formatter};
 
 /// The `UnionRecordIterator` combines two iterators in serial, so that
@@ -9,44 +9,38 @@ use std::fmt::{Debug, Formatter};
 /// begin returning results. This iterator returns `None` when the final
 /// element is returned from the last iterator.
 #[derive(Clone)]
-pub struct ReadRecordIterator<
-    TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver,
-> {
+pub struct ReadRecordIterator {
     cursor: usize,
-    requester: TStorageRequester,
+    requester: StorageWorkerSender,
     table: String,
     fields: Vec<Field>,
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> PartialEq
-    for ReadRecordIterator<TStorageRequester>
-{
+impl PartialEq for ReadRecordIterator {
     fn eq(&self, other: &Self) -> bool {
         // no need to check `requester`, since it shouldn't matter where we are reading from.
         self.cursor == other.cursor && self.table == other.table && self.fields == other.fields
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> Debug
-    for ReadRecordIterator<TStorageRequester>
-{
+impl Debug for ReadRecordIterator {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         write!(f, "ReadRecordIterator {{ cursor: {:?}, requester: <<requester>>, table: {:?}, fields: {:?} }}", self.cursor, self.table, self.fields)
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    From<ReadRecordIterator<TStorageRequester>> for UniversalRecordIterator<TStorageRequester>
-{
-    fn from(value: ReadRecordIterator<TStorageRequester>) -> Self {
+impl From<ReadRecordIterator> for UniversalRecordIterator {
+    fn from(value: ReadRecordIterator) -> Self {
         Self::Read(value)
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    ReadRecordIterator<TStorageRequester>
-{
-    pub fn create(storage_requester: TStorageRequester, table: String, fields: Vec<Field>) -> Self {
+impl ReadRecordIterator {
+    pub fn create(
+        storage_requester: StorageWorkerSender,
+        table: String,
+        fields: Vec<Field>,
+    ) -> Self {
         Self {
             cursor: 0,
             requester: storage_requester,
@@ -56,19 +50,19 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> Iterator
-    for ReadRecordIterator<TStorageRequester>
-{
+impl Iterator for ReadRecordIterator {
     type Item = Record;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let storage_response = (self.requester)(StorageRequest::ReadRecord {
-            table: self.table.to_string(),
-            cursor: self.cursor,
-        })
-        .recv()
-        .ok()?
-        .ok()?;
+        let storage_response = self
+            .requester
+            .send(StorageRequest::ReadRecord {
+                table: self.table.to_string(),
+                cursor: self.cursor,
+            })
+            .recv()
+            .ok()?
+            .ok()?;
 
         self.cursor += 1;
 
@@ -79,9 +73,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> RecordIterator
-    for ReadRecordIterator<TStorageRequester>
-{
+impl RecordIterator for ReadRecordIterator {
     fn restart(&mut self) {
         self.cursor = 0;
     }

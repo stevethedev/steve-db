@@ -3,21 +3,16 @@ use super::UniversalRecordIterator;
 use crate::data::{Expression, Field};
 use crate::executor::algebra::check_filters;
 use crate::executor::iterators::Record;
-use crate::storage::{StorageReceiver, StorageRequest};
 
 /// The `IntersectRecordIterator` combines two so that only the records
 /// that appear in both iterators are returned.
 #[derive(Clone, PartialEq)]
-pub struct SelectRecordIterator<
-    TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver,
-> {
-    target: Box<UniversalRecordIterator<TStorageRequester>>,
+pub struct SelectRecordIterator {
+    target: Box<UniversalRecordIterator>,
     expression: Expression,
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> std::fmt::Debug
-    for SelectRecordIterator<TStorageRequester>
-{
+impl std::fmt::Debug for SelectRecordIterator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
@@ -27,11 +22,9 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    SelectRecordIterator<TStorageRequester>
-{
+impl SelectRecordIterator {
     pub fn create(
-        target: impl Into<UniversalRecordIterator<TStorageRequester>>,
+        target: impl Into<UniversalRecordIterator>,
         expression: Expression,
     ) -> Option<Self> {
         Some(Self {
@@ -41,17 +34,13 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    From<SelectRecordIterator<TStorageRequester>> for UniversalRecordIterator<TStorageRequester>
-{
-    fn from(value: SelectRecordIterator<TStorageRequester>) -> Self {
+impl From<SelectRecordIterator> for UniversalRecordIterator {
+    fn from(value: SelectRecordIterator) -> Self {
         Self::Select(value)
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> Iterator
-    for SelectRecordIterator<TStorageRequester>
-{
+impl Iterator for SelectRecordIterator {
     type Item = Record;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -68,9 +57,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> RecordIterator
-    for SelectRecordIterator<TStorageRequester>
-{
+impl RecordIterator for SelectRecordIterator {
     fn restart(&mut self) {
         self.target.restart()
     }

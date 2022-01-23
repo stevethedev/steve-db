@@ -17,7 +17,6 @@ pub use simple::SimpleRecordIterator;
 pub use union::UnionRecordIterator;
 
 use crate::data::{DataValue, Field};
-use crate::storage::{StorageReceiver, StorageRequest};
 
 pub type Record = Vec<DataValue>;
 
@@ -30,22 +29,18 @@ pub trait RecordIterator: Clone + Iterator<Item = Record> {
 }
 
 #[derive(Clone, PartialEq)]
-pub enum UniversalRecordIterator<
-    TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver,
-> {
-    Cartesian(CartesianRecordIterator<TStorageRequester>),
-    Difference(DifferenceRecordIterator<TStorageRequester>),
-    Intersect(IntersectRecordIterator<TStorageRequester>),
-    Simple(SimpleRecordIterator<TStorageRequester>),
-    Union(UnionRecordIterator<TStorageRequester>),
-    Read(ReadRecordIterator<TStorageRequester>),
-    Select(SelectRecordIterator<TStorageRequester>),
-    Antijoin(AntijoinRecordIterator<TStorageRequester>),
+pub enum UniversalRecordIterator {
+    Cartesian(CartesianRecordIterator),
+    Difference(DifferenceRecordIterator),
+    Intersect(IntersectRecordIterator),
+    Simple(SimpleRecordIterator),
+    Union(UnionRecordIterator),
+    Read(ReadRecordIterator),
+    Select(SelectRecordIterator),
+    Antijoin(AntijoinRecordIterator),
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> std::fmt::Debug
-    for UniversalRecordIterator<TStorageRequester>
-{
+impl std::fmt::Debug for UniversalRecordIterator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Cartesian(c) => write!(f, "{:?}", c),
@@ -60,9 +55,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> RecordIterator
-    for UniversalRecordIterator<TStorageRequester>
-{
+impl RecordIterator for UniversalRecordIterator {
     fn fields(&self) -> &[Field] {
         match self {
             Self::Cartesian(c) => c.fields(),
@@ -90,9 +83,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> Iterator
-    for UniversalRecordIterator<TStorageRequester>
-{
+impl Iterator for UniversalRecordIterator {
     type Item = Record;
 
     fn next(&mut self) -> Option<Self::Item> {

@@ -1,18 +1,15 @@
 use super::UniversalRecordIterator;
-use crate::storage::{StorageReceiver, StorageRequest};
 
 /// The `Processor` provides the virtual machine's stack and accumulator,
 /// which are used when executing the process's instructions.
 #[derive(Debug)]
-pub struct Processor<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> {
-    stack: Vec<UniversalRecordIterator<TStorageRequester>>,
-    acc: Option<UniversalRecordIterator<TStorageRequester>>,
+pub struct Processor {
+    stack: Vec<UniversalRecordIterator>,
+    acc: Option<UniversalRecordIterator>,
 }
 
 // TODO: Support registers, so values can be move not into the stack.
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    Processor<TStorageRequester>
-{
+impl Processor {
     /// Create a new processor.
     pub fn new() -> Self {
         Self {
@@ -45,7 +42,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     /// Transfers the value from the accumulator into the given reference. If the
     /// accumulator is `None`, then so will `target`. Any value in `target` will
     /// be discarded.
-    pub fn take(self, target: &mut Option<UniversalRecordIterator<TStorageRequester>>) -> Self {
+    pub fn take(self, target: &mut Option<UniversalRecordIterator>) -> Self {
         *target = self.acc;
         Self {
             stack: self.stack,
@@ -55,7 +52,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
 
     /// Transfers the provided value into the accumulator. Any value that may
     /// have existed on the accumulator will be erased.
-    pub fn put(self, acc: impl Into<UniversalRecordIterator<TStorageRequester>>) -> Self {
+    pub fn put(self, acc: impl Into<UniversalRecordIterator>) -> Self {
         let stack = self.stack;
         Self {
             stack,

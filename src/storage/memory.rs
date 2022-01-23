@@ -178,11 +178,12 @@ mod tests {
     #[test]
     fn worker_read_table_md_error() {
         let (stop, request) = start_workers(MemoryManager::default());
-        let response = request(StorageRequest::ReadTableMetadata {
-            table: "table_a".to_string(),
-        })
-        .recv()
-        .expect("Should have received a response");
+        let response = request
+            .send(StorageRequest::ReadTableMetadata {
+                table: "table_a".to_string(),
+            })
+            .recv()
+            .expect("Should have received a response");
 
         stop().expect("Should have stopped");
 
@@ -202,28 +203,31 @@ mod tests {
             vec![],
         );
 
-        let writing_response = request(StorageRequest::WriteTableMetadata {
-            table: "table_a".to_string(),
-            buffer: table_md.serialize(),
-        })
-        .recv()
-        .expect("Should have received a response");
+        let writing_response = request
+            .send(StorageRequest::WriteTableMetadata {
+                table: "table_a".to_string(),
+                buffer: table_md.serialize(),
+            })
+            .recv()
+            .expect("Should have received a response");
 
-        let reading_response = request(StorageRequest::ReadTableMetadata {
-            table: "table_a".to_string(),
-        })
-        .recv()
-        .expect("Should have received the second response");
+        let reading_response = request
+            .send(StorageRequest::ReadTableMetadata {
+                table: "table_a".to_string(),
+            })
+            .recv()
+            .expect("Should have received the second response");
 
-        let deserialize_response = request(StorageRequest::ReadTableMetadata {
-            table: "table_a".to_string(),
-        })
-        .recv()
-        .expect("Should have received the third response")
-        .and_then(|x| match x {
-            StorageResponse::Bytes(bytes) => Ok(TableMetadata::deserialize(&bytes)),
-            _ => Err(Error::ReadError),
-        });
+        let deserialize_response = request
+            .send(StorageRequest::ReadTableMetadata {
+                table: "table_a".to_string(),
+            })
+            .recv()
+            .expect("Should have received the third response")
+            .and_then(|x| match x {
+                StorageResponse::Bytes(bytes) => Ok(TableMetadata::deserialize(&bytes)),
+                _ => Err(Error::ReadError),
+            });
 
         stop().expect("Should have stopped");
 

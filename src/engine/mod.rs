@@ -1,11 +1,8 @@
 use crate::compiler;
 use crate::executor;
-use crate::storage::{StorageReceiver, StorageRequest};
+use crate::storage::StorageWorkerSender;
 
-pub fn run_query<TStorageRequester>(storage_req: TStorageRequester, query: String)
-where
-    TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver,
-{
+pub fn run_query(storage: StorageWorkerSender, query: String) {
     let instructions = match compiler::compile(query) {
         Ok(instr) => instr,
         Err(err) => {
@@ -14,7 +11,7 @@ where
         }
     };
 
-    match executor::run(storage_req, instructions) {
+    match executor::run(storage, instructions) {
         Ok(Some((fields, values))) => {
             println!("{:?}", fields);
             values.iter().for_each(|v| println!("{:?}", v));

@@ -1,5 +1,20 @@
 use std::sync::mpsc::{channel, Receiver, Sender};
 
+#[derive(Clone)]
+pub struct WorkerSender<TRequest: Clone, TResponse: Clone> {
+    sender: Sender<(Sender<TResponse>, TRequest)>,
+}
+
+impl<TRequest: Clone, TResponse: Clone> WorkerSender<TRequest, TResponse> {
+    pub fn send(&self, request: TRequest) -> Receiver<TResponse> {
+        let (tx, rx) = channel();
+        if let Err(err) = self.sender.send((tx, request)) {
+            eprint!("Send Error: {:?}", err);
+        }
+        rx
+    }
+}
+
 /// This function accepts a worker function that provides a bottle-neck to a
 /// managed resource. Only one instance of the worker is started, and client
 /// code interacts with it by providing a short-lived response-channel and a
@@ -16,11 +31,11 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 ///   value is a `Sender` that will be used to transmit the value to a
 ///   corresponding `Receiver`, while the second is the value to pass into
 ///   the worker function.
-pub fn manage_worker<TRequest, TResponse>(
+pub fn manage_worker<TRequest: Clone, TResponse: Clone>(
     worker: impl 'static + Send + Fn(TRequest) -> TResponse,
 ) -> (
     impl FnOnce() -> std::thread::Result<()>,
-    impl Clone + Fn(TRequest) -> Receiver<TResponse>,
+    WorkerSender<TRequest, TResponse>,
 )
 where
     TRequest: 'static + Send + Sync,
@@ -49,15 +64,7 @@ where
         handle.join()
     };
 
-    let callback = move |arg: TRequest| -> Receiver<TResponse> {
-        let (tx, rx) = channel();
-        if let Err(err) = sender.send((tx, arg)) {
-            eprintln!("Error communicating with worker: {:?}", err);
-        }
-        rx
-    };
-
-    (terminator, callback)
+    (terminator, WorkerSender { sender })
 }
 
 #[cfg(test)]
@@ -67,7 +74,7 @@ mod tests {
     #[test]
     fn test_workers() {
         let (join, request) = manage_worker(|request| request);
-        let result = request(5).recv();
+        let result = request.send(5).recv();
         assert_eq!(result, Ok(5));
         join();
     }

@@ -1,23 +1,18 @@
 use super::{Record, RecordIterator, UniversalRecordIterator};
 use crate::data::Field;
-use crate::storage::{StorageReceiver, StorageRequest};
 use std::fmt::Formatter;
 
 /// Converts two `RecordIterators` into a single iterator, which performs the
 /// Cartesian Product (Cross-Join) on two iterators.
 #[derive(Clone, PartialEq)]
-pub struct CartesianRecordIterator<
-    TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver,
-> {
+pub struct CartesianRecordIterator {
     fields: Vec<Field>,
-    left: Box<UniversalRecordIterator<TStorageRequester>>,
-    right: Box<UniversalRecordIterator<TStorageRequester>>,
+    left: Box<UniversalRecordIterator>,
+    right: Box<UniversalRecordIterator>,
     cur_lhs: Option<Record>,
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> std::fmt::Debug
-    for CartesianRecordIterator<TStorageRequester>
-{
+impl std::fmt::Debug for CartesianRecordIterator {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
@@ -27,21 +22,16 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    From<CartesianRecordIterator<TStorageRequester>>
-    for UniversalRecordIterator<TStorageRequester>
-{
-    fn from(value: CartesianRecordIterator<TStorageRequester>) -> Self {
+impl From<CartesianRecordIterator> for UniversalRecordIterator {
+    fn from(value: CartesianRecordIterator) -> Self {
         Self::Cartesian(value)
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    CartesianRecordIterator<TStorageRequester>
-{
+impl CartesianRecordIterator {
     pub fn create(
-        left: impl Into<UniversalRecordIterator<TStorageRequester>>,
-        right: impl Into<UniversalRecordIterator<TStorageRequester>>,
+        left: impl Into<UniversalRecordIterator>,
+        right: impl Into<UniversalRecordIterator>,
     ) -> Self {
         let mut left = left.into();
         let right = right.into();
@@ -59,9 +49,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> Iterator
-    for CartesianRecordIterator<TStorageRequester>
-{
+impl Iterator for CartesianRecordIterator {
     type Item = Record;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -82,9 +70,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> RecordIterator
-    for CartesianRecordIterator<TStorageRequester>
-{
+impl RecordIterator for CartesianRecordIterator {
     fn restart(&mut self) {
         self.left.restart();
         self.right.restart();

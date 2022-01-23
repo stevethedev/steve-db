@@ -3,22 +3,17 @@ use super::UniversalRecordIterator;
 use crate::data::{Expression, Field};
 use crate::executor::algebra::check_filters;
 use crate::executor::iterators::Record;
-use crate::storage::{StorageReceiver, StorageRequest};
 
 /// The `AntijoinRecordIterator` takes all of the `left` records at the intersection
 /// of `left` and `right` for which no record matches `expression`.
 #[derive(Clone, PartialEq)]
-pub struct AntijoinRecordIterator<
-    TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver,
-> {
-    left: Box<UniversalRecordIterator<TStorageRequester>>,
-    right: Box<UniversalRecordIterator<TStorageRequester>>,
+pub struct AntijoinRecordIterator {
+    left: Box<UniversalRecordIterator>,
+    right: Box<UniversalRecordIterator>,
     expression: Expression,
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> std::fmt::Debug
-    for AntijoinRecordIterator<TStorageRequester>
-{
+impl std::fmt::Debug for AntijoinRecordIterator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
@@ -28,12 +23,10 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    AntijoinRecordIterator<TStorageRequester>
-{
+impl AntijoinRecordIterator {
     pub fn create(
-        left: impl Into<UniversalRecordIterator<TStorageRequester>>,
-        right: impl Into<UniversalRecordIterator<TStorageRequester>>,
+        left: impl Into<UniversalRecordIterator>,
+        right: impl Into<UniversalRecordIterator>,
         expression: Expression,
     ) -> Self {
         Self {
@@ -44,17 +37,13 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
-    From<AntijoinRecordIterator<TStorageRequester>> for UniversalRecordIterator<TStorageRequester>
-{
-    fn from(value: AntijoinRecordIterator<TStorageRequester>) -> Self {
+impl From<AntijoinRecordIterator> for UniversalRecordIterator {
+    fn from(value: AntijoinRecordIterator) -> Self {
         Self::Antijoin(value)
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> Iterator
-    for AntijoinRecordIterator<TStorageRequester>
-{
+impl Iterator for AntijoinRecordIterator {
     type Item = Record;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -83,9 +72,7 @@ impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver>
     }
 }
 
-impl<TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver> RecordIterator
-    for AntijoinRecordIterator<TStorageRequester>
-{
+impl RecordIterator for AntijoinRecordIterator {
     fn restart(&mut self) {
         self.left.restart();
         self.right.restart();

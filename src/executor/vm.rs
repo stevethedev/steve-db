@@ -5,7 +5,7 @@ use crate::executor::iterators::{
 };
 use crate::executor::processor::Processor;
 use crate::serdes::Deserializable;
-use crate::storage::{Error as StorageError, StorageReceiver, StorageRequest, StorageResponse};
+use crate::storage::{Error as StorageError, StorageRequest, StorageResponse, StorageWorkerSender};
 use std::sync::mpsc::RecvError;
 
 #[derive(Debug, PartialEq)]
@@ -24,13 +24,10 @@ fn flatten_result<T>(result: Result<Result<T, StorageError>, RecvError>) -> Resu
 
 pub type Response = (Vec<Field>, Vec<Record>);
 
-pub fn run<TStorageRequester>(
-    storage_req: TStorageRequester,
+pub fn run(
+    storage: StorageWorkerSender,
     instructions: Vec<Instruction>,
-) -> Result<Option<Response>, Error>
-where
-    TStorageRequester: 'static + Clone + Fn(StorageRequest) -> StorageReceiver,
-{
+) -> Result<Option<Response>, Error> {
     let mut proc = Processor::new();
 
     for instr in instructions {
@@ -171,23 +168,27 @@ where
                 //     );
             }
             Instruction::ShowDatabases => {
-                let names = flatten_result(storage_req(StorageRequest::ReadDatabaseNames).recv())
+                let names = flatten_result(storage.send(StorageRequest::ReadDatabaseNames).recv())
                     .and_then(|result| match result {
-                    StorageResponse::Bytes(bytes) => {
-                        Ok(Vec::<String>::deserialize(&bytes).unwrap())
-                    }
-                    _ => Err(Error::Invalid("Unexpected response value".to_string())),
-                })?;
+                        StorageResponse::Bytes(bytes) => {
+                            Ok(Vec::<String>::deserialize(&bytes).unwrap())
+                        }
+                        _ => Err(Error::Invalid("Unexpected response value".to_string())),
+                    })?;
                 println!("{:?}", names);
             }
             Instruction::CreateDatabase(database, buffer) => {
                 flatten_result(
-                    storage_req(StorageRequest::WriteDatabaseMetadata { database, buffer }).recv(),
+                    storage
+                        .send(StorageRequest::WriteDatabaseMetadata { database, buffer })
+                        .recv(),
                 )?;
             }
             Instruction::ShowDatabase(database) => {
                 let result = flatten_result(
-                    storage_req(StorageRequest::ReadDatabaseMetadata { database }).recv(),
+                    storage
+                        .send(StorageRequest::ReadDatabaseMetadata { database })
+                        .recv(),
                 )?;
                 let result = match result {
                     StorageResponse::Bytes(bytes) => bytes,
@@ -197,7 +198,7 @@ where
             }
             // ----------------------------------------------------------------
             Instruction::ShowTables => {
-                let result = flatten_result(storage_req(StorageRequest::ReadTableNames).recv())?;
+                let result = flatten_result(storage.send(StorageRequest::ReadTableNames).recv())?;
                 let names = match result {
                     StorageResponse::Bytes(bytes) => Vec::<String>::deserialize(&bytes).unwrap(),
                     _ => break,
@@ -206,16 +207,18 @@ where
             }
             Instruction::ShowTable(table) => {
                 let result = flatten_result(
-                    storage_req(StorageRequest::ReadTableMetadata { table }).recv(),
+                    storage
+                        .send(StorageRequest::ReadTableMetadata { table })
+                        .recv(),
                 )?;
                 println!("{:?}", result);
             }
             Instruction::CreateTable(table, buffer) => {
-                storage_req(StorageRequest::WriteTableMetadata { table, buffer });
+                storage.send(StorageRequest::WriteTableMetadata { table, buffer });
             }
 
             Instruction::Put { table, values } => {
-                let metadata = retrieve_metadata(&storage_req, table)?;
+                let metadata = retrieve_metadata(&storage, table)?;
                 let fields = metadata.fields().to_vec();
 
                 // let values = vec![serialize_field_values(&fields, &values)
@@ -230,7 +233,7 @@ where
                 let acc =
                     acc.ok_or_else(|| Error::Invalid("No accumulator on the stack".to_string()))?;
 
-                let metadata = retrieve_metadata(&storage_req, table.to_string())?;
+                let metadata = retrieve_metadata(&storage, table.to_string())?;
                 let fields = metadata.fields();
 
                 // TODO: Transactions would help with this error-handling.
@@ -240,11 +243,12 @@ where
                     .into_iter()
                     .map(|buffer| {
                         flatten_result(
-                            storage_req(StorageRequest::AddRecord {
-                                table: table.clone(),
-                                buffer,
-                            })
-                            .recv(),
+                            storage
+                                .send(StorageRequest::AddRecord {
+                                    table: table.clone(),
+                                    buffer,
+                                })
+                                .recv(),
                         )
                     })
                     .collect::<Result<Vec<_>, _>>()?;
@@ -252,10 +256,11 @@ where
 
             Instruction::Read { table } => {
                 let metadata_bytes = flatten_result(
-                    storage_req(StorageRequest::ReadTableMetadata {
-                        table: table.to_string(),
-                    })
-                    .recv(),
+                    storage
+                        .send(StorageRequest::ReadTableMetadata {
+                            table: table.to_string(),
+                        })
+                        .recv(),
                 )
                 .map(|storage_response| match storage_response {
                     StorageResponse::Bytes(bytes) => Some(bytes),
@@ -268,7 +273,7 @@ where
                 })?;
 
                 proc = proc.put(ReadRecordIterator::create(
-                    storage_req.clone(),
+                    storage.clone(),
                     table,
                     metadata.fields().to_vec(),
                 ));
@@ -286,20 +291,17 @@ where
     }))
 }
 
-fn retrieve_metadata<TStorageRequester>(
-    storage_req: &TStorageRequester,
-    table: String,
-) -> Result<Table, Error>
-where
-    TStorageRequester: Fn(StorageRequest) -> StorageReceiver,
-{
-    let metadata_bytes =
-        flatten_result(storage_req(StorageRequest::ReadTableMetadata { table }).recv())
-            .map(|storage_response| match storage_response {
-                StorageResponse::Bytes(bytes) => Some(bytes),
-                StorageResponse::Empty => None,
-            })?
-            .ok_or_else(|| Error::Invalid(String::from("No such table")))?;
+fn retrieve_metadata(storage: &StorageWorkerSender, table: String) -> Result<Table, Error> {
+    let metadata_bytes = flatten_result(
+        storage
+            .send(StorageRequest::ReadTableMetadata { table })
+            .recv(),
+    )
+    .map(|storage_response| match storage_response {
+        StorageResponse::Bytes(bytes) => Some(bytes),
+        StorageResponse::Empty => None,
+    })?
+    .ok_or_else(|| Error::Invalid(String::from("No such table")))?;
 
     Table::deserialize(&metadata_bytes)
         .map_err(|err| Error::Invalid(format!("Could not decode table metadata: {:?}", err)))
