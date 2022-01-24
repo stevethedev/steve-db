@@ -51,7 +51,7 @@ impl ReadRecordIterator {
 }
 
 impl Iterator for ReadRecordIterator {
-    type Item = Record;
+    type Item = (Option<usize>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         let storage_response = self
@@ -67,7 +67,9 @@ impl Iterator for ReadRecordIterator {
         self.cursor += 1;
 
         match storage_response {
-            StorageResponse::Bytes(bytes) => deserialize_field_values(self.fields(), &bytes),
+            StorageResponse::Bytes(bytes) => {
+                deserialize_field_values(self.fields(), &bytes).map(|x| (Some(self.cursor - 1), x))
+            }
             StorageResponse::Empty => None,
         }
     }

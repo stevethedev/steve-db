@@ -6,21 +6,11 @@ use crate::executor::iterators::{Record, UniversalRecordIterator};
 /// when the first iterator finishes processing, the last iterator can
 /// begin returning results. This iterator returns `None` when the final
 /// element is returned from the last iterator.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SimpleRecordIterator {
     cursor: usize,
     fields: Vec<Field>,
-    records: Vec<Record>,
-}
-
-impl std::fmt::Debug for SimpleRecordIterator {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "SimpleRecordIterator {{ cursor: {:?}, fields: {:?}, records: {:?} }}",
-            self.cursor, self.fields, self.records
-        )
-    }
+    records: Vec<(Option<usize>, Record)>,
 }
 
 impl From<SimpleRecordIterator> for UniversalRecordIterator {
@@ -30,7 +20,7 @@ impl From<SimpleRecordIterator> for UniversalRecordIterator {
 }
 
 impl SimpleRecordIterator {
-    pub fn create(fields: Vec<Field>, records: Vec<Record>) -> Self {
+    pub fn create(fields: Vec<Field>, records: Vec<(Option<usize>, Record)>) -> Self {
         Self {
             cursor: 0,
             fields,
@@ -40,12 +30,12 @@ impl SimpleRecordIterator {
 }
 
 impl Iterator for SimpleRecordIterator {
-    type Item = Record;
+    type Item = (Option<usize>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
-        self.records.get(self.cursor).map(|value| {
+        self.records.get(self.cursor).map(|(i, value)| {
             self.cursor += 1;
-            value.to_vec()
+            (*i, value.to_vec())
         })
     }
 }
@@ -64,19 +54,24 @@ impl RecordIterator for SimpleRecordIterator {
 mod tests {
     use super::*;
     use crate::data::{DataType, DataValue};
-    use crate::serdes::Serializable;
 
     #[test]
     fn test_iteration() {
         let simple = SimpleRecordIterator::create(
             vec![Field::create("same_field".to_string(), DataType::Integer)],
-            vec![vec![DataValue::Integer(0)], vec![DataValue::Integer(1)]],
+            vec![
+                (Some(0), vec![DataValue::Integer(0)]),
+                (Some(1), vec![DataValue::Integer(1)]),
+            ],
         );
         let result = simple.collect::<Vec<_>>();
 
         assert_eq!(
             result,
-            vec![vec![DataValue::Integer(0)], vec![DataValue::Integer(1)]]
+            vec![
+                (Some(0), vec![DataValue::Integer(0)]),
+                (Some(1), vec![DataValue::Integer(1)])
+            ]
         );
     }
 }

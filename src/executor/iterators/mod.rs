@@ -1,5 +1,6 @@
 mod antijoin;
 mod cartesian;
+mod delete;
 mod difference;
 mod intersect;
 mod project;
@@ -10,6 +11,7 @@ mod union;
 
 pub use antijoin::AntijoinRecordIterator;
 pub use cartesian::CartesianRecordIterator;
+pub use delete::DeleteRecordIterator;
 pub use difference::DifferenceRecordIterator;
 pub use intersect::IntersectRecordIterator;
 pub use project::ProjectRecordIterator;
@@ -24,7 +26,7 @@ pub type Record = Vec<DataValue>;
 
 /// The `RecordIterator` trait provides the interface for retrieving records
 /// from some table.
-pub trait RecordIterator: Clone + Iterator<Item = Record> {
+pub trait RecordIterator: Clone + Iterator<Item = (Option<usize>, Record)> {
     fn fields(&self) -> &[Field];
 
     fn restart(&mut self);
@@ -41,6 +43,7 @@ pub enum UniversalRecordIterator {
     Select(SelectRecordIterator),
     Antijoin(AntijoinRecordIterator),
     Project(ProjectRecordIterator),
+    Delete(DeleteRecordIterator),
 }
 
 impl std::fmt::Debug for UniversalRecordIterator {
@@ -55,6 +58,7 @@ impl std::fmt::Debug for UniversalRecordIterator {
             Self::Select(s) => write!(f, "{:?}", s),
             Self::Antijoin(a) => write!(f, "{:?}", a),
             Self::Project(a) => write!(f, "{:?}", a),
+            Self::Delete(d) => write!(f, "{:?}", d),
         }
     }
 }
@@ -71,6 +75,7 @@ impl RecordIterator for UniversalRecordIterator {
             Self::Select(s) => s.fields(),
             Self::Antijoin(a) => a.fields(),
             Self::Project(p) => p.fields(),
+            Self::Delete(d) => d.fields(),
         }
     }
 
@@ -85,12 +90,13 @@ impl RecordIterator for UniversalRecordIterator {
             Self::Select(s) => s.restart(),
             Self::Antijoin(a) => a.restart(),
             Self::Project(p) => p.restart(),
+            Self::Delete(d) => d.restart(),
         }
     }
 }
 
 impl Iterator for UniversalRecordIterator {
-    type Item = Record;
+    type Item = (Option<usize>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         match self {
@@ -103,6 +109,7 @@ impl Iterator for UniversalRecordIterator {
             Self::Select(s) => s.next(),
             Self::Antijoin(a) => a.next(),
             Self::Project(a) => a.next(),
+            Self::Delete(d) => d.next(),
         }
     }
 }

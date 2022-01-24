@@ -6,21 +6,11 @@ use crate::executor::iterators::Record;
 
 /// The `AntijoinRecordIterator` takes all of the `left` records at the intersection
 /// of `left` and `right` for which no record matches `expression`.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AntijoinRecordIterator {
     left: Box<UniversalRecordIterator>,
     right: Box<UniversalRecordIterator>,
     expression: Expression,
-}
-
-impl std::fmt::Debug for AntijoinRecordIterator {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "AntijoinRecordIterator {{ left: {:?}, right: {:?}, expression: {:?} }}",
-            self.left, self.right, self.expression
-        )
-    }
 }
 
 impl AntijoinRecordIterator {
@@ -44,7 +34,7 @@ impl From<AntijoinRecordIterator> for UniversalRecordIterator {
 }
 
 impl Iterator for AntijoinRecordIterator {
-    type Item = Record;
+    type Item = (Option<usize>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         let fields = {
@@ -53,9 +43,9 @@ impl Iterator for AntijoinRecordIterator {
             fields
         };
 
-        'outer: for left in self.left.by_ref() {
+        'outer: for (_, left) in self.left.by_ref() {
             self.right.restart();
-            for right in self.right.by_ref() {
+            for (_, right) in self.right.by_ref() {
                 let records = {
                     let mut records = left.to_vec();
                     records.append(&mut right.to_vec());
@@ -65,7 +55,7 @@ impl Iterator for AntijoinRecordIterator {
                     continue 'outer;
                 }
             }
-            return Some(left);
+            return Some((None, left));
         }
 
         None
@@ -94,17 +84,17 @@ mod tests {
         let left = SimpleRecordIterator::create(
             vec![Field::create("left".to_string(), DataType::Integer)],
             vec![
-                vec![DataValue::Integer(0)],
-                vec![DataValue::Integer(1)],
-                vec![DataValue::Integer(2)],
+                (Some(0), vec![DataValue::Integer(0)]),
+                (Some(1), vec![DataValue::Integer(1)]),
+                (Some(2), vec![DataValue::Integer(2)]),
             ],
         );
         let right = SimpleRecordIterator::create(
             vec![Field::create("right".to_string(), DataType::Integer)],
             vec![
-                vec![DataValue::Integer(0)],
-                vec![DataValue::Integer(2)],
-                vec![DataValue::Integer(3)],
+                (Some(3), vec![DataValue::Integer(0)]),
+                (Some(4), vec![DataValue::Integer(2)]),
+                (Some(5), vec![DataValue::Integer(3)]),
             ],
         );
 
@@ -119,6 +109,6 @@ mod tests {
 
         let result = antijoin.collect::<Vec<_>>();
 
-        assert_eq!(result, vec![vec![DataValue::Integer(1)]]);
+        assert_eq!(result, vec![(None, vec![DataValue::Integer(1)])]);
     }
 }

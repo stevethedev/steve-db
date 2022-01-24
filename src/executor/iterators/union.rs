@@ -6,21 +6,11 @@ use crate::executor::iterators::{Record, UniversalRecordIterator};
 /// when the first iterator finishes processing, the last iterator can
 /// begin returning results. This iterator returns `None` when the final
 /// element is returned from the last iterator.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct UnionRecordIterator {
     fields: Vec<Field>,
     first: Box<UniversalRecordIterator>,
     last: Box<UniversalRecordIterator>,
-}
-
-impl std::fmt::Debug for UnionRecordIterator {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "UnionRecordIterator {{ fields: {:?}, first: {:?}, last: {:?} }}",
-            self.fields, self.first, self.last
-        )
-    }
 }
 
 impl From<UnionRecordIterator> for UniversalRecordIterator {
@@ -63,10 +53,13 @@ impl UnionRecordIterator {
 }
 
 impl Iterator for UnionRecordIterator {
-    type Item = Record;
+    type Item = (Option<usize>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
-        self.first.next().or_else(|| self.last.next())
+        self.first
+            .next()
+            .or_else(|| self.last.next())
+            .map(|(_, record)| (None, record))
     }
 }
 
@@ -86,17 +79,22 @@ mod tests {
     use super::*;
     use crate::data::{DataType, DataValue};
     use crate::executor::iterators::SimpleRecordIterator;
-    use crate::serdes::Serializable;
 
     #[test]
     fn test_union_operations() {
         let first = SimpleRecordIterator::create(
             vec![Field::create("same_field".to_string(), DataType::Integer)],
-            vec![vec![DataValue::Integer(0)], vec![DataValue::Integer(1)]],
+            vec![
+                (Some(0), vec![DataValue::Integer(0)]),
+                (Some(1), vec![DataValue::Integer(1)]),
+            ],
         );
         let last = SimpleRecordIterator::create(
             vec![Field::create("same_field".to_string(), DataType::Integer)],
-            vec![vec![DataValue::Integer(2)], vec![DataValue::Integer(3)]],
+            vec![
+                (Some(2), vec![DataValue::Integer(2)]),
+                (Some(3), vec![DataValue::Integer(3)]),
+            ],
         );
 
         let union = UnionRecordIterator::create(first, last).expect("Union should join");
@@ -106,10 +104,10 @@ mod tests {
         assert_eq!(
             result,
             vec![
-                vec![DataValue::Integer(0)],
-                vec![DataValue::Integer(1)],
-                vec![DataValue::Integer(2)],
-                vec![DataValue::Integer(3)],
+                (None, vec![DataValue::Integer(0)]),
+                (None, vec![DataValue::Integer(1)]),
+                (None, vec![DataValue::Integer(2)]),
+                (None, vec![DataValue::Integer(3)]),
             ]
         );
     }
@@ -118,11 +116,17 @@ mod tests {
     fn test_union_fails_if_fields_differ() {
         let first = SimpleRecordIterator::create(
             vec![Field::create("same_field".to_string(), DataType::Integer)],
-            vec![vec![DataValue::Integer(0)], vec![DataValue::Integer(1)]],
+            vec![
+                (Some(0), vec![DataValue::Integer(0)]),
+                (Some(1), vec![DataValue::Integer(1)]),
+            ],
         );
         let last = SimpleRecordIterator::create(
             vec![Field::create("diff_field".to_string(), DataType::Integer)],
-            vec![vec![DataValue::Integer(2)], vec![DataValue::Integer(3)]],
+            vec![
+                (Some(3), vec![DataValue::Integer(2)]),
+                (Some(4), vec![DataValue::Integer(3)]),
+            ],
         );
 
         let union = UnionRecordIterator::create(first, last);

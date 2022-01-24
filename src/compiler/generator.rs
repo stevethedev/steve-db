@@ -190,15 +190,23 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                 }
             }
 
-            Command::Delete { table, filter } => instructions.push(Instruction::Delete {
-                table,
-                expression: filter.unwrap_or({
-                    Expression::SimpleExpression(SimpleExpression::EqualTo(
-                        Operand::DataValue(DataValue::Integer(1)),
-                        Operand::DataValue(DataValue::Integer(1)),
-                    ))
-                }),
-            }),
+            Command::Delete { table, filter } => {
+                // Sequential read of the database.
+                instructions.push(Instruction::Read {
+                    table: table.to_string(),
+                });
+                // Filter to only select the elements we want.
+                instructions.push(Instruction::Select {
+                    expression: filter.unwrap_or({
+                        Expression::SimpleExpression(SimpleExpression::EqualTo(
+                            Operand::DataValue(DataValue::Integer(1)),
+                            Operand::DataValue(DataValue::Integer(1)),
+                        ))
+                    }),
+                });
+                // Delete them.
+                instructions.push(Instruction::Delete { table })
+            }
 
             Command::Insert {
                 table,

@@ -1,25 +1,14 @@
 use super::{Record, RecordIterator, UniversalRecordIterator};
 use crate::data::Field;
-use std::fmt::Formatter;
 
 /// Converts two `RecordIterators` into a single iterator, which performs the
 /// Cartesian Product (Cross-Join) on two iterators.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CartesianRecordIterator {
     fields: Vec<Field>,
     left: Box<UniversalRecordIterator>,
     right: Box<UniversalRecordIterator>,
     cur_lhs: Option<Record>,
-}
-
-impl std::fmt::Debug for CartesianRecordIterator {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "CartesianRecordIterator {{ fields: {:?}, left: {:?}, right: {:?}, cur_lhs: {:?} }}",
-            self.fields, self.left, self.right, self.cur_lhs
-        )
-    }
 }
 
 impl From<CartesianRecordIterator> for UniversalRecordIterator {
@@ -38,7 +27,7 @@ impl CartesianRecordIterator {
 
         let mut fields = left.fields().to_vec();
         fields.append(&mut right.fields().to_vec());
-        let cur_lhs = left.next();
+        let cur_lhs = left.next().map(|(_, record)| record);
 
         Self {
             fields,
@@ -50,13 +39,13 @@ impl CartesianRecordIterator {
 }
 
 impl Iterator for CartesianRecordIterator {
-    type Item = Record;
+    type Item = (Option<usize>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
-        let rhs = match self.right.next() {
+        let (_, rhs) = match self.right.next() {
             Some(value) => Some(value),
             None => {
-                self.cur_lhs = self.left.next();
+                self.cur_lhs = self.left.next().map(|(_, x)| x);
                 self.right.restart();
                 self.right.next()
             }
@@ -66,7 +55,7 @@ impl Iterator for CartesianRecordIterator {
 
         lhs.extend(rhs);
 
-        Some(lhs)
+        Some((None, lhs))
     }
 }
 
@@ -74,7 +63,7 @@ impl RecordIterator for CartesianRecordIterator {
     fn restart(&mut self) {
         self.left.restart();
         self.right.restart();
-        self.cur_lhs = self.left.next();
+        self.cur_lhs = self.left.next().map(|(_, x)| x);
     }
 
     fn fields(&self) -> &[Field] {
@@ -87,17 +76,22 @@ mod tests {
     use super::*;
     use crate::data::{DataType, DataValue};
     use crate::executor::iterators::SimpleRecordIterator;
-    use crate::serdes::Serializable;
 
     #[test]
     fn test_cartesian_products() {
         let left = SimpleRecordIterator::create(
             vec![Field::create("left_field".to_string(), DataType::Integer)],
-            vec![vec![DataValue::Integer(0)], vec![DataValue::Integer(1)]],
+            vec![
+                (Some(0), vec![DataValue::Integer(0)]),
+                (Some(1), vec![DataValue::Integer(1)]),
+            ],
         );
         let right = SimpleRecordIterator::create(
             vec![Field::create("right_field".to_string(), DataType::Integer)],
-            vec![vec![DataValue::Integer(5)], vec![DataValue::Integer(6)]],
+            vec![
+                (Some(0), vec![DataValue::Integer(5)]),
+                (Some(1), vec![DataValue::Integer(6)]),
+            ],
         );
 
         let cartesian = CartesianRecordIterator::create(left, right);
@@ -115,10 +109,22 @@ mod tests {
         assert_eq!(
             product,
             vec![
-                vec![DataValue::Integer(0i64), DataValue::Integer(5i64)],
-                vec![DataValue::Integer(0i64), DataValue::Integer(6i64)],
-                vec![DataValue::Integer(1i64), DataValue::Integer(5i64)],
-                vec![DataValue::Integer(1i64), DataValue::Integer(6i64)],
+                (
+                    None,
+                    vec![DataValue::Integer(0i64), DataValue::Integer(5i64)]
+                ),
+                (
+                    None,
+                    vec![DataValue::Integer(0i64), DataValue::Integer(6i64)]
+                ),
+                (
+                    None,
+                    vec![DataValue::Integer(1i64), DataValue::Integer(5i64)]
+                ),
+                (
+                    None,
+                    vec![DataValue::Integer(1i64), DataValue::Integer(6i64)]
+                ),
             ]
         );
     }
@@ -128,21 +134,33 @@ mod tests {
         let left = CartesianRecordIterator::create(
             SimpleRecordIterator::create(
                 vec![Field::create("llf".to_string(), DataType::Integer)],
-                vec![vec![DataValue::Integer(0)], vec![DataValue::Integer(1)]],
+                vec![
+                    (Some(0), vec![DataValue::Integer(0)]),
+                    (Some(1), vec![DataValue::Integer(1)]),
+                ],
             ),
             SimpleRecordIterator::create(
                 vec![Field::create("lrf".to_string(), DataType::Integer)],
-                vec![vec![DataValue::Integer(2)], vec![DataValue::Integer(3)]],
+                vec![
+                    (Some(2), vec![DataValue::Integer(2)]),
+                    (Some(3), vec![DataValue::Integer(3)]),
+                ],
             ),
         );
         let right = CartesianRecordIterator::create(
             SimpleRecordIterator::create(
                 vec![Field::create("rlf".to_string(), DataType::Integer)],
-                vec![vec![DataValue::Integer(4)], vec![DataValue::Integer(5)]],
+                vec![
+                    (Some(4), vec![DataValue::Integer(4)]),
+                    (Some(5), vec![DataValue::Integer(5)]),
+                ],
             ),
             SimpleRecordIterator::create(
                 vec![Field::create("rrf".to_string(), DataType::Integer)],
-                vec![vec![DataValue::Integer(6)], vec![DataValue::Integer(7)]],
+                vec![
+                    (Some(6), vec![DataValue::Integer(6)]),
+                    (Some(7), vec![DataValue::Integer(7)]),
+                ],
             ),
         );
 
@@ -163,102 +181,150 @@ mod tests {
         assert_eq!(
             product,
             vec![
-                vec![
-                    DataValue::Integer(0),
-                    DataValue::Integer(2),
-                    DataValue::Integer(4),
-                    DataValue::Integer(6)
-                ],
-                vec![
-                    DataValue::Integer(0),
-                    DataValue::Integer(2),
-                    DataValue::Integer(4),
-                    DataValue::Integer(7)
-                ],
-                vec![
-                    DataValue::Integer(0),
-                    DataValue::Integer(2),
-                    DataValue::Integer(5),
-                    DataValue::Integer(6)
-                ],
-                vec![
-                    DataValue::Integer(0),
-                    DataValue::Integer(2),
-                    DataValue::Integer(5),
-                    DataValue::Integer(7)
-                ],
-                vec![
-                    DataValue::Integer(0),
-                    DataValue::Integer(3),
-                    DataValue::Integer(4),
-                    DataValue::Integer(6)
-                ],
-                vec![
-                    DataValue::Integer(0),
-                    DataValue::Integer(3),
-                    DataValue::Integer(4),
-                    DataValue::Integer(7)
-                ],
-                vec![
-                    DataValue::Integer(0),
-                    DataValue::Integer(3),
-                    DataValue::Integer(5),
-                    DataValue::Integer(6)
-                ],
-                vec![
-                    DataValue::Integer(0),
-                    DataValue::Integer(3),
-                    DataValue::Integer(5),
-                    DataValue::Integer(7)
-                ],
-                vec![
-                    DataValue::Integer(1),
-                    DataValue::Integer(2),
-                    DataValue::Integer(4),
-                    DataValue::Integer(6)
-                ],
-                vec![
-                    DataValue::Integer(1),
-                    DataValue::Integer(2),
-                    DataValue::Integer(4),
-                    DataValue::Integer(7)
-                ],
-                vec![
-                    DataValue::Integer(1),
-                    DataValue::Integer(2),
-                    DataValue::Integer(5),
-                    DataValue::Integer(6)
-                ],
-                vec![
-                    DataValue::Integer(1),
-                    DataValue::Integer(2),
-                    DataValue::Integer(5),
-                    DataValue::Integer(7)
-                ],
-                vec![
-                    DataValue::Integer(1),
-                    DataValue::Integer(3),
-                    DataValue::Integer(4),
-                    DataValue::Integer(6)
-                ],
-                vec![
-                    DataValue::Integer(1),
-                    DataValue::Integer(3),
-                    DataValue::Integer(4),
-                    DataValue::Integer(7)
-                ],
-                vec![
-                    DataValue::Integer(1),
-                    DataValue::Integer(3),
-                    DataValue::Integer(5),
-                    DataValue::Integer(6)
-                ],
-                vec![
-                    DataValue::Integer(1),
-                    DataValue::Integer(3),
-                    DataValue::Integer(5),
-                    DataValue::Integer(7)
-                ],
+                (
+                    None,
+                    vec![
+                        DataValue::Integer(0),
+                        DataValue::Integer(2),
+                        DataValue::Integer(4),
+                        DataValue::Integer(6)
+                    ]
+                ),
+                (
+                    None,
+                    vec![
+                        DataValue::Integer(0),
+                        DataValue::Integer(2),
+                        DataValue::Integer(4),
+                        DataValue::Integer(7)
+                    ]
+                ),
+                (
+                    None,
+                    vec![
+                        DataValue::Integer(0),
+                        DataValue::Integer(2),
+                        DataValue::Integer(5),
+                        DataValue::Integer(6)
+                    ]
+                ),
+                (
+                    None,
+                    vec![
+                        DataValue::Integer(0),
+                        DataValue::Integer(2),
+                        DataValue::Integer(5),
+                        DataValue::Integer(7)
+                    ]
+                ),
+                (
+                    None,
+                    vec![
+                        DataValue::Integer(0),
+                        DataValue::Integer(3),
+                        DataValue::Integer(4),
+                        DataValue::Integer(6)
+                    ]
+                ),
+                (
+                    None,
+                    vec![
+                        DataValue::Integer(0),
+                        DataValue::Integer(3),
+                        DataValue::Integer(4),
+                        DataValue::Integer(7)
+                    ]
+                ),
+                (
+                    None,
+                    vec![
+                        DataValue::Integer(0),
+                        DataValue::Integer(3),
+                        DataValue::Integer(5),
+                        DataValue::Integer(6)
+                    ]
+                ),
+                (
+                    None,
+                    vec![
+                        DataValue::Integer(0),
+                        DataValue::Integer(3),
+                        DataValue::Integer(5),
+                        DataValue::Integer(7)
+                    ]
+                ),
+                (
+                    None,
+                    vec![
+                        DataValue::Integer(1),
+                        DataValue::Integer(2),
+                        DataValue::Integer(4),
+                        DataValue::Integer(6)
+                    ]
+                ),
+                (
+                    None,
+                    vec![
+                        DataValue::Integer(1),
+                        DataValue::Integer(2),
+                        DataValue::Integer(4),
+                        DataValue::Integer(7)
+                    ]
+                ),
+                (
+                    None,
+                    vec![
+                        DataValue::Integer(1),
+                        DataValue::Integer(2),
+                        DataValue::Integer(5),
+                        DataValue::Integer(6)
+                    ]
+                ),
+                (
+                    None,
+                    vec![
+                        DataValue::Integer(1),
+                        DataValue::Integer(2),
+                        DataValue::Integer(5),
+                        DataValue::Integer(7)
+                    ]
+                ),
+                (
+                    None,
+                    vec![
+                        DataValue::Integer(1),
+                        DataValue::Integer(3),
+                        DataValue::Integer(4),
+                        DataValue::Integer(6)
+                    ]
+                ),
+                (
+                    None,
+                    vec![
+                        DataValue::Integer(1),
+                        DataValue::Integer(3),
+                        DataValue::Integer(4),
+                        DataValue::Integer(7)
+                    ]
+                ),
+                (
+                    None,
+                    vec![
+                        DataValue::Integer(1),
+                        DataValue::Integer(3),
+                        DataValue::Integer(5),
+                        DataValue::Integer(6)
+                    ]
+                ),
+                (
+                    None,
+                    vec![
+                        DataValue::Integer(1),
+                        DataValue::Integer(3),
+                        DataValue::Integer(5),
+                        DataValue::Integer(7)
+                    ]
+                ),
             ]
         );
     }

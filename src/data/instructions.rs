@@ -49,6 +49,5 @@ pub enum Instruction {
     },
     Delete {
         table: String,
-        expression: Expression,
     },
 }

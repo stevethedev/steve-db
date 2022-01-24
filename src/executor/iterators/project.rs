@@ -55,17 +55,20 @@ impl ProjectRecordIterator {
 }
 
 impl Iterator for ProjectRecordIterator {
-    type Item = Record;
+    type Item = (Option<usize>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
-        self.source.next().map(|record| {
-            self.reorder
-                .iter()
-                .map(|idx| match idx {
-                    Some(i) => record[*i].clone(),
-                    None => DataValue::Null,
-                })
-                .collect()
+        self.source.next().map(|(record_idx, record)| {
+            (
+                record_idx,
+                self.reorder
+                    .iter()
+                    .map(|idx| match idx {
+                        Some(i) => record[*i].clone(),
+                        None => DataValue::Null,
+                    })
+                    .collect(),
+            )
         })
     }
 }
@@ -85,16 +88,15 @@ mod tests {
     use super::*;
     use crate::data::{DataType, DataValue};
     use crate::executor::iterators::SimpleRecordIterator;
-    use crate::serdes::Serializable;
 
     #[test]
     fn test_project_operations() {
         let source = SimpleRecordIterator::create(
             vec![Field::create("exists".to_string(), DataType::Integer)],
             vec![
-                vec![DataValue::Integer(0)],
-                vec![DataValue::Integer(1)],
-                vec![DataValue::Integer(2)],
+                (Some(0), vec![DataValue::Integer(0)]),
+                (Some(1), vec![DataValue::Integer(1)]),
+                (Some(2), vec![DataValue::Integer(2)]),
             ],
         );
 
@@ -112,9 +114,18 @@ mod tests {
         assert_eq!(
             result,
             vec![
-                vec![DataValue::Null, DataValue::Integer(0), DataValue::Null],
-                vec![DataValue::Null, DataValue::Integer(1), DataValue::Null],
-                vec![DataValue::Null, DataValue::Integer(2), DataValue::Null],
+                (
+                    Some(0),
+                    vec![DataValue::Null, DataValue::Integer(0), DataValue::Null]
+                ),
+                (
+                    Some(1),
+                    vec![DataValue::Null, DataValue::Integer(1), DataValue::Null]
+                ),
+                (
+                    Some(2),
+                    vec![DataValue::Null, DataValue::Integer(2), DataValue::Null]
+                ),
             ]
         );
     }

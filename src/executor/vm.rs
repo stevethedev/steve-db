@@ -1,10 +1,9 @@
-use crate::data::{
-    deserialize_field_values, serialize_field_values, Expression, Field, Instruction, Table,
-};
+use crate::data::{serialize_field_values, Field, Instruction, Table};
 use crate::executor::algebra::check_filters;
 use crate::executor::iterators::{
-    AntijoinRecordIterator, CartesianRecordIterator, ProjectRecordIterator, ReadRecordIterator,
-    Record, RecordIterator, SelectRecordIterator, SimpleRecordIterator, UnionRecordIterator,
+    AntijoinRecordIterator, CartesianRecordIterator, DeleteRecordIterator, ProjectRecordIterator,
+    ReadRecordIterator, Record, RecordIterator, SelectRecordIterator, SimpleRecordIterator,
+    UnionRecordIterator,
 };
 use crate::executor::processor::Processor;
 use crate::serdes::Deserializable;
@@ -267,7 +266,7 @@ pub fn run(
             Instruction::Put { table, values } => {
                 let metadata = retrieve_metadata(&storage, table)?;
                 let fields = metadata.fields().to_vec();
-                proc = proc.put(SimpleRecordIterator::create(fields, vec![values]));
+                proc = proc.put(SimpleRecordIterator::create(fields, vec![(None, values)]));
             }
 
             Instruction::Write { table } => {
@@ -280,7 +279,7 @@ pub fn run(
                 let fields = metadata.fields();
 
                 // TODO: Transactions would help with this error-handling.
-                acc.map(|record| serialize_field_values(fields, &record))
+                acc.map(|(_, record)| serialize_field_values(fields, &record))
                     .collect::<Option<Vec<_>>>()
                     .ok_or_else(|| Error::Runtime(String::from("Failed to encode records")))?
                     .into_iter()
@@ -324,8 +323,14 @@ pub fn run(
                 ));
             }
 
-            Instruction::Delete { table, expression } => {
-                delete_records(&storage, table, expression)?;
+            Instruction::Delete { table } => {
+                let mut source = None;
+                proc = proc.take(&mut source);
+                let source = source.ok_or_else(|| {
+                    Error::Runtime(String::from("Attempted to read from a nonexistent stack"))
+                })?;
+
+                proc = proc.put(DeleteRecordIterator::create(storage.clone(), table, source));
             }
         }
     }
@@ -335,68 +340,9 @@ pub fn run(
 
     Ok(acc.map(|acc| {
         let fields = acc.fields().to_vec();
-        let values = acc.collect::<Vec<_>>();
+        let values = acc.map(|(_, record)| record).collect::<Vec<_>>();
         (fields, values)
     }))
-}
-
-/// Deletes records from the system.
-fn delete_records(
-    storage: &StorageWorkerSender,
-    table: String,
-    expression: Expression,
-) -> Result<(), Error> {
-    let metadata = flatten_result(
-        storage
-            .send(StorageRequest::ReadTableMetadata {
-                table: table.to_string(),
-            })
-            .recv(),
-    )?;
-    let metadata = match metadata {
-        StorageResponse::Bytes(bytes) => Table::deserialize(&bytes)
-            .map_err(|err| Error::Runtime(format!("Deserialization error: {:?}", err)))?,
-        _ => {
-            return Err(Error::Invalid(format!(
-                "Could not load metadata for {}",
-                table
-            )))
-        }
-    };
-    let fields = metadata.fields();
-
-    let mut cursor = 0;
-
-    while let Ok(StorageResponse::Bytes(bytes)) = flatten_result(
-        storage
-            .send(StorageRequest::ReadRecord {
-                table: table.to_string(),
-                cursor,
-            })
-            .recv(),
-    ) {
-        let values = Vec::deserialize(&bytes)
-            .map_err(|_| Error::Runtime("Deserialization error".to_string()))?;
-        let record = match deserialize_field_values(fields, &values) {
-            Some(record) => record,
-            None => break,
-        };
-        if check_filters(fields, &record, &expression) {
-            flatten_result(
-                storage
-                    .send(StorageRequest::DeleteKey {
-                        table: table.to_string(),
-                        cursor,
-                    })
-                    .recv(),
-            )?;
-            continue;
-        }
-
-        cursor += 1;
-    }
-
-    Ok(())
 }
 
 fn retrieve_metadata(storage: &StorageWorkerSender, table: String) -> Result<Table, Error> {

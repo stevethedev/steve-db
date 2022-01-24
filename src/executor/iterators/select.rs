@@ -6,20 +6,10 @@ use crate::executor::iterators::Record;
 
 /// The `IntersectRecordIterator` combines two so that only the records
 /// that appear in both iterators are returned.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SelectRecordIterator {
     target: Box<UniversalRecordIterator>,
     expression: Expression,
-}
-
-impl std::fmt::Debug for SelectRecordIterator {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "SelectRecordIterator {{ target: {:?}, expression: {:?} }}",
-            self.target, self.expression
-        )
-    }
 }
 
 impl SelectRecordIterator {
@@ -41,15 +31,15 @@ impl From<SelectRecordIterator> for UniversalRecordIterator {
 }
 
 impl Iterator for SelectRecordIterator {
-    type Item = Record;
+    type Item = (Option<usize>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         let fields = self.fields().to_vec();
         let target = &mut *self.target;
-        for record in target {
+        for (record_idx, record) in target {
             let expression = &self.expression;
             if check_filters(&fields, &record, expression) {
-                return Some(record);
+                return Some((record_idx, record));
             }
         }
 
@@ -72,16 +62,15 @@ mod tests {
     use super::*;
     use crate::data::{DataType, DataValue, Operand, SimpleExpression};
     use crate::executor::iterators::SimpleRecordIterator;
-    use crate::serdes::Serializable;
 
     #[test]
     fn test_select_opreations() {
         let first = SimpleRecordIterator::create(
             vec![Field::create("same_field".to_string(), DataType::Integer)],
             vec![
-                vec![DataValue::Integer(0)],
-                vec![DataValue::Integer(1)],
-                vec![DataValue::Integer(2)],
+                (Some(0), vec![DataValue::Integer(0)]),
+                (Some(1), vec![DataValue::Integer(1)]),
+                (Some(2), vec![DataValue::Integer(2)]),
             ],
         );
 
@@ -96,6 +85,6 @@ mod tests {
 
         let result = select.collect::<Vec<_>>();
 
-        assert_eq!(result, vec![vec![DataValue::Integer(2)]]);
+        assert_eq!(result, vec![(Some(2), vec![DataValue::Integer(2)])]);
     }
 }

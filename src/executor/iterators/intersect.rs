@@ -5,21 +5,11 @@ use crate::executor::iterators::Record;
 
 /// The `IntersectRecordIterator` combines two so that only the records
 /// that appear in both iterators are returned.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct IntersectRecordIterator {
     fields: Vec<Field>,
     left: Box<UniversalRecordIterator>,
     right: Box<UniversalRecordIterator>,
-}
-
-impl std::fmt::Debug for IntersectRecordIterator {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "IntersectRecordIterator {{ fields: {:?}, left: {:?}, right: {:?} }}",
-            self.fields, self.left, self.right
-        )
-    }
 }
 
 impl From<IntersectRecordIterator> for UniversalRecordIterator {
@@ -61,14 +51,14 @@ impl IntersectRecordIterator {
 }
 
 impl Iterator for IntersectRecordIterator {
-    type Item = Record;
+    type Item = (Option<usize>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
-        for left in self.left.by_ref() {
+        for (_, left) in self.left.by_ref() {
             self.right.restart();
-            for right in self.right.by_ref() {
+            for (_, right) in self.right.by_ref() {
                 if left == right {
-                    return Some(left);
+                    return Some((None, left));
                 }
             }
         }
@@ -93,25 +83,24 @@ mod tests {
     use super::*;
     use crate::data::{DataType, DataValue};
     use crate::executor::iterators::SimpleRecordIterator;
-    use crate::serdes::Serializable;
 
     #[test]
     fn test_intersect_operations() {
         let first = SimpleRecordIterator::create(
             vec![Field::create("same_field".to_string(), DataType::Integer)],
             vec![
-                vec![DataValue::Integer(0)],
-                vec![DataValue::Integer(1)],
-                vec![DataValue::Integer(2)],
+                (Some(0), vec![DataValue::Integer(0)]),
+                (Some(1), vec![DataValue::Integer(1)]),
+                (Some(2), vec![DataValue::Integer(2)]),
             ],
         );
         let last = SimpleRecordIterator::create(
             vec![Field::create("same_field".to_string(), DataType::Integer)],
             vec![
-                vec![DataValue::Integer(3)],
-                vec![DataValue::Integer(2)],
-                vec![DataValue::Integer(1)],
-                vec![DataValue::Integer(9)],
+                (Some(3), vec![DataValue::Integer(3)]),
+                (Some(4), vec![DataValue::Integer(2)]),
+                (Some(5), vec![DataValue::Integer(1)]),
+                (Some(6), vec![DataValue::Integer(9)]),
             ],
         );
 
@@ -122,7 +111,10 @@ mod tests {
 
         assert_eq!(
             result,
-            vec![vec![DataValue::Integer(1)], vec![DataValue::Integer(2)]]
+            vec![
+                (None, vec![DataValue::Integer(1)]),
+                (None, vec![DataValue::Integer(2)])
+            ]
         );
     }
 }

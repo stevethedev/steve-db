@@ -4,21 +4,11 @@ use crate::executor::iterators::{Record, UniversalRecordIterator};
 
 /// The `DifferenceRecordIterator` combines two so that only the records
 /// that appear in one or the other is returned.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct DifferenceRecordIterator {
     fields: Vec<Field>,
     left: Box<UniversalRecordIterator>,
     right: Box<UniversalRecordIterator>,
-}
-
-impl std::fmt::Debug for DifferenceRecordIterator {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "DifferenceRecordIterator {{ fields: {:?}, left: {:?}, right: {:?} }}",
-            self.fields, self.left, self.right
-        )
-    }
 }
 
 impl From<DifferenceRecordIterator> for UniversalRecordIterator {
@@ -62,22 +52,22 @@ impl DifferenceRecordIterator {
 fn find_next(
     needle: &mut UniversalRecordIterator,
     haystack: &mut UniversalRecordIterator,
-) -> Option<Record> {
-    'outer: for needle_value in needle {
+) -> Option<(Option<usize>, Record)> {
+    'outer: for (_, needle_value) in needle {
         haystack.restart();
-        for haystack_value in haystack.by_ref() {
+        for (_, haystack_value) in haystack.by_ref() {
             if needle_value == haystack_value {
                 continue 'outer;
             }
         }
-        return Some(needle_value);
+        return Some((None, needle_value));
     }
 
     None
 }
 
 impl Iterator for DifferenceRecordIterator {
-    type Item = Record;
+    type Item = (Option<usize>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         find_next(&mut self.left, &mut self.right)
@@ -100,41 +90,43 @@ mod tests {
     use super::*;
     use crate::data::{DataType, DataValue};
     use crate::executor::iterators::SimpleRecordIterator;
-    use crate::serdes::Serializable;
 
     #[test]
     fn test_difference_operations() {
         let left = SimpleRecordIterator::create(
             vec![Field::create("same_field".to_string(), DataType::Integer)],
             vec![
-                vec![DataValue::Integer(0)],
-                vec![DataValue::Integer(1)],
-                vec![DataValue::Integer(2)],
+                (Some(0), vec![DataValue::Integer(0)]),
+                (Some(1), vec![DataValue::Integer(1)]),
+                (Some(2), vec![DataValue::Integer(2)]),
             ],
         );
         let right = SimpleRecordIterator::create(
             vec![Field::create("same_field".to_string(), DataType::Integer)],
             vec![
-                vec![DataValue::Integer(3)],
-                vec![DataValue::Integer(2)],
-                vec![DataValue::Integer(1)],
-                vec![DataValue::Integer(9)],
+                (Some(3), vec![DataValue::Integer(3)]),
+                (Some(4), vec![DataValue::Integer(2)]),
+                (Some(5), vec![DataValue::Integer(1)]),
+                (Some(6), vec![DataValue::Integer(9)]),
             ],
         );
 
         let lr_intersect = DifferenceRecordIterator::create(left.clone(), right.clone())
             .expect("Intersect should join");
-        let rl_intersect = DifferenceRecordIterator::create(right.clone(), left.clone())
-            .expect("Intersect should join");
+        let rl_intersect =
+            DifferenceRecordIterator::create(right, left).expect("Intersect should join");
 
         assert_eq!(
             lr_intersect.collect::<Vec<_>>(),
-            vec![vec![DataValue::Integer(0)],]
+            vec![(None, vec![DataValue::Integer(0)]),]
         );
 
         assert_eq!(
             rl_intersect.collect::<Vec<_>>(),
-            vec![vec![DataValue::Integer(3)], vec![DataValue::Integer(9)],]
+            vec![
+                (None, vec![DataValue::Integer(3)]),
+                (None, vec![DataValue::Integer(9)]),
+            ]
         )
     }
 }

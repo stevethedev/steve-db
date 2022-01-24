@@ -1,0 +1,105 @@
+use super::RecordIterator;
+use crate::data::Field;
+use crate::executor::iterators::{Record, UniversalRecordIterator};
+use crate::storage::{StorageRequest, StorageWorkerSender};
+use std::fmt::{Debug, Formatter};
+
+/// The `UnionRecordIterator` combines two iterators in serial, so that
+/// when the first iterator finishes processing, the last iterator can
+/// begin returning results. This iterator returns `None` when the final
+/// element is returned from the last iterator.
+#[derive(Clone)]
+pub struct DeleteRecordIterator {
+    requester: StorageWorkerSender,
+    table: String,
+    source: Box<UniversalRecordIterator>,
+}
+
+impl PartialEq for DeleteRecordIterator {
+    fn eq(&self, other: &Self) -> bool {
+        // no need to check `requester`, since it shouldn't matter where we are reading from.
+        self.table == other.table && self.source == other.source
+    }
+}
+
+impl Debug for DeleteRecordIterator {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "DeleteRecordIterator {{ requester: <<requester>>, table: {:?} }}",
+            self.table
+        )
+    }
+}
+
+impl From<DeleteRecordIterator> for UniversalRecordIterator {
+    fn from(value: DeleteRecordIterator) -> Self {
+        Self::Delete(value)
+    }
+}
+
+impl DeleteRecordIterator {
+    pub fn create(
+        requester: StorageWorkerSender,
+        table: String,
+        source: UniversalRecordIterator,
+    ) -> Self {
+        Self {
+            requester,
+            table,
+            source: Box::new(source),
+        }
+    }
+}
+
+impl Iterator for DeleteRecordIterator {
+    type Item = (Option<usize>, Record);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let (index, record) = self.source.next()?;
+
+        println!("{:?}/{:?}", index, record);
+
+        if let Some(index) = index {
+            self.requester
+                .send(StorageRequest::DeleteKey {
+                    table: self.table.to_string(),
+                    cursor: index,
+                })
+                .recv()
+                .ok()?
+                .ok()?;
+            self.restart();
+        }
+
+        Some((None, record))
+    }
+}
+
+impl RecordIterator for DeleteRecordIterator {
+    fn restart(&mut self) {
+        self.source.restart();
+    }
+
+    fn fields(&self) -> &[Field] {
+        self.source.fields()
+    }
+}
+//
+// #[cfg(test)]
+// mod tests {
+//     use super::*;
+//     use crate::data::DataType;
+//     use crate::serdes::Serializable;
+//
+//     #[test]
+//     fn test_iteration() {
+//         let simple = ReadRecordIterator::create(
+//             vec![Field::create("same_field".to_string(), DataType::Integer)],
+//             vec![0i64.serialize(), 1i64.serialize()],
+//         );
+//         let result = simple.collect::<Vec<_>>();
+//
+//         assert_eq!(result, vec![0i64.serialize(), 1i64.serialize()]);
+//     }
+// }
