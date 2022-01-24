@@ -2,8 +2,10 @@ mod command;
 mod create_database;
 mod create_role;
 mod create_table;
+mod delete_from;
 mod error;
 mod insert_into;
+mod parse_expression;
 mod select_from;
 mod table_builder;
 mod util;
@@ -13,6 +15,7 @@ use self::{
     create_database::parse_create_database,
     create_role::parse_create_role,
     create_table::parse_create_table,
+    delete_from::parse_delete,
     error::{Error, Result},
     insert_into::parse_insert,
     select_from::parse_select,
@@ -45,6 +48,7 @@ where
             Reserved::Show => parse_show(tokens),
             Reserved::Insert => parse_insert(tokens),
             Reserved::Select => parse_select(tokens),
+            Reserved::Delete => parse_delete(tokens),
             _ => unimplemented!(),
         },
         x => unimplemented!("{:?}", x),

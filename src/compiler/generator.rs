@@ -1,6 +1,6 @@
 use super::parser::{Command, Creatable, Showable};
 use crate::compiler::parser::Joinable;
-use crate::data::Instruction;
+use crate::data::{DataValue, Expression, Instruction, Operand, SimpleExpression};
 use crate::serdes::Serializable;
 
 #[derive(Debug, PartialEq)]
@@ -182,6 +182,16 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                     instructions.push(Instruction::Project { columns });
                 }
             }
+
+            Command::Delete { table, filter } => instructions.push(Instruction::Delete {
+                table,
+                expression: filter.unwrap_or({
+                    Expression::SimpleExpression(SimpleExpression::EqualTo(
+                        Operand::DataValue(DataValue::Integer(1)),
+                        Operand::DataValue(DataValue::Integer(1)),
+                    ))
+                }),
+            }),
 
             Command::Insert {
                 table,

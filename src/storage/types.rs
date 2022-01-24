@@ -1,3 +1,5 @@
+use crate::index::Index;
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum Error {
     WriteError,
@@ -33,10 +35,21 @@ pub trait TableManager {
 }
 
 pub trait RecordManager {
+    /// Index<$Cursor, ($TupleStart, $TupleSize)>
+    type IndexManager: Index<u128, (usize, usize)>;
+
+    fn get_index_mgr(&mut self, table: &str) -> Self::IndexManager;
+
+    fn save_index_mgr(&mut self, table: &str, index_mgr: Self::IndexManager) -> Result<()>;
+
     fn add_record(&mut self, table: &str, buffer: Vec<u8>) -> Result<()>;
 
     fn read_record(&mut self, table: &str, cursor: usize) -> Result<Vec<u8>>;
 
     /// Use `cursor: None` to get the first available cursor.
     fn get_next_cursor(&mut self, table: &str, cursor: Option<u128>) -> Result<Option<Vec<u8>>>;
+
+    fn read_record_keys(&mut self, table: &str) -> Result<Vec<u8>>;
+
+    fn delete_record(&mut self, table: &str, cursor: usize) -> Result<()>;
 }

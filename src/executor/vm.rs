@@ -1,5 +1,7 @@
-use crate::data::Instruction::Project;
-use crate::data::{serialize_field_values, Field, Instruction, Table};
+use crate::data::{
+    deserialize_field_values, serialize_field_values, Expression, Field, Instruction, Table,
+};
+use crate::executor::algebra::check_filters;
 use crate::executor::iterators::{
     AntijoinRecordIterator, CartesianRecordIterator, ProjectRecordIterator, ReadRecordIterator,
     Record, RecordIterator, SelectRecordIterator, SimpleRecordIterator, UnionRecordIterator,
@@ -257,10 +259,6 @@ pub fn run(
             Instruction::Put { table, values } => {
                 let metadata = retrieve_metadata(&storage, table)?;
                 let fields = metadata.fields().to_vec();
-
-                // let values = vec![serialize_field_values(&fields, &values)
-                //     .ok_or_else(|| Error::Runtime(String::from("Column type mismatch")))?];
-
                 proc = proc.put(SimpleRecordIterator::create(fields, vec![values]));
             }
 
@@ -315,6 +313,10 @@ pub fn run(
                     metadata.fields().to_vec(),
                 ));
             }
+
+            Instruction::Delete { table, expression } => {
+                delete_records(&storage, table, expression)?;
+            }
         }
     }
 
@@ -326,6 +328,65 @@ pub fn run(
         let values = acc.collect::<Vec<_>>();
         (fields, values)
     }))
+}
+
+/// Deletes records from the system.
+fn delete_records(
+    storage: &StorageWorkerSender,
+    table: String,
+    expression: Expression,
+) -> Result<(), Error> {
+    let metadata = flatten_result(
+        storage
+            .send(StorageRequest::ReadTableMetadata {
+                table: table.to_string(),
+            })
+            .recv(),
+    )?;
+    let metadata = match metadata {
+        StorageResponse::Bytes(bytes) => Table::deserialize(&bytes)
+            .map_err(|err| Error::Runtime(format!("Deserialization error: {:?}", err)))?,
+        _ => {
+            return Err(Error::Invalid(format!(
+                "Could not load metadata for {}",
+                table
+            )))
+        }
+    };
+    let fields = metadata.fields();
+
+    let mut cursor = 0;
+
+    while let Ok(StorageResponse::Bytes(bytes)) = flatten_result(
+        storage
+            .send(StorageRequest::ReadRecord {
+                table: table.to_string(),
+                cursor,
+            })
+            .recv(),
+    ) {
+        let values = Vec::deserialize(&bytes)
+            .map_err(|_| Error::Runtime("Deserialization error".to_string()))?;
+        let record = match deserialize_field_values(fields, &values) {
+            Some(record) => record,
+            None => break,
+        };
+        if check_filters(fields, &record, &expression) {
+            flatten_result(
+                storage
+                    .send(StorageRequest::DeleteKey {
+                        table: table.to_string(),
+                        cursor,
+                    })
+                    .recv(),
+            )?;
+            continue;
+        }
+
+        cursor += 1;
+    }
+
+    Ok(())
 }
 
 fn retrieve_metadata(storage: &StorageWorkerSender, table: String) -> Result<Table, Error> {

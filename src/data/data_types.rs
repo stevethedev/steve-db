@@ -9,13 +9,13 @@ pub enum DataType {
 
 impl PartialEq for DataType {
     fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Null, _) => true,
-            (_, Self::Null) => true,
-            (Self::Integer, Self::Integer) => true,
-            (Self::Char(_), Self::Char(_)) => true,
-            _ => false,
-        }
+        matches!(
+            (self, other),
+            (Self::Null, _)
+                | (_, Self::Null)
+                | (Self::Integer, Self::Integer)
+                | (Self::Char(_), Self::Char(_))
+        )
     }
 }
 

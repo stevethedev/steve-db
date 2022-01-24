@@ -4,16 +4,16 @@ use crate::serdes::{BufBuilder, BufReader, Deserializable, Error, Serializable};
 #[derive(Default, Debug, PartialEq)]
 pub struct Serial<TKey, TValue>
 where
-    TKey: std::cmp::Ord + Serializable + Deserializable,
-    TValue: Serializable + Deserializable + Clone,
+    TKey: std::cmp::Ord + Serializable + Deserializable + std::fmt::Debug,
+    TValue: Serializable + Deserializable + Clone + std::fmt::Debug,
 {
     inner: Vec<(TKey, TValue)>,
 }
 
 impl<TKey, TValue> Serializable for Serial<TKey, TValue>
 where
-    TKey: std::cmp::Ord + Serializable + Deserializable,
-    TValue: Serializable + Deserializable + Clone,
+    TKey: std::cmp::Ord + Serializable + Deserializable + std::fmt::Debug,
+    TValue: Serializable + Deserializable + Clone + std::fmt::Debug,
 {
     fn serialize_len(&self) -> usize {
         self.inner.serialize_len()
@@ -32,8 +32,8 @@ where
 
 impl<TKey, TValue> Deserializable for Serial<TKey, TValue>
 where
-    TKey: std::cmp::Ord + Serializable + Deserializable,
-    TValue: Serializable + Deserializable + Clone,
+    TKey: std::cmp::Ord + Serializable + Deserializable + std::fmt::Debug,
+    TValue: Serializable + Deserializable + Clone + std::fmt::Debug,
 {
     fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
         BufReader::using(buffer).read_into(&mut self.inner)?;
@@ -49,14 +49,15 @@ where
 
 impl<TKey, TValue> Index<TKey, TValue> for Serial<TKey, TValue>
 where
-    TKey: std::cmp::Ord + Serializable + Deserializable + Clone,
-    TValue: Serializable + Deserializable + Clone,
+    TKey: std::cmp::Ord + Serializable + Deserializable + Clone + std::fmt::Debug,
+    TValue: Serializable + Deserializable + Clone + std::fmt::Debug,
 {
     fn insert(&mut self, key: TKey, value: TValue) {
         self.inner.push((key, value));
         self.inner.sort_by(|a, b| a.0.cmp(&b.0));
     }
 
+    /// Pushes the deleted element to the back of the list, and then removes it.
     fn delete(&mut self, key: TKey) -> Option<(TKey, TValue)> {
         self.inner.sort_by(|a, b| {
             if a.0 == key {
@@ -88,6 +89,13 @@ where
             .collect::<Vec<TValue>>()
     }
 
+    fn get_key_list(&self) -> Vec<TKey> {
+        self.inner
+            .iter()
+            .map(|(key, _)| key.clone())
+            .collect::<Vec<TKey>>()
+    }
+
     fn get_by_cursor(&self, cursor: usize) -> Option<&TValue> {
         let (_, value) = self.inner.get(cursor)?;
         Some(value)
@@ -105,6 +113,11 @@ where
                 }
             }),
         }
+    }
+
+    fn delete_by_cursor(&mut self, cursor: usize) -> Option<(TKey, TValue)> {
+        let (key, _) = self.inner.get(cursor)?.clone();
+        self.delete(key)
     }
 }
 

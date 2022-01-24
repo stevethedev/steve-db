@@ -15,7 +15,7 @@ pub enum StorageRequest {
 
     AddRecord { table: String, buffer: Vec<u8> },
     ReadRecord { table: String, cursor: usize },
-    // ReadAtCursor { table: String, cursor: u128 },
+    DeleteKey { table: String, cursor: usize },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -90,13 +90,10 @@ pub fn start_workers(
             StorageRequest::ReadRecord { table, cursor } => {
                 sm.read_record(&table, cursor).map(StorageResponse::Bytes)
             }
-            // 
-            // StorageRequest::ReadAtCursor { table, cursor } => sm
-            //     .get_next_cursor(&table, cursor)
-            //     .map(|results| match results {
-            //         Some(bytes) => StorageResponse::Bytes(bytes),
-            //         None => StorageResponse::Empty,
-            //     }),
+
+            StorageRequest::DeleteKey { table, cursor } => sm
+                .delete_record(&table, cursor)
+                .map(|_| StorageResponse::Empty),
         }
     })
 }

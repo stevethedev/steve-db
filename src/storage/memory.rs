@@ -75,9 +75,19 @@ impl TableManager for MemoryManager {
     }
 }
 
-type IndexType = (u64, u64);
-
 impl RecordManager for MemoryManager {
+    type IndexManager = SerialIndex<u128, (usize, usize)>;
+
+    fn get_index_mgr(&mut self, table: &str) -> Self::IndexManager {
+        let index_file = self.open_pseudo_file_mut(format!("index::{}", table));
+        SerialIndex::deserialize(index_file).unwrap_or_else(|_| SerialIndex::default())
+    }
+
+    fn save_index_mgr(&mut self, table: &str, index_mgr: Self::IndexManager) -> Result<()> {
+        *self.open_pseudo_file_mut(format!("index::{}", table)) = index_mgr.serialize();
+        Ok(())
+    }
+
     fn add_record(&mut self, table: &str, buffer: Vec<u8>) -> Result<()> {
         // File format:
         // [u8; 16] stores the current index count, followed by all of the records in serial
@@ -99,24 +109,19 @@ impl RecordManager for MemoryManager {
         file.append(&mut buffer);
 
         // The counter is used as an index, here
-        let index_file = self.open_pseudo_file_mut(format!("index::{}", table));
-
-        let mut index_mgr =
-            SerialIndex::deserialize(index_file).unwrap_or_else(|_| SerialIndex::default());
+        let mut index_mgr = self.get_index_mgr(table);
         index_mgr.insert(counter, (insert_location, insert_size));
 
+        let index_file = self.open_pseudo_file_mut(format!("index::{}", table));
         *index_file = index_mgr.serialize();
 
         Ok(())
     }
 
     fn read_record(&mut self, table: &str, cursor: usize) -> Result<Vec<u8>> {
-        let index_file = self.open_pseudo_file_mut(format!("index::{}", table));
+        let index_mgr = self.get_index_mgr(table);
 
-        let index_mgr = SerialIndex::<u128, _>::deserialize(index_file)
-            .unwrap_or_else(|_| SerialIndex::default());
-
-        let (read_location, read_len): &IndexType = match index_mgr.get_by_cursor(cursor) {
+        let (read_location, read_len) = match index_mgr.get_by_cursor(cursor) {
             None => return Err(Error::ReadError),
             Some(s) => s,
         };
@@ -132,11 +137,21 @@ impl RecordManager for MemoryManager {
         }
     }
 
+    fn read_record_keys(&mut self, table: &str) -> Result<Vec<u8>> {
+        let index_mgr = self.get_index_mgr(table);
+        Ok(index_mgr.get_key_list().serialize())
+    }
+
     fn get_next_cursor(&mut self, table: &str, cursor: Option<u128>) -> Result<Option<Vec<u8>>> {
-        let index_file = self.open_pseudo_file_mut(format!("index::{}", table));
-        let index_mgr = SerialIndex::<u128, IndexType>::deserialize(index_file)
-            .unwrap_or_else(|_| SerialIndex::default());
+        let index_mgr = self.get_index_mgr(table);
         Ok(index_mgr.get_next_key(cursor).map(|x| x.serialize()))
+    }
+
+    fn delete_record(&mut self, table: &str, cursor: usize) -> Result<()> {
+        let mut index_mgr = self.get_index_mgr(table);
+        index_mgr.delete_by_cursor(cursor);
+        self.save_index_mgr(table, index_mgr)?;
+        Ok(())
     }
 }
 

@@ -4,7 +4,7 @@
 
 Progress: 
 ```
-[=====================o----------------]
+[======================o---------------]
 ```
 
 1. ☑ Queries are a subset of the ANSI SQL Standard.
@@ -28,7 +28,7 @@ Progress:
     5. ☐ Whether the field is part of the file.
 5. ☐ The database supports manipulation (DDL).
     1. ☑ Insert tuples.
-    2. ☐ Delete tuples.
+    2. ☑ Delete tuples.
     3. ☐ Update tuples.
     4. ☐ Enforce keys.
     5. ☑ Retrieve tuples

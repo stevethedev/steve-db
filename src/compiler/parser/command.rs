@@ -12,9 +12,12 @@ pub enum Command {
     },
     Select {
         table: String,
-        // TODO: Support the "Project" operation.
         columns: Option<Vec<String>>,
         join: Option<Joinable>,
+        filter: Option<Expression>,
+    },
+    Delete {
+        table: String,
         filter: Option<Expression>,
     },
 }

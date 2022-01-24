@@ -14,9 +14,13 @@ where
 
     fn delete(&mut self, key: TKey) -> Option<(TKey, TValue)>;
 
+    fn delete_by_cursor(&mut self, cursor: usize) -> Option<(TKey, TValue)>;
+
     fn get(&self, key: TKey) -> Option<&TValue>;
 
     fn get_list(&self) -> Vec<TValue>;
+
+    fn get_key_list(&self) -> Vec<TKey>;
 
     fn get_by_cursor(&self, cursor: usize) -> Option<&TValue>;
 
