@@ -1,5 +1,5 @@
 use super::parser::{Command, Creatable, Showable};
-use crate::compiler::parser::Joinable;
+use crate::compiler::parser::{Droppable, Joinable};
 use crate::data::{DataValue, Expression, Instruction, Operand, SimpleExpression};
 use crate::serdes::Serializable;
 
@@ -18,6 +18,9 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                 Instruction::CreateDatabase(database.name().to_string(), database.serialize()),
             ),
             Command::Show(Showable::Database) => instructions.push(Instruction::ShowDatabases),
+            Command::Drop(Droppable::Database(database)) => {
+                instructions.push(Instruction::DropDatabase(database))
+            }
 
             Command::Create(Creatable::Table(table)) => {
                 instructions.push(Instruction::CreateTable(
@@ -26,6 +29,10 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                 ));
             }
             Command::Show(Showable::Table) => instructions.push(Instruction::ShowTables),
+            Command::Drop(Droppable::Table(table)) => {
+                instructions.push(Instruction::DropTable(table))
+            }
+
             Command::Select {
                 table,
                 columns,

@@ -8,10 +8,12 @@ pub enum StorageRequest {
     WriteDatabaseMetadata { database: String, buffer: Vec<u8> },
     ReadDatabaseMetadata { database: String },
     ReadDatabaseNames,
+    DropDatabase { database: String },
 
     WriteTableMetadata { table: String, buffer: Vec<u8> },
     ReadTableMetadata { table: String },
     ReadTableNames,
+    DropTable { table: String },
 
     AddRecord { table: String, buffer: Vec<u8> },
     ReadRecord { table: String, cursor: usize },
@@ -70,6 +72,10 @@ pub fn start_workers(
                 .map(|data| data.serialize())
                 .map(StorageResponse::Bytes),
 
+            StorageRequest::DropDatabase { database } => {
+                sm.drop_database(&database).map(|_| StorageResponse::Empty)
+            }
+
             StorageRequest::WriteTableMetadata { table, buffer } => sm
                 .write_table_md(&table, buffer)
                 .map(|_| StorageResponse::Empty),
@@ -82,6 +88,10 @@ pub fn start_workers(
                 .list_table_names()
                 .map(|data| data.serialize())
                 .map(StorageResponse::Bytes),
+
+            StorageRequest::DropTable { table } => {
+                sm.drop_table(&table).map(|_| StorageResponse::Empty)
+            }
 
             StorageRequest::AddRecord { table, buffer } => sm
                 .add_record(&table, buffer)

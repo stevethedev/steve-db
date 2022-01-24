@@ -4,10 +4,12 @@ pub enum Instruction {
     ShowDatabases,
     ShowDatabase(String),
     CreateDatabase(String, Vec<u8>),
+    DropDatabase(String),
 
     ShowTables,
     ShowTable(String),
     CreateTable(String, Vec<u8>),
+    DropTable(String),
 
     Push,
     Pop,

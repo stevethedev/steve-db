@@ -102,12 +102,6 @@ pub fn run(
                     ))
                 })?;
 
-                // TODO: Update the type system to support "NULL", and then add some commands to expand
-                //       the types of components that work.
-
-                // TODO: Support Right Joins
-                // TODO: Support Outer Joins
-
                 let union = UnionRecordIterator::create(before, after)
                     .ok_or_else(|| Error::Runtime(String::from("Could not create union")))?;
 
@@ -235,6 +229,13 @@ pub fn run(
                 };
                 println!("{:?}", result);
             }
+            Instruction::DropDatabase(database) => {
+                flatten_result(
+                    storage
+                        .send(StorageRequest::DropDatabase { database })
+                        .recv(),
+                )?;
+            }
             // ----------------------------------------------------------------
             Instruction::ShowTables => {
                 let result = flatten_result(storage.send(StorageRequest::ReadTableNames).recv())?;
@@ -253,7 +254,14 @@ pub fn run(
                 println!("{:?}", result);
             }
             Instruction::CreateTable(table, buffer) => {
-                storage.send(StorageRequest::WriteTableMetadata { table, buffer });
+                flatten_result(
+                    storage
+                        .send(StorageRequest::WriteTableMetadata { table, buffer })
+                        .recv(),
+                )?;
+            }
+            Instruction::DropTable(table) => {
+                flatten_result(storage.send(StorageRequest::DropTable { table }).recv())?;
             }
 
             Instruction::Put { table, values } => {
@@ -300,7 +308,9 @@ pub fn run(
                 .map(|storage_response| match storage_response {
                     StorageResponse::Bytes(bytes) => Some(bytes),
                     StorageResponse::Empty => None,
-                })?
+                })
+                .ok()
+                .flatten()
                 .ok_or_else(|| Error::Invalid(String::from("No such table")))?;
 
                 let metadata = Table::deserialize(&metadata_bytes).map_err(|err| {

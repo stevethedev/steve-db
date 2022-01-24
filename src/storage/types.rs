@@ -20,6 +20,8 @@ pub trait DatabaseManager {
     /// then returns `Error::ReadError`.
     fn read_database_md(&mut self, database: &str) -> Result<Vec<u8>>;
     fn list_database_names(&mut self) -> Result<Vec<String>>;
+
+    fn drop_database(&mut self, database: &str) -> Result<()>;
 }
 
 /// The `TableManager` trait defines the interface for managing tables in storage.
@@ -32,6 +34,9 @@ pub trait TableManager {
     fn read_table_md(&mut self, table: &str) -> Result<Vec<u8>>;
 
     fn list_table_names(&mut self) -> Result<Vec<String>>;
+
+    /// Drops a table and all of its data.
+    fn drop_table(&mut self, table: &str) -> Result<()>;
 }
 
 pub trait RecordManager {

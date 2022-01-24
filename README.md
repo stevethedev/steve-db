@@ -4,7 +4,7 @@
 
 Progress: 
 ```
-[======================o---------------]
+[=======================o--------------]
 ```
 
 1. ☑ Queries are a subset of the ANSI SQL Standard.
@@ -18,7 +18,7 @@ Progress:
     4. ☐ Number of fields in the relation.
     5. ☐ Primary keys.
     6. ☑ Create tables.
-    7. ☐ Delete tables.
+    7. ☑ Delete tables.
     8. ☐ Modify tables.
 4. ☐ Fields
     1. ☑ Field names.

@@ -10,7 +10,7 @@ mod select_from;
 mod table_builder;
 mod util;
 
-pub use self::command::{Command, Creatable, Joinable, Showable};
+pub use self::command::{Command, Creatable, Droppable, Joinable, Showable};
 use self::{
     create_database::parse_create_database,
     create_role::parse_create_role,
@@ -21,6 +21,7 @@ use self::{
     select_from::parse_select,
     util::{expect_token, next_token},
 };
+use crate::compiler::parser::util::expect_simple_identifier;
 use crate::compiler::{Reserved, Token};
 use std::iter::Peekable;
 
@@ -49,6 +50,7 @@ where
             Reserved::Insert => parse_insert(tokens),
             Reserved::Select => parse_select(tokens),
             Reserved::Delete => parse_delete(tokens),
+            Reserved::Drop => parse_drop(tokens),
             _ => unimplemented!(),
         },
         x => unimplemented!("{:?}", x),
@@ -86,6 +88,33 @@ where
         }
     };
     expect_token(tokens, Token::Semicolon)?;
+    Ok(command)
+}
+
+fn parse_drop<T>(tokens: &mut Peekable<T>) -> Result<Command>
+where
+    T: Iterator<Item = Token>,
+{
+    let command = match next_token(tokens)? {
+        Token::Reserved(Reserved::Database) => Command::Drop(Droppable::Database(
+            expect_simple_identifier(tokens, "database name")?,
+        )),
+        Token::Reserved(Reserved::Table) => Command::Drop(Droppable::Table(
+            expect_simple_identifier(tokens, "table name")?,
+        )),
+        Token::Reserved(Reserved::Role) => Command::Drop(Droppable::Role(
+            expect_simple_identifier(tokens, "role name")?,
+        )),
+        token => {
+            return Err(Error::InvalidToken(format!(
+                "expected a DATABASE, ROLE, or TABLE, but found {:?}",
+                token
+            )))
+        }
+    };
+
+    expect_token(tokens, Token::Semicolon)?;
+
     Ok(command)
 }
 

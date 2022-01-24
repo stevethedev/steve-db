@@ -4,6 +4,7 @@ use crate::data::{DataValue, Database, Expression, Role, Table};
 pub enum Command {
     Show(Showable),
     Create(Creatable),
+    Drop(Droppable),
 
     Insert {
         table: String,
@@ -34,6 +35,13 @@ pub enum Showable {
     Database,
     Role,
     Table,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Droppable {
+    Database(String),
+    Role(String),
+    Table(String),
 }
 
 #[derive(Debug, PartialEq)]

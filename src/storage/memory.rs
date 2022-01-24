@@ -21,6 +21,11 @@ impl MemoryManager {
     fn open_pseudo_file_mut(&mut self, filename: String) -> &mut Vec<u8> {
         self.storage.entry(filename).or_insert_with(Vec::new)
     }
+
+    fn delete_pseudo_file(&mut self, filename: &str) -> Result<()> {
+        self.storage.remove(filename);
+        Ok(())
+    }
 }
 
 impl StorageManager for MemoryManager {}
@@ -48,6 +53,11 @@ impl DatabaseManager for MemoryManager {
             })
             .collect::<Vec<_>>())
     }
+
+    // TODO: Databases should contain their tables.
+    fn drop_database(&mut self, database: &str) -> Result<()> {
+        unimplemented!()
+    }
 }
 
 impl TableManager for MemoryManager {
@@ -72,6 +82,14 @@ impl TableManager for MemoryManager {
                 }
             })
             .collect::<Vec<_>>())
+    }
+
+    fn drop_table(&mut self, table: &str) -> Result<()> {
+        self.delete_pseudo_file(&format!("index::{}", table))?;
+        self.delete_pseudo_file(&format!("data::{}", table))?;
+        self.delete_pseudo_file(&format!("table::{}", table))?;
+
+        Ok(())
     }
 }
 
