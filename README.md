@@ -4,7 +4,7 @@
 
 Progress: 
 ```
-[=======================o--------------]
+[=========================o-------------]
 ```
 
 1. ☑ Queries are a subset of the ANSI SQL Standard.
@@ -29,22 +29,23 @@ Progress:
 5. ☐ The database supports manipulation (DDL).
     1. ☑ Insert tuples.
     2. ☑ Delete tuples.
-    3. ☐ Update tuples.
-    4. ☐ Enforce keys.
-    5. ☑ Retrieve tuples
-    6. ☐ Refer to columns with table-name ("table.column").
-    7. ☑ Relational Algebra: Select.
-    8. ☑ Relational Algebra: Project.
-    9. ☑ Relational Algebra: Union.
-    10. ☑ Relational Algebra: Intersect.
-    11. ☑ Relational Algebra: Difference.
-    12. ☑ Relational Algebra: Cartesian product.
-    13. ☑ Relational Algebra: Inner join.
-    14. ☑ Relational Algebra: Left join.
-    15. ☑ Relational Algebra: Right join.
-    16. ☑ Relational Algebra: Outer join.
-    17. ☑ Relational Algebra: Comparison operators.
-    18. ☑ Relational Algebra: Boolean operators.
+    3. ☑ Update tuples.
+    4. ☑ Read tuples.
+    5. ☐ Enforce keys.
+    6. ☑ Retrieve tuples
+    7. ☐ Refer to columns with table-name ("table.column").
+    8. ☑ Relational Algebra: Select.
+    9. ☑ Relational Algebra: Project.
+    10. ☑ Relational Algebra: Union.
+    11. ☑ Relational Algebra: Intersect.
+    12. ☑ Relational Algebra: Difference.
+    13. ☑ Relational Algebra: Cartesian product.
+    14. ☑ Relational Algebra: Inner join.
+    15. ☑ Relational Algebra: Left join.
+    16. ☑ Relational Algebra: Right join.
+    17. ☑ Relational Algebra: Outer join.
+    18. ☑ Relational Algebra: Comparison operators.
+    19. ☑ Relational Algebra: Boolean operators.
 6. ☐ The database stores content to disk.
     1. ☐ Database metadata.
     2. ☐ Table metadata.
