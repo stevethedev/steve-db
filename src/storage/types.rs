@@ -51,6 +51,8 @@ pub trait RecordManager {
 
     fn read_record(&mut self, table: &str, cursor: usize) -> Result<Vec<u8>>;
 
+    fn update_record(&mut self, table: &str, cursor: usize, buffer: Vec<u8>) -> Result<()>;
+
     /// Use `cursor: None` to get the first available cursor.
     fn get_next_cursor(&mut self, table: &str, cursor: Option<u128>) -> Result<Option<Vec<u8>>>;
 

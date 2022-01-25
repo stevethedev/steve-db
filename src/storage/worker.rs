@@ -5,19 +5,47 @@ use std::sync::{Arc, RwLock};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum StorageRequest {
-    WriteDatabaseMetadata { database: String, buffer: Vec<u8> },
-    ReadDatabaseMetadata { database: String },
+    WriteDatabaseMetadata {
+        database: String,
+        buffer: Vec<u8>,
+    },
+    ReadDatabaseMetadata {
+        database: String,
+    },
     ReadDatabaseNames,
-    DropDatabase { database: String },
+    DropDatabase {
+        database: String,
+    },
 
-    WriteTableMetadata { table: String, buffer: Vec<u8> },
-    ReadTableMetadata { table: String },
+    WriteTableMetadata {
+        table: String,
+        buffer: Vec<u8>,
+    },
+    ReadTableMetadata {
+        table: String,
+    },
     ReadTableNames,
-    DropTable { table: String },
+    DropTable {
+        table: String,
+    },
 
-    AddRecord { table: String, buffer: Vec<u8> },
-    ReadRecord { table: String, cursor: usize },
-    DeleteKey { table: String, cursor: usize },
+    AddRecord {
+        table: String,
+        buffer: Vec<u8>,
+    },
+    UpdateRecord {
+        table: String,
+        cursor: usize,
+        buffer: Vec<u8>,
+    },
+    ReadRecord {
+        table: String,
+        cursor: usize,
+    },
+    DeleteKey {
+        table: String,
+        cursor: usize,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -100,6 +128,14 @@ pub fn start_workers(
             StorageRequest::ReadRecord { table, cursor } => {
                 sm.read_record(&table, cursor).map(StorageResponse::Bytes)
             }
+
+            StorageRequest::UpdateRecord {
+                table,
+                cursor,
+                buffer,
+            } => sm
+                .update_record(&table, cursor, buffer)
+                .map(|_| StorageResponse::Empty),
 
             StorageRequest::DeleteKey { table, cursor } => sm
                 .delete_record(&table, cursor)

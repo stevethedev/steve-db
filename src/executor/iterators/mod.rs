@@ -3,6 +3,7 @@ mod cartesian;
 mod delete;
 mod difference;
 mod intersect;
+mod overwrite;
 mod project;
 mod read;
 mod select;
@@ -14,6 +15,7 @@ pub use cartesian::CartesianRecordIterator;
 pub use delete::DeleteRecordIterator;
 pub use difference::DifferenceRecordIterator;
 pub use intersect::IntersectRecordIterator;
+pub use overwrite::OverwriteRecordIterator;
 pub use project::ProjectRecordIterator;
 pub use read::ReadRecordIterator;
 pub use select::SelectRecordIterator;
@@ -44,6 +46,7 @@ pub enum UniversalRecordIterator {
     Antijoin(AntijoinRecordIterator),
     Project(ProjectRecordIterator),
     Delete(DeleteRecordIterator),
+    Overwrite(OverwriteRecordIterator),
 }
 
 impl std::fmt::Debug for UniversalRecordIterator {
@@ -59,6 +62,7 @@ impl std::fmt::Debug for UniversalRecordIterator {
             Self::Antijoin(a) => write!(f, "{:?}", a),
             Self::Project(a) => write!(f, "{:?}", a),
             Self::Delete(d) => write!(f, "{:?}", d),
+            Self::Overwrite(o) => write!(f, "{:?}", o),
         }
     }
 }
@@ -76,6 +80,7 @@ impl RecordIterator for UniversalRecordIterator {
             Self::Antijoin(a) => a.fields(),
             Self::Project(p) => p.fields(),
             Self::Delete(d) => d.fields(),
+            Self::Overwrite(o) => o.fields(),
         }
     }
 
@@ -91,6 +96,7 @@ impl RecordIterator for UniversalRecordIterator {
             Self::Antijoin(a) => a.restart(),
             Self::Project(p) => p.restart(),
             Self::Delete(d) => d.restart(),
+            Self::Overwrite(o) => o.restart(),
         }
     }
 }
@@ -110,6 +116,7 @@ impl Iterator for UniversalRecordIterator {
             Self::Antijoin(a) => a.next(),
             Self::Project(a) => a.next(),
             Self::Delete(d) => d.next(),
+            Self::Overwrite(o) => o.next(),
         }
     }
 }

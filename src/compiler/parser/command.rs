@@ -17,6 +17,12 @@ pub enum Command {
         join: Option<Joinable>,
         filter: Option<Expression>,
     },
+    Update {
+        table: String,
+        columns: Vec<String>,
+        values: Vec<DataValue>,
+        filter: Option<Expression>,
+    },
     Delete {
         table: String,
         filter: Option<Expression>,

@@ -8,6 +8,7 @@ mod insert_into;
 mod parse_expression;
 mod select_from;
 mod table_builder;
+mod update_table;
 mod util;
 
 pub use self::command::{Command, Creatable, Droppable, Joinable, Showable};
@@ -19,6 +20,7 @@ use self::{
     error::{Error, Result},
     insert_into::parse_insert,
     select_from::parse_select,
+    update_table::parse_update,
     util::{expect_token, next_token},
 };
 use crate::compiler::parser::util::expect_simple_identifier;
@@ -46,11 +48,12 @@ where
     match next_token(tokens)? {
         Token::Reserved(reserved) => match reserved {
             Reserved::Create => parse_create(tokens),
+            Reserved::Drop => parse_drop(tokens),
             Reserved::Show => parse_show(tokens),
             Reserved::Insert => parse_insert(tokens),
             Reserved::Select => parse_select(tokens),
+            Reserved::Update => parse_update(tokens),
             Reserved::Delete => parse_delete(tokens),
-            Reserved::Drop => parse_drop(tokens),
             _ => unimplemented!(),
         },
         x => unimplemented!("{:?}", x),

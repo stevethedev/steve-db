@@ -171,6 +171,28 @@ impl RecordManager for MemoryManager {
         self.save_index_mgr(table, index_mgr)?;
         Ok(())
     }
+
+    fn update_record(&mut self, table: &str, cursor: usize, buffer: Vec<u8>) -> Result<()> {
+        // File format:
+        // [u8; 16] stores the current index count, followed by all of the records in serial
+        // without any delimiters.
+        let file = self.open_pseudo_file_mut(format!("data::{}", table));
+        let mut buffer = buffer;
+
+        // The location where the record starts
+        let insert_location = file.len();
+        let insert_size = buffer.len();
+        file.append(&mut buffer);
+
+        // The counter is used as an index, here
+        let mut index_mgr = self.get_index_mgr(table);
+        index_mgr.update(cursor, (insert_location, insert_size));
+
+        let index_file = self.open_pseudo_file_mut(format!("index::{}", table));
+        *index_file = index_mgr.serialize();
+
+        Ok(())
+    }
 }
 
 #[cfg(test)]

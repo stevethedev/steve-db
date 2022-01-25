@@ -245,6 +245,25 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                 });
                 instructions.push(Instruction::Write { table });
             }
+            Command::Update {
+                table,
+                columns,
+                values,
+                filter,
+            } => {
+                instructions.push(Instruction::Read {
+                    table: table.clone(),
+                });
+                if let Some(expression) = filter {
+                    instructions.push(Instruction::Select { expression });
+                }
+                instructions.push(Instruction::Overwrite {
+                    fields: columns,
+                    values,
+                });
+                instructions.push(Instruction::Write { table });
+            }
+
             _ => unimplemented!(),
         }
     }

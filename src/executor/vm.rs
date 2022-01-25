@@ -1,9 +1,8 @@
 use crate::data::{serialize_field_values, Field, Instruction, Table};
-use crate::executor::algebra::check_filters;
 use crate::executor::iterators::{
-    AntijoinRecordIterator, CartesianRecordIterator, DeleteRecordIterator, ProjectRecordIterator,
-    ReadRecordIterator, Record, RecordIterator, SelectRecordIterator, SimpleRecordIterator,
-    UnionRecordIterator,
+    AntijoinRecordIterator, CartesianRecordIterator, DeleteRecordIterator, OverwriteRecordIterator,
+    ProjectRecordIterator, ReadRecordIterator, Record, RecordIterator, SelectRecordIterator,
+    SimpleRecordIterator, UnionRecordIterator,
 };
 use crate::executor::processor::Processor;
 use crate::serdes::Deserializable;
@@ -235,6 +234,17 @@ pub fn run(
                         .recv(),
                 )?;
             }
+            Instruction::Overwrite { fields, values } => {
+                let mut acc = None;
+                proc = proc.take(&mut acc);
+                let acc =
+                    acc.ok_or_else(|| Error::Invalid("No accumulator on the stack".to_string()))?;
+                proc = proc.put(
+                    OverwriteRecordIterator::create(acc, fields, values).ok_or_else(|| {
+                        Error::Runtime(String::from("Could not overwrite field values"))
+                    })?,
+                );
+            }
             // ----------------------------------------------------------------
             Instruction::ShowTables => {
                 let result = flatten_result(storage.send(StorageRequest::ReadTableNames).recv())?;
@@ -270,6 +280,7 @@ pub fn run(
             }
 
             Instruction::Write { table } => {
+                // TODO: Support updating records.
                 let mut acc = None;
                 proc = proc.take(&mut acc);
                 let acc =
@@ -278,22 +289,30 @@ pub fn run(
                 let metadata = retrieve_metadata(&storage, table.to_string())?;
                 let fields = metadata.fields();
 
-                // TODO: Transactions would help with this error-handling.
-                acc.map(|(_, record)| serialize_field_values(fields, &record))
-                    .collect::<Option<Vec<_>>>()
-                    .ok_or_else(|| Error::Runtime(String::from("Failed to encode records")))?
-                    .into_iter()
-                    .map(|buffer| {
-                        flatten_result(
-                            storage
-                                .send(StorageRequest::AddRecord {
+                acc.map(|(cursor, record)| {
+                    serialize_field_values(fields, &record).map(|x| (cursor, x))
+                })
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(|| Error::Runtime(String::from("Failed to encode records")))?
+                .into_iter()
+                .map(|(cursor, buffer)| {
+                    flatten_result(
+                        storage
+                            .send(match cursor {
+                                Some(cursor) => StorageRequest::UpdateRecord {
+                                    table: table.clone(),
+                                    cursor,
+                                    buffer,
+                                },
+                                None => StorageRequest::AddRecord {
                                     table: table.clone(),
                                     buffer,
-                                })
-                                .recv(),
-                        )
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
+                                },
+                            })
+                            .recv(),
+                    )
+                })
+                .collect::<Result<Vec<_>, _>>()?;
             }
 
             Instruction::Read { table } => {

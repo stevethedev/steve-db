@@ -50,4 +50,9 @@ pub enum Instruction {
     Delete {
         table: String,
     },
+
+    Overwrite {
+        fields: Vec<String>,
+        values: Vec<DataValue>,
+    },
 }

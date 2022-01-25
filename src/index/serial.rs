@@ -57,6 +57,12 @@ where
         self.inner.sort_by(|a, b| a.0.cmp(&b.0));
     }
 
+    fn update(&mut self, cursor: usize, value: TValue) {
+        if let Some(x) = self.inner.get_mut(cursor) {
+            x.1 = value;
+        }
+    }
+
     /// Pushes the deleted element to the back of the list, and then removes it.
     fn delete(&mut self, key: TKey) -> Option<(TKey, TValue)> {
         self.inner.sort_by(|a, b| {

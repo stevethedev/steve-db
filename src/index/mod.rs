@@ -25,4 +25,6 @@ where
     fn get_by_cursor(&self, cursor: usize) -> Option<&TValue>;
 
     fn get_next_key(&self, cursor: Option<TKey>) -> Option<TKey>;
+
+    fn update(&mut self, cursor: usize, value: TValue);
 }
