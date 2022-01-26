@@ -299,9 +299,10 @@ pub fn run(
                     flatten_result(
                         storage
                             .send(match cursor {
-                                Some(cursor) => StorageRequest::UpdateRecord {
+                                Some(key) => StorageRequest::UpdateRecord {
                                     table: table.clone(),
-                                    cursor,
+                                    old_key: key.clone(),
+                                    new_key: key.clone(),
                                     buffer,
                                 },
                                 None => StorageRequest::AddRecord {
@@ -325,7 +326,7 @@ pub fn run(
                 )
                 .map(|storage_response| match storage_response {
                     StorageResponse::Bytes(bytes) => Some(bytes),
-                    StorageResponse::Empty => None,
+                    _ => None,
                 })
                 .ok()
                 .flatten()
@@ -372,7 +373,7 @@ fn retrieve_metadata(storage: &StorageWorkerSender, table: String) -> Result<Tab
     )
     .map(|storage_response| match storage_response {
         StorageResponse::Bytes(bytes) => Some(bytes),
-        StorageResponse::Empty => None,
+        _ => None,
     })?
     .ok_or_else(|| Error::Invalid(String::from("No such table")))?;
 

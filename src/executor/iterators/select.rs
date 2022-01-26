@@ -31,7 +31,7 @@ impl From<SelectRecordIterator> for UniversalRecordIterator {
 }
 
 impl Iterator for SelectRecordIterator {
-    type Item = (Option<usize>, Record);
+    type Item = (Option<u128>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         let fields = self.fields().to_vec();

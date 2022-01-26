@@ -93,8 +93,26 @@ impl TableManager for MemoryManager {
     }
 }
 
+type IndexKey = u128;
+
+impl MemoryManager {
+    fn read_record_bytes(
+        &self,
+        table: &str,
+        read_location: usize,
+        read_len: usize,
+    ) -> Result<Option<Vec<u8>>> {
+        let file = self.open_pseudo_file(format!("data::{}", table))?;
+
+        match file.get(read_location..read_location + read_len) {
+            Some(value) => Ok(Some(value.to_vec())),
+            None => Err(Error::ReadError),
+        }
+    }
+}
+
 impl RecordManager for MemoryManager {
-    type IndexManager = SerialIndex<u128, (usize, usize)>;
+    type IndexManager = SerialIndex<IndexKey, (usize, usize)>;
 
     fn get_index_mgr(&mut self, table: &str) -> Self::IndexManager {
         let index_file = self.open_pseudo_file_mut(format!("index::{}", table));
@@ -128,7 +146,7 @@ impl RecordManager for MemoryManager {
 
         // The counter is used as an index, here
         let mut index_mgr = self.get_index_mgr(table);
-        index_mgr.insert(counter, (insert_location, insert_size));
+        index_mgr.set(counter, (insert_location, insert_size));
 
         let index_file = self.open_pseudo_file_mut(format!("index::{}", table));
         *index_file = index_mgr.serialize();
@@ -136,43 +154,51 @@ impl RecordManager for MemoryManager {
         Ok(())
     }
 
-    fn read_record(&mut self, table: &str, cursor: usize) -> Result<Vec<u8>> {
+    fn read_first_record(&mut self, table: &str) -> Result<Option<(u128, Vec<u8>)>> {
+        let (key, (start, size)) = match self.get_index_mgr(table).get_first() {
+            Some(value) => value,
+            None => return Ok(None),
+        };
+
+        self.read_record_bytes(table, start, size)
+            .map(|x| x.map(|bytes| (key, bytes)))
+    }
+
+    fn read_next_record(&mut self, table: &str, key: &u128) -> Result<Option<(u128, Vec<u8>)>> {
+        let (key, (start, size)) = match self.get_index_mgr(table).get_next(key) {
+            Some(value) => value,
+            None => return Ok(None),
+        };
+
+        self.read_record_bytes(table, start, size)
+            .map(|x| x.map(|bytes| (key, bytes)))
+    }
+
+    fn read_record(&mut self, table: &str, key: &u128) -> Result<Option<Vec<u8>>> {
         let index_mgr = self.get_index_mgr(table);
 
-        let (read_location, read_len) = match index_mgr.get_by_cursor(cursor) {
+        let (read_location, read_len) = match index_mgr.get(&key) {
             None => return Err(Error::ReadError),
             Some(s) => s,
         };
 
-        let read_location = *read_location as usize;
-        let read_len = *read_len as usize;
-
-        let file = self.open_pseudo_file(format!("data::{}", table))?;
-
-        match file.get(read_location..read_location + read_len) {
-            Some(value) => Ok(value.to_vec()),
-            None => Err(Error::ReadError),
-        }
+        self.read_record_bytes(table, read_location, read_len)
     }
 
-    fn read_record_keys(&mut self, table: &str) -> Result<Vec<u8>> {
-        let index_mgr = self.get_index_mgr(table);
-        Ok(index_mgr.get_key_list().serialize())
-    }
-
-    fn get_next_cursor(&mut self, table: &str, cursor: Option<u128>) -> Result<Option<Vec<u8>>> {
-        let index_mgr = self.get_index_mgr(table);
-        Ok(index_mgr.get_next_key(cursor).map(|x| x.serialize()))
-    }
-
-    fn delete_record(&mut self, table: &str, cursor: usize) -> Result<()> {
+    fn delete_record(&mut self, table: &str, key: &IndexKey) -> Result<()> {
         let mut index_mgr = self.get_index_mgr(table);
-        index_mgr.delete_by_cursor(cursor);
+        index_mgr.delete(key);
         self.save_index_mgr(table, index_mgr)?;
         Ok(())
     }
 
-    fn update_record(&mut self, table: &str, cursor: usize, buffer: Vec<u8>) -> Result<()> {
+    fn update_record(
+        &mut self,
+        table: &str,
+        old_key: u128,
+        new_key: u128,
+        buffer: Vec<u8>,
+    ) -> Result<()> {
         // File format:
         // [u8; 16] stores the current index count, followed by all of the records in serial
         // without any delimiters.
@@ -186,7 +212,8 @@ impl RecordManager for MemoryManager {
 
         // The counter is used as an index, here
         let mut index_mgr = self.get_index_mgr(table);
-        index_mgr.update(cursor, (insert_location, insert_size));
+        index_mgr.rekey(&old_key, new_key.clone());
+        index_mgr.set(new_key, (insert_location, insert_size));
 
         let index_file = self.open_pseudo_file_mut(format!("index::{}", table));
         *index_file = index_mgr.serialize();

@@ -28,7 +28,7 @@ pub type Record = Vec<DataValue>;
 
 /// The `RecordIterator` trait provides the interface for retrieving records
 /// from some table.
-pub trait RecordIterator: Clone + Iterator<Item = (Option<usize>, Record)> {
+pub trait RecordIterator: Clone + Iterator<Item = (Option<u128>, Record)> {
     fn fields(&self) -> &[Field];
 
     fn restart(&mut self);
@@ -102,7 +102,7 @@ impl RecordIterator for UniversalRecordIterator {
 }
 
 impl Iterator for UniversalRecordIterator {
-    type Item = (Option<usize>, Record);
+    type Item = (Option<u128>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         match self {

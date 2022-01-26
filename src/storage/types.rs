@@ -49,14 +49,18 @@ pub trait RecordManager {
 
     fn add_record(&mut self, table: &str, buffer: Vec<u8>) -> Result<()>;
 
-    fn read_record(&mut self, table: &str, cursor: usize) -> Result<Vec<u8>>;
+    fn read_first_record(&mut self, table: &str) -> Result<Option<(u128, Vec<u8>)>>;
+    fn read_next_record(&mut self, table: &str, key: &u128) -> Result<Option<(u128, Vec<u8>)>>;
 
-    fn update_record(&mut self, table: &str, cursor: usize, buffer: Vec<u8>) -> Result<()>;
+    fn read_record(&mut self, table: &str, key: &u128) -> Result<Option<Vec<u8>>>;
 
-    /// Use `cursor: None` to get the first available cursor.
-    fn get_next_cursor(&mut self, table: &str, cursor: Option<u128>) -> Result<Option<Vec<u8>>>;
+    fn update_record(
+        &mut self,
+        table: &str,
+        old_key: u128,
+        new_key: u128,
+        buffer: Vec<u8>,
+    ) -> Result<()>;
 
-    fn read_record_keys(&mut self, table: &str) -> Result<Vec<u8>>;
-
-    fn delete_record(&mut self, table: &str, cursor: usize) -> Result<()>;
+    fn delete_record(&mut self, table: &str, key: &u128) -> Result<()>;
 }

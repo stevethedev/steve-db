@@ -51,7 +51,7 @@ impl IntersectRecordIterator {
 }
 
 impl Iterator for IntersectRecordIterator {
-    type Item = (Option<usize>, Record);
+    type Item = (Option<u128>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         for (_, left) in self.left.by_ref() {

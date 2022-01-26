@@ -53,18 +53,18 @@ impl DeleteRecordIterator {
 }
 
 impl Iterator for DeleteRecordIterator {
-    type Item = (Option<usize>, Record);
+    type Item = (Option<u128>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
-        let (index, record) = self.source.next()?;
+        let (key_opt, record) = self.source.next()?;
 
-        println!("{:?}/{:?}", index, record);
+        println!("{:?}/{:?}", key_opt, record);
 
-        if let Some(index) = index {
+        if let Some(key) = key_opt {
             self.requester
                 .send(StorageRequest::DeleteKey {
                     table: self.table.to_string(),
-                    cursor: index,
+                    key,
                 })
                 .recv()
                 .ok()?

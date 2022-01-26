@@ -10,7 +10,7 @@ use crate::executor::iterators::{Record, UniversalRecordIterator};
 pub struct SimpleRecordIterator {
     cursor: usize,
     fields: Vec<Field>,
-    records: Vec<(Option<usize>, Record)>,
+    records: Vec<(Option<u128>, Record)>,
 }
 
 impl From<SimpleRecordIterator> for UniversalRecordIterator {
@@ -20,7 +20,7 @@ impl From<SimpleRecordIterator> for UniversalRecordIterator {
 }
 
 impl SimpleRecordIterator {
-    pub fn create(fields: Vec<Field>, records: Vec<(Option<usize>, Record)>) -> Self {
+    pub fn create(fields: Vec<Field>, records: Vec<(Option<u128>, Record)>) -> Self {
         Self {
             cursor: 0,
             fields,
@@ -30,7 +30,7 @@ impl SimpleRecordIterator {
 }
 
 impl Iterator for SimpleRecordIterator {
-    type Item = (Option<usize>, Record);
+    type Item = (Option<u128>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         self.records.get(self.cursor).map(|(i, value)| {

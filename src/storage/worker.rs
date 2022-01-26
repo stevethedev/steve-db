@@ -1,6 +1,7 @@
 use crate::serdes::Serializable;
 use crate::storage::{Error, Result, StorageManager};
 use crate::worker::{manage, WorkerSender};
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, RwLock};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -35,16 +36,24 @@ pub enum StorageRequest {
     },
     UpdateRecord {
         table: String,
-        cursor: usize,
+        old_key: u128,
+        new_key: u128,
         buffer: Vec<u8>,
+    },
+    ReadFirstRecord {
+        table: String,
     },
     ReadRecord {
         table: String,
-        cursor: usize,
+        key: u128,
+    },
+    ReadNextRecord {
+        table: String,
+        key: u128,
     },
     DeleteKey {
         table: String,
-        cursor: usize,
+        key: u128,
     },
 }
 
@@ -52,8 +61,10 @@ pub enum StorageRequest {
 pub enum StorageResponse {
     Bytes(Vec<u8>),
     Empty,
+    Record { key: u128, bytes: Vec<u8> },
 }
 
+pub type StorageReceiver = Receiver<Result<StorageResponse>>;
 pub type StorageWorkerSender = WorkerSender<StorageRequest, Result<StorageResponse>>;
 
 /// Launches a worker thread to handle the system I/O.
@@ -125,20 +136,36 @@ pub fn start_workers(
                 .add_record(&table, buffer)
                 .map(|_| StorageResponse::Empty),
 
-            StorageRequest::ReadRecord { table, cursor } => {
-                sm.read_record(&table, cursor).map(StorageResponse::Bytes)
+            StorageRequest::ReadFirstRecord { table } => {
+                sm.read_first_record(&table).map(|x| match x {
+                    Some((key, bytes)) => StorageResponse::Record { key, bytes },
+                    None => StorageResponse::Empty,
+                })
+            }
+            StorageRequest::ReadNextRecord { table, key } => {
+                sm.read_next_record(&table, &key).map(|x| match x {
+                    Some((key, bytes)) => StorageResponse::Record { key, bytes },
+                    None => StorageResponse::Empty,
+                })
+            }
+            StorageRequest::ReadRecord { table, key } => {
+                sm.read_record(&table, &key).map(|x| match x {
+                    Some(bytes) => StorageResponse::Record { key, bytes },
+                    _ => StorageResponse::Empty,
+                })
             }
 
             StorageRequest::UpdateRecord {
                 table,
-                cursor,
+                old_key,
+                new_key,
                 buffer,
             } => sm
-                .update_record(&table, cursor, buffer)
+                .update_record(&table, old_key, new_key, buffer)
                 .map(|_| StorageResponse::Empty),
 
-            StorageRequest::DeleteKey { table, cursor } => sm
-                .delete_record(&table, cursor)
+            StorageRequest::DeleteKey { table, key } => sm
+                .delete_record(&table, &key)
                 .map(|_| StorageResponse::Empty),
         }
     })

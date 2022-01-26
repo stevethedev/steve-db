@@ -53,7 +53,7 @@ impl UnionRecordIterator {
 }
 
 impl Iterator for UnionRecordIterator {
-    type Item = (Option<usize>, Record);
+    type Item = (Option<u128>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         self.first

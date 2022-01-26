@@ -55,7 +55,7 @@ impl ProjectRecordIterator {
 }
 
 impl Iterator for ProjectRecordIterator {
-    type Item = (Option<usize>, Record);
+    type Item = (Option<u128>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         self.source.next().map(|(record_idx, record)| {

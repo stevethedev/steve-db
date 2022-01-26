@@ -51,9 +51,7 @@ where
 
         if let Ok((responder, request)) = receiver.try_recv() {
             let response = worker(request);
-            if let Err(err) = responder.send(response) {
-                eprintln!("Error sending response from worker: {:?}", err);
-            }
+            responder.send(response).ok();
         }
     });
 

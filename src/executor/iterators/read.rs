@@ -1,31 +1,52 @@
 use super::RecordIterator;
 use crate::data::{deserialize_field_values, Field};
 use crate::executor::iterators::{Record, UniversalRecordIterator};
-use crate::storage::{StorageRequest, StorageResponse, StorageWorkerSender};
+use crate::storage::StorageRequest::{ReadFirstRecord, ReadRecord};
+use crate::storage::{StorageReceiver, StorageRequest, StorageResponse, StorageWorkerSender};
 use std::fmt::{Debug, Formatter};
 
 /// The `UnionRecordIterator` combines two iterators in serial, so that
 /// when the first iterator finishes processing, the last iterator can
 /// begin returning results. This iterator returns `None` when the final
 /// element is returned from the last iterator.
-#[derive(Clone)]
 pub struct ReadRecordIterator {
-    cursor: usize,
     requester: StorageWorkerSender,
+    receiver: StorageReceiver,
     table: String,
     fields: Vec<Field>,
+    cur_key: Option<u128>,
+}
+
+impl Clone for ReadRecordIterator {
+    fn clone(&self) -> Self {
+        Self {
+            requester: self.requester.clone(),
+            receiver: self.requester.send(match self.cur_key {
+                Some(key) => ReadRecord {
+                    table: self.table.clone(),
+                    key,
+                },
+                None => ReadFirstRecord {
+                    table: self.table.clone(),
+                },
+            }),
+            table: self.table.clone(),
+            fields: self.fields.clone(),
+            cur_key: self.cur_key.clone(),
+        }
+    }
 }
 
 impl PartialEq for ReadRecordIterator {
     fn eq(&self, other: &Self) -> bool {
         // no need to check `requester`, since it shouldn't matter where we are reading from.
-        self.cursor == other.cursor && self.table == other.table && self.fields == other.fields
+        self.table == other.table && self.fields == other.fields && self.cur_key == other.cur_key
     }
 }
 
 impl Debug for ReadRecordIterator {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        write!(f, "ReadRecordIterator {{ cursor: {:?}, requester: <<requester>>, table: {:?}, fields: {:?} }}", self.cursor, self.table, self.fields)
+        write!(f, "ReadRecordIterator {{ receiver: <<receiver>>, requester: <<requester>>, table: {:?}, fields: {:?} }}", self.table, self.fields)
     }
 }
 
@@ -36,48 +57,54 @@ impl From<ReadRecordIterator> for UniversalRecordIterator {
 }
 
 impl ReadRecordIterator {
-    pub fn create(
-        storage_requester: StorageWorkerSender,
-        table: String,
-        fields: Vec<Field>,
-    ) -> Self {
+    pub fn create(requester: StorageWorkerSender, table: String, fields: Vec<Field>) -> Self {
+        // Prepare to start receiving records.
+        let receiver = requester.send(StorageRequest::ReadFirstRecord {
+            table: table.clone(),
+        });
         Self {
-            cursor: 0,
-            requester: storage_requester,
+            requester,
+            receiver,
             table,
             fields,
+            cur_key: None,
         }
     }
 }
 
 impl Iterator for ReadRecordIterator {
-    type Item = (Option<usize>, Record);
+    type Item = (Option<u128>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
-        let storage_response = self
-            .requester
-            .send(StorageRequest::ReadRecord {
-                table: self.table.to_string(),
-                cursor: self.cursor,
-            })
+        // Grab the queued record.
+        let (key, bytes) = self
+            .receiver
             .recv()
             .ok()?
-            .ok()?;
+            .ok()
+            .and_then(|response| match response {
+                StorageResponse::Record { key, bytes } => Some((key, bytes)),
+                _ => None,
+            })?;
 
-        self.cursor += 1;
+        self.cur_key = Some(key.clone());
 
-        match storage_response {
-            StorageResponse::Bytes(bytes) => {
-                deserialize_field_values(self.fields(), &bytes).map(|x| (Some(self.cursor - 1), x))
-            }
-            StorageResponse::Empty => None,
-        }
+        // Queue the next record. We'll retrieve it if we need it.
+        self.receiver = self.requester.send(StorageRequest::ReadNextRecord {
+            table: self.table.clone(),
+            key: key.clone(),
+        });
+
+        deserialize_field_values(self.fields(), &bytes).map(|data_values| (Some(key), data_values))
     }
 }
 
 impl RecordIterator for ReadRecordIterator {
     fn restart(&mut self) {
-        self.cursor = 0;
+        self.cur_key = None;
+        self.receiver = self.requester.send(StorageRequest::ReadFirstRecord {
+            table: self.table.clone(),
+        });
     }
 
     fn fields(&self) -> &[Field] {

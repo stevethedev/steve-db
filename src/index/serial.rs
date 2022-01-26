@@ -52,79 +52,115 @@ where
     TKey: std::cmp::Ord + Serializable + Deserializable + Clone + std::fmt::Debug,
     TValue: Serializable + Deserializable + Clone + std::fmt::Debug,
 {
-    fn insert(&mut self, key: TKey, value: TValue) {
-        self.inner.push((key, value));
-        self.inner.sort_by(|a, b| a.0.cmp(&b.0));
-    }
-
-    fn update(&mut self, cursor: usize, value: TValue) {
-        if let Some(x) = self.inner.get_mut(cursor) {
-            x.1 = value;
-        }
-    }
+    // fn update(&mut self, cursor: usize, value: TValue) {
+    //     if let Some(x) = self.inner.get_mut(cursor) {
+    //         x.1 = value;
+    //     }
+    // }
 
     /// Pushes the deleted element to the back of the list, and then removes it.
-    fn delete(&mut self, key: TKey) -> Option<(TKey, TValue)> {
+    fn delete(&mut self, key: &TKey) -> Option<(TKey, TValue)> {
         self.inner.sort_by(|a, b| {
-            if a.0 == key {
+            if a.0 == *key {
                 std::cmp::Ordering::Greater
-            } else if b.0 == key {
+            } else if b.0 == *key {
                 std::cmp::Ordering::Less
             } else {
                 a.0.cmp(&b.0)
             }
         });
         let found = self.inner.last()?;
-        if found.0 == key {
+        if found.0 == *key {
             self.inner.pop()
         } else {
             None
         }
     }
 
-    fn get(&self, key: TKey) -> Option<&TValue> {
-        self.inner
-            .iter()
-            .find_map(|(i_key, value)| if key == *i_key { Some(value) } else { None })
+    fn has(&self, key: &TKey) -> bool {
+        self.get(key).is_some()
     }
 
-    fn get_list(&self) -> Vec<TValue> {
-        self.inner
-            .iter()
-            .map(|(_, value)| value.clone())
-            .collect::<Vec<TValue>>()
+    fn get(&self, key: &TKey) -> Option<TValue> {
+        self.inner.iter().find_map(|(i_key, value)| {
+            if key == i_key {
+                Some(value.clone())
+            } else {
+                None
+            }
+        })
     }
 
-    fn get_key_list(&self) -> Vec<TKey> {
-        self.inner
-            .iter()
-            .map(|(key, _)| key.clone())
-            .collect::<Vec<TKey>>()
-    }
-
-    fn get_by_cursor(&self, cursor: usize) -> Option<&TValue> {
-        let (_, value) = self.inner.get(cursor)?;
-        Some(value)
-    }
-
-    fn get_next_key(&self, cursor: Option<TKey>) -> Option<TKey> {
-        match cursor {
-            None => self.inner.get(0).map(|(key, _)| key.clone()),
-            Some(_) if self.inner.is_empty() => None,
-            Some(current) => self.inner.iter().find_map(|(candidate, _)| {
-                if *candidate > current {
-                    Some((*candidate).clone())
-                } else {
-                    None
-                }
-            }),
+    fn set(&mut self, key: TKey, value: TValue) -> Option<(&TKey, &TValue)> {
+        if let Some(mut found) = self.inner.iter_mut().find(|(i_key, _)| i_key == &key) {
+            found.1 = value;
+        } else {
+            self.inner.push((key.clone(), value));
+            self.inner.sort_by(|(k1, _), (k2, _)| k1.cmp(k2));
         }
+
+        self.inner.iter().find_map(|(i_key, i_value)| {
+            if key == *i_key {
+                Some((i_key, i_value))
+            } else {
+                None
+            }
+        })
     }
 
-    fn delete_by_cursor(&mut self, cursor: usize) -> Option<(TKey, TValue)> {
-        let (key, _) = self.inner.get(cursor)?.clone();
-        self.delete(key)
+    fn get_first(&self) -> Option<(TKey, TValue)> {
+        self.inner.first().map(Clone::clone)
     }
+
+    fn get_next(&self, key: &TKey) -> Option<(TKey, TValue)> {
+        let index =
+            self.inner
+                .iter()
+                .enumerate()
+                .find_map(|(i, (i_key, _))| if i_key == key { Some(i) } else { None })?;
+        self.inner.get(index + 1).cloned()
+    }
+
+    fn rekey(&mut self, from_key: &TKey, to_key: TKey) -> Option<TKey> {
+        if from_key == &to_key {
+            return Some(to_key);
+        }
+        let (_, value) = self.delete(from_key)?;
+        self.set(to_key, value).map(|(key, _)| key).cloned()
+    }
+
+    // fn get_list(&self) -> Vec<TValue> {
+    //     self.inner
+    //         .iter()
+    //         .map(|(_, value)| value.clone())
+    //         .collect::<Vec<TValue>>()
+    // }
+    //
+    // fn get_key_list(&self) -> Vec<TKey> {
+    //     self.inner
+    //         .iter()
+    //         .map(|(key, _)| key.clone())
+    //         .collect::<Vec<TKey>>()
+    // }
+    //
+    // fn get_by_cursor(&self, cursor: usize) -> Option<&TValue> {
+    //     let (_, value) = self.inner.get(cursor)?;
+    //     Some(value)
+    // }
+    //
+    // fn get_next_key(&self, cursor: Option<TKey>) -> Option<TKey> {
+    //     match cursor {
+    //         None => self.inner.get(0).map(|(key, _)| key.clone()),
+    //         Some(_) if self.inner.is_empty() => None,
+    //         Some(current) => self.inner.iter().find_map(|(candidate, _)| {
+    //             if *candidate > current {
+    //                 Some((*candidate).clone())
+    //             } else {
+    //                 None
+    //             }
+    //         }),
+    //     }
+    // }
 }
 
 #[cfg(test)]
@@ -132,32 +168,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn get_next_key() {
-        let mut serial = Serial::default();
+    fn test_basic_insert_retrieve() {
+        let mut serial = Serial::<Vec<u8>, (usize, usize)>::default();
 
-        serial.insert(1, String::from("first"));
-        serial.insert(0, String::from("second"));
-        serial.insert(3, String::from("third"));
-        serial.insert(-5, String::from("fourth"));
+        let key = vec![0, 1, 2, 3];
+        let value = (10, 30);
 
-        assert_eq!(serial.get_next_key(Some(0)), Some(1));
-        assert_eq!(serial.get_next_key(Some(1)), Some(3));
-        assert_eq!(serial.get_next_key(Some(2)), Some(3));
-        assert_eq!(serial.get_next_key(Some(3)), None);
+        assert_eq!(serial.get(&key), None);
+        assert_eq!(serial.set(key.clone(), value), Some((&key, &value)));
+        assert_eq!(serial.get(&key), Some(value));
     }
 
     #[test]
-    fn get_by_cursor() {
+    fn test_get_next_key() {
         let mut serial = Serial::default();
 
-        serial.insert(1, String::from("first"));
-        serial.insert(0, String::from("second"));
-        serial.insert(3, String::from("third"));
-        serial.insert(-5, String::from("fourth"));
+        serial.set(vec![0, 0, 0, 1], String::from("first"));
+        serial.set(vec![0, 0, 0, 0], String::from("second"));
+        serial.set(vec![0, 0, 0, 3], String::from("third"));
+        serial.set(vec![0, 0, 0, -5], String::from("fourth"));
 
-        assert_eq!(serial.get_by_cursor(0), Some(&String::from("fourth")));
-        assert_eq!(serial.get_by_cursor(1), Some(&String::from("second")));
-        assert_eq!(serial.get_by_cursor(2), Some(&String::from("first")));
-        assert_eq!(serial.get_by_cursor(3), Some(&String::from("third")));
+        let first = serial.get_first().expect("first");
+        assert_eq!(first, (vec![0, 0, 0, -5], String::from("fourth")));
+
+        let second = serial.get_next(&first.0).expect("second");
+        assert_eq!(second, (vec![0, 0, 0, 0], String::from("second")));
+
+        let third = serial.get_next(&second.0).expect("third");
+        assert_eq!(third, (vec![0, 0, 0, 1], String::from("first")));
+
+        let fourth = serial.get_next(&third.0).expect("fourth");
+        assert_eq!(fourth, (vec![0, 0, 0, 3], String::from("third")));
+
+        assert_eq!(serial.get_next(&fourth.0), None);
     }
 }

@@ -34,7 +34,7 @@ impl From<AntijoinRecordIterator> for UniversalRecordIterator {
 }
 
 impl Iterator for AntijoinRecordIterator {
-    type Item = (Option<usize>, Record);
+    type Item = (Option<u128>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         let fields = {

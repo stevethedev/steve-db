@@ -52,7 +52,7 @@ impl DifferenceRecordIterator {
 fn find_next(
     needle: &mut UniversalRecordIterator,
     haystack: &mut UniversalRecordIterator,
-) -> Option<(Option<usize>, Record)> {
+) -> Option<(Option<u128>, Record)> {
     'outer: for (_, needle_value) in needle {
         haystack.restart();
         for (_, haystack_value) in haystack.by_ref() {
@@ -67,7 +67,7 @@ fn find_next(
 }
 
 impl Iterator for DifferenceRecordIterator {
-    type Item = (Option<usize>, Record);
+    type Item = (Option<u128>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         find_next(&mut self.left, &mut self.right)

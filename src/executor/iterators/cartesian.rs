@@ -39,7 +39,7 @@ impl CartesianRecordIterator {
 }
 
 impl Iterator for CartesianRecordIterator {
-    type Item = (Option<usize>, Record);
+    type Item = (Option<u128>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         let (_, rhs) = match self.right.next() {
