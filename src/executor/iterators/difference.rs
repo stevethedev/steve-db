@@ -1,6 +1,6 @@
 use super::RecordIterator;
 use crate::data::Field;
-use crate::executor::iterators::{Record, UniversalRecordIterator};
+use crate::executor::iterators::{PrimaryKey, Record, UniversalRecordIterator};
 
 /// The `DifferenceRecordIterator` combines two so that only the records
 /// that appear in one or the other is returned.
@@ -52,7 +52,7 @@ impl DifferenceRecordIterator {
 fn find_next(
     needle: &mut UniversalRecordIterator,
     haystack: &mut UniversalRecordIterator,
-) -> Option<(Option<u128>, Record)> {
+) -> Option<(Option<PrimaryKey>, Record)> {
     'outer: for (_, needle_value) in needle {
         haystack.restart();
         for (_, haystack_value) in haystack.by_ref() {
@@ -67,7 +67,7 @@ fn find_next(
 }
 
 impl Iterator for DifferenceRecordIterator {
-    type Item = (Option<u128>, Record);
+    type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         find_next(&mut self.left, &mut self.right)
@@ -96,18 +96,18 @@ mod tests {
         let left = SimpleRecordIterator::create(
             vec![Field::create("same_field".to_string(), DataType::Integer)],
             vec![
-                (Some(0), vec![DataValue::Integer(0)]),
-                (Some(1), vec![DataValue::Integer(1)]),
-                (Some(2), vec![DataValue::Integer(2)]),
+                (Some(vec![0]), vec![DataValue::Integer(0)]),
+                (Some(vec![1]), vec![DataValue::Integer(1)]),
+                (Some(vec![2]), vec![DataValue::Integer(2)]),
             ],
         );
         let right = SimpleRecordIterator::create(
             vec![Field::create("same_field".to_string(), DataType::Integer)],
             vec![
-                (Some(3), vec![DataValue::Integer(3)]),
-                (Some(4), vec![DataValue::Integer(2)]),
-                (Some(5), vec![DataValue::Integer(1)]),
-                (Some(6), vec![DataValue::Integer(9)]),
+                (Some(vec![3]), vec![DataValue::Integer(3)]),
+                (Some(vec![4]), vec![DataValue::Integer(2)]),
+                (Some(vec![5]), vec![DataValue::Integer(1)]),
+                (Some(vec![6]), vec![DataValue::Integer(9)]),
             ],
         );
 

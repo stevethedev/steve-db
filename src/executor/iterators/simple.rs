@@ -1,6 +1,6 @@
 use super::RecordIterator;
 use crate::data::Field;
-use crate::executor::iterators::{Record, UniversalRecordIterator};
+use crate::executor::iterators::{PrimaryKey, Record, UniversalRecordIterator};
 
 /// The `UnionRecordIterator` combines two iterators in serial, so that
 /// when the first iterator finishes processing, the last iterator can
@@ -10,7 +10,7 @@ use crate::executor::iterators::{Record, UniversalRecordIterator};
 pub struct SimpleRecordIterator {
     cursor: usize,
     fields: Vec<Field>,
-    records: Vec<(Option<u128>, Record)>,
+    records: Vec<(Option<PrimaryKey>, Record)>,
 }
 
 impl From<SimpleRecordIterator> for UniversalRecordIterator {
@@ -20,7 +20,7 @@ impl From<SimpleRecordIterator> for UniversalRecordIterator {
 }
 
 impl SimpleRecordIterator {
-    pub fn create(fields: Vec<Field>, records: Vec<(Option<u128>, Record)>) -> Self {
+    pub fn create(fields: Vec<Field>, records: Vec<(Option<PrimaryKey>, Record)>) -> Self {
         Self {
             cursor: 0,
             fields,
@@ -30,13 +30,14 @@ impl SimpleRecordIterator {
 }
 
 impl Iterator for SimpleRecordIterator {
-    type Item = (Option<u128>, Record);
+    type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
-        self.records.get(self.cursor).map(|(i, value)| {
+        let found = self.records.get(self.cursor);
+        if found.is_some() {
             self.cursor += 1;
-            (*i, value.to_vec())
-        })
+        }
+        found.cloned()
     }
 }
 
@@ -60,8 +61,8 @@ mod tests {
         let simple = SimpleRecordIterator::create(
             vec![Field::create("same_field".to_string(), DataType::Integer)],
             vec![
-                (Some(0), vec![DataValue::Integer(0)]),
-                (Some(1), vec![DataValue::Integer(1)]),
+                (Some(vec![0]), vec![DataValue::Integer(0)]),
+                (Some(vec![1]), vec![DataValue::Integer(1)]),
             ],
         );
         let result = simple.collect::<Vec<_>>();
@@ -69,8 +70,8 @@ mod tests {
         assert_eq!(
             result,
             vec![
-                (Some(0), vec![DataValue::Integer(0)]),
-                (Some(1), vec![DataValue::Integer(1)])
+                (Some(vec![0]), vec![DataValue::Integer(0)]),
+                (Some(vec![1]), vec![DataValue::Integer(1)])
             ]
         );
     }

@@ -2,7 +2,7 @@ use super::RecordIterator;
 use super::UniversalRecordIterator;
 use crate::data::{Expression, Field};
 use crate::executor::algebra::check_filters;
-use crate::executor::iterators::Record;
+use crate::executor::iterators::{PrimaryKey, Record};
 
 /// The `AntijoinRecordIterator` takes all of the `left` records at the intersection
 /// of `left` and `right` for which no record matches `expression`.
@@ -34,7 +34,7 @@ impl From<AntijoinRecordIterator> for UniversalRecordIterator {
 }
 
 impl Iterator for AntijoinRecordIterator {
-    type Item = (Option<u128>, Record);
+    type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         let fields = {
@@ -84,17 +84,17 @@ mod tests {
         let left = SimpleRecordIterator::create(
             vec![Field::create("left".to_string(), DataType::Integer)],
             vec![
-                (Some(0), vec![DataValue::Integer(0)]),
-                (Some(1), vec![DataValue::Integer(1)]),
-                (Some(2), vec![DataValue::Integer(2)]),
+                (Some(vec![0]), vec![DataValue::Integer(0)]),
+                (Some(vec![1]), vec![DataValue::Integer(1)]),
+                (Some(vec![2]), vec![DataValue::Integer(2)]),
             ],
         );
         let right = SimpleRecordIterator::create(
             vec![Field::create("right".to_string(), DataType::Integer)],
             vec![
-                (Some(3), vec![DataValue::Integer(0)]),
-                (Some(4), vec![DataValue::Integer(2)]),
-                (Some(5), vec![DataValue::Integer(3)]),
+                (Some(vec![3]), vec![DataValue::Integer(0)]),
+                (Some(vec![4]), vec![DataValue::Integer(2)]),
+                (Some(vec![5]), vec![DataValue::Integer(3)]),
             ],
         );
 

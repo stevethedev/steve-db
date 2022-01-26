@@ -1,6 +1,6 @@
 use super::RecordIterator;
 use crate::data::Field;
-use crate::executor::iterators::{Record, UniversalRecordIterator};
+use crate::executor::iterators::{PrimaryKey, Record, UniversalRecordIterator};
 
 /// The `UnionRecordIterator` combines two iterators in serial, so that
 /// when the first iterator finishes processing, the last iterator can
@@ -53,7 +53,7 @@ impl UnionRecordIterator {
 }
 
 impl Iterator for UnionRecordIterator {
-    type Item = (Option<u128>, Record);
+    type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         self.first
@@ -85,15 +85,15 @@ mod tests {
         let first = SimpleRecordIterator::create(
             vec![Field::create("same_field".to_string(), DataType::Integer)],
             vec![
-                (Some(0), vec![DataValue::Integer(0)]),
-                (Some(1), vec![DataValue::Integer(1)]),
+                (Some(vec![0]), vec![DataValue::Integer(0)]),
+                (Some(vec![1]), vec![DataValue::Integer(1)]),
             ],
         );
         let last = SimpleRecordIterator::create(
             vec![Field::create("same_field".to_string(), DataType::Integer)],
             vec![
-                (Some(2), vec![DataValue::Integer(2)]),
-                (Some(3), vec![DataValue::Integer(3)]),
+                (Some(vec![2]), vec![DataValue::Integer(2)]),
+                (Some(vec![3]), vec![DataValue::Integer(3)]),
             ],
         );
 
@@ -117,15 +117,15 @@ mod tests {
         let first = SimpleRecordIterator::create(
             vec![Field::create("same_field".to_string(), DataType::Integer)],
             vec![
-                (Some(0), vec![DataValue::Integer(0)]),
-                (Some(1), vec![DataValue::Integer(1)]),
+                (Some(vec![0]), vec![DataValue::Integer(0)]),
+                (Some(vec![1]), vec![DataValue::Integer(1)]),
             ],
         );
         let last = SimpleRecordIterator::create(
             vec![Field::create("diff_field".to_string(), DataType::Integer)],
             vec![
-                (Some(3), vec![DataValue::Integer(2)]),
-                (Some(4), vec![DataValue::Integer(3)]),
+                (Some(vec![3]), vec![DataValue::Integer(2)]),
+                (Some(vec![4]), vec![DataValue::Integer(3)]),
             ],
         );
 

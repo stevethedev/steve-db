@@ -1,7 +1,7 @@
 use super::RecordIterator;
 use super::UniversalRecordIterator;
 use crate::data::{DataType, DataValue, Field};
-use crate::executor::iterators::Record;
+use crate::executor::iterators::{PrimaryKey, Record};
 
 /// The `ProjectRecordIterator` accepts a record iterator and a list of fields,
 /// and includes only the provided fields. If a provided field does not exist
@@ -55,7 +55,7 @@ impl ProjectRecordIterator {
 }
 
 impl Iterator for ProjectRecordIterator {
-    type Item = (Option<u128>, Record);
+    type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         self.source.next().map(|(record_idx, record)| {
@@ -94,9 +94,9 @@ mod tests {
         let source = SimpleRecordIterator::create(
             vec![Field::create("exists".to_string(), DataType::Integer)],
             vec![
-                (Some(0), vec![DataValue::Integer(0)]),
-                (Some(1), vec![DataValue::Integer(1)]),
-                (Some(2), vec![DataValue::Integer(2)]),
+                (Some(vec![0]), vec![DataValue::Integer(0)]),
+                (Some(vec![1]), vec![DataValue::Integer(1)]),
+                (Some(vec![2]), vec![DataValue::Integer(2)]),
             ],
         );
 
@@ -115,15 +115,15 @@ mod tests {
             result,
             vec![
                 (
-                    Some(0),
+                    Some(vec![0]),
                     vec![DataValue::Null, DataValue::Integer(0), DataValue::Null]
                 ),
                 (
-                    Some(1),
+                    Some(vec![1]),
                     vec![DataValue::Null, DataValue::Integer(1), DataValue::Null]
                 ),
                 (
-                    Some(2),
+                    Some(vec![2]),
                     vec![DataValue::Null, DataValue::Integer(2), DataValue::Null]
                 ),
             ]

@@ -1,4 +1,5 @@
 use super::{Result, TableManager};
+use crate::data::PrimaryKey;
 use crate::index::{Index, SerialIndex};
 use crate::serdes::{Deserializable, Serializable};
 use crate::storage::types::{DatabaseManager, RecordManager, StorageManager};
@@ -93,7 +94,7 @@ impl TableManager for MemoryManager {
     }
 }
 
-type IndexKey = u128;
+type IndexKey = Vec<u8>;
 
 impl MemoryManager {
     fn read_record_bytes(
@@ -124,7 +125,7 @@ impl RecordManager for MemoryManager {
         Ok(())
     }
 
-    fn add_record(&mut self, table: &str, buffer: Vec<u8>) -> Result<()> {
+    fn add_record(&mut self, table: &str, pkey: Option<Vec<u8>>, buffer: Vec<u8>) -> Result<()> {
         // File format:
         // [u8; 16] stores the current index count, followed by all of the records in serial
         // without any delimiters.
@@ -139,6 +140,8 @@ impl RecordManager for MemoryManager {
         let counter = u128::deserialize(file).unwrap_or(0);
         u128::serialize_into(&(counter + 1), file).map_err(|_| Error::WriteError)?;
 
+        let pkey = pkey.unwrap_or_else(|| counter.serialize());
+
         // The location where the record starts
         let insert_location = file.len();
         let insert_size = buffer.len();
@@ -146,15 +149,16 @@ impl RecordManager for MemoryManager {
 
         // The counter is used as an index, here
         let mut index_mgr = self.get_index_mgr(table);
-        index_mgr.set(counter, (insert_location, insert_size));
-
-        let index_file = self.open_pseudo_file_mut(format!("index::{}", table));
-        *index_file = index_mgr.serialize();
+        if index_mgr.has(&pkey) {
+            return Err(Error::IndexError);
+        }
+        index_mgr.set(pkey, (insert_location, insert_size));
+        self.save_index_mgr(table, index_mgr)?;
 
         Ok(())
     }
 
-    fn read_first_record(&mut self, table: &str) -> Result<Option<(u128, Vec<u8>)>> {
+    fn read_first_record(&mut self, table: &str) -> Result<Option<(PrimaryKey, Vec<u8>)>> {
         let (key, (start, size)) = match self.get_index_mgr(table).get_first() {
             Some(value) => value,
             None => return Ok(None),
@@ -164,7 +168,11 @@ impl RecordManager for MemoryManager {
             .map(|x| x.map(|bytes| (key, bytes)))
     }
 
-    fn read_next_record(&mut self, table: &str, key: &u128) -> Result<Option<(u128, Vec<u8>)>> {
+    fn read_next_record(
+        &mut self,
+        table: &str,
+        key: &PrimaryKey,
+    ) -> Result<Option<(PrimaryKey, Vec<u8>)>> {
         let (key, (start, size)) = match self.get_index_mgr(table).get_next(key) {
             Some(value) => value,
             None => return Ok(None),
@@ -174,10 +182,10 @@ impl RecordManager for MemoryManager {
             .map(|x| x.map(|bytes| (key, bytes)))
     }
 
-    fn read_record(&mut self, table: &str, key: &u128) -> Result<Option<Vec<u8>>> {
+    fn read_record(&mut self, table: &str, key: &PrimaryKey) -> Result<Option<Vec<u8>>> {
         let index_mgr = self.get_index_mgr(table);
 
-        let (read_location, read_len) = match index_mgr.get(&key) {
+        let (read_location, read_len) = match index_mgr.get(key) {
             None => return Err(Error::ReadError),
             Some(s) => s,
         };
@@ -195,8 +203,8 @@ impl RecordManager for MemoryManager {
     fn update_record(
         &mut self,
         table: &str,
-        old_key: u128,
-        new_key: u128,
+        old_key: PrimaryKey,
+        new_key: PrimaryKey,
         buffer: Vec<u8>,
     ) -> Result<()> {
         // File format:
@@ -215,8 +223,7 @@ impl RecordManager for MemoryManager {
         index_mgr.rekey(&old_key, new_key.clone());
         index_mgr.set(new_key, (insert_location, insert_size));
 
-        let index_file = self.open_pseudo_file_mut(format!("index::{}", table));
-        *index_file = index_mgr.serialize();
+        self.save_index_mgr(table, index_mgr)?;
 
         Ok(())
     }

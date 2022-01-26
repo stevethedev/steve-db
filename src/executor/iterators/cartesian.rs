@@ -1,4 +1,4 @@
-use super::{Record, RecordIterator, UniversalRecordIterator};
+use super::{PrimaryKey, Record, RecordIterator, UniversalRecordIterator};
 use crate::data::Field;
 
 /// Converts two `RecordIterators` into a single iterator, which performs the
@@ -39,7 +39,7 @@ impl CartesianRecordIterator {
 }
 
 impl Iterator for CartesianRecordIterator {
-    type Item = (Option<u128>, Record);
+    type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         let (_, rhs) = match self.right.next() {
@@ -82,15 +82,15 @@ mod tests {
         let left = SimpleRecordIterator::create(
             vec![Field::create("left_field".to_string(), DataType::Integer)],
             vec![
-                (Some(0), vec![DataValue::Integer(0)]),
-                (Some(1), vec![DataValue::Integer(1)]),
+                (Some(vec![0]), vec![DataValue::Integer(0)]),
+                (Some(vec![1]), vec![DataValue::Integer(1)]),
             ],
         );
         let right = SimpleRecordIterator::create(
             vec![Field::create("right_field".to_string(), DataType::Integer)],
             vec![
-                (Some(0), vec![DataValue::Integer(5)]),
-                (Some(1), vec![DataValue::Integer(6)]),
+                (Some(vec![0]), vec![DataValue::Integer(5)]),
+                (Some(vec![1]), vec![DataValue::Integer(6)]),
             ],
         );
 
@@ -135,15 +135,15 @@ mod tests {
             SimpleRecordIterator::create(
                 vec![Field::create("llf".to_string(), DataType::Integer)],
                 vec![
-                    (Some(0), vec![DataValue::Integer(0)]),
-                    (Some(1), vec![DataValue::Integer(1)]),
+                    (Some(vec![0]), vec![DataValue::Integer(0)]),
+                    (Some(vec![1]), vec![DataValue::Integer(1)]),
                 ],
             ),
             SimpleRecordIterator::create(
                 vec![Field::create("lrf".to_string(), DataType::Integer)],
                 vec![
-                    (Some(2), vec![DataValue::Integer(2)]),
-                    (Some(3), vec![DataValue::Integer(3)]),
+                    (Some(vec![2]), vec![DataValue::Integer(2)]),
+                    (Some(vec![3]), vec![DataValue::Integer(3)]),
                 ],
             ),
         );
@@ -151,15 +151,15 @@ mod tests {
             SimpleRecordIterator::create(
                 vec![Field::create("rlf".to_string(), DataType::Integer)],
                 vec![
-                    (Some(4), vec![DataValue::Integer(4)]),
-                    (Some(5), vec![DataValue::Integer(5)]),
+                    (Some(vec![4]), vec![DataValue::Integer(4)]),
+                    (Some(vec![5]), vec![DataValue::Integer(5)]),
                 ],
             ),
             SimpleRecordIterator::create(
                 vec![Field::create("rrf".to_string(), DataType::Integer)],
                 vec![
-                    (Some(6), vec![DataValue::Integer(6)]),
-                    (Some(7), vec![DataValue::Integer(7)]),
+                    (Some(vec![6]), vec![DataValue::Integer(6)]),
+                    (Some(vec![7]), vec![DataValue::Integer(7)]),
                 ],
             ),
         );

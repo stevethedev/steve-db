@@ -1,6 +1,6 @@
 use super::RecordIterator;
 use crate::data::Field;
-use crate::executor::iterators::{Record, UniversalRecordIterator};
+use crate::executor::iterators::{PrimaryKey, Record, UniversalRecordIterator};
 use crate::storage::{StorageRequest, StorageWorkerSender};
 use std::fmt::{Debug, Formatter};
 
@@ -53,7 +53,7 @@ impl DeleteRecordIterator {
 }
 
 impl Iterator for DeleteRecordIterator {
-    type Item = (Option<u128>, Record);
+    type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         let (key_opt, record) = self.source.next()?;

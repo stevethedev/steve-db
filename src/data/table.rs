@@ -33,9 +33,9 @@ impl Table {
         self.fields.as_slice()
     }
 
-    // pub fn primary_key(&self) -> &[u64] {
-    //     self.primary_key.as_slice()
-    // }
+    pub fn primary_key(&self) -> &[u64] {
+        self.primary_key.as_slice()
+    }
 }
 
 impl serdes::Serializable for Table {

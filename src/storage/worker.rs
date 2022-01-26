@@ -1,3 +1,4 @@
+use crate::data::PrimaryKey;
 use crate::serdes::Serializable;
 use crate::storage::{Error, Result, StorageManager};
 use crate::worker::{manage, WorkerSender};
@@ -32,12 +33,13 @@ pub enum StorageRequest {
 
     AddRecord {
         table: String,
+        pkey: Option<Vec<u8>>,
         buffer: Vec<u8>,
     },
     UpdateRecord {
         table: String,
-        old_key: u128,
-        new_key: u128,
+        old_key: PrimaryKey,
+        new_key: PrimaryKey,
         buffer: Vec<u8>,
     },
     ReadFirstRecord {
@@ -45,15 +47,15 @@ pub enum StorageRequest {
     },
     ReadRecord {
         table: String,
-        key: u128,
+        key: PrimaryKey,
     },
     ReadNextRecord {
         table: String,
-        key: u128,
+        key: PrimaryKey,
     },
     DeleteKey {
         table: String,
-        key: u128,
+        key: PrimaryKey,
     },
 }
 
@@ -61,7 +63,7 @@ pub enum StorageRequest {
 pub enum StorageResponse {
     Bytes(Vec<u8>),
     Empty,
-    Record { key: u128, bytes: Vec<u8> },
+    Record { key: PrimaryKey, bytes: Vec<u8> },
 }
 
 pub type StorageReceiver = Receiver<Result<StorageResponse>>;
@@ -132,8 +134,12 @@ pub fn start_workers(
                 sm.drop_table(&table).map(|_| StorageResponse::Empty)
             }
 
-            StorageRequest::AddRecord { table, buffer } => sm
-                .add_record(&table, buffer)
+            StorageRequest::AddRecord {
+                table,
+                pkey,
+                buffer,
+            } => sm
+                .add_record(&table, pkey, buffer)
                 .map(|_| StorageResponse::Empty),
 
             StorageRequest::ReadFirstRecord { table } => {

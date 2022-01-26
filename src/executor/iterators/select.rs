@@ -2,7 +2,7 @@ use super::RecordIterator;
 use super::UniversalRecordIterator;
 use crate::data::{Expression, Field};
 use crate::executor::algebra::check_filters;
-use crate::executor::iterators::Record;
+use crate::executor::iterators::{PrimaryKey, Record};
 
 /// The `IntersectRecordIterator` combines two so that only the records
 /// that appear in both iterators are returned.
@@ -31,7 +31,7 @@ impl From<SelectRecordIterator> for UniversalRecordIterator {
 }
 
 impl Iterator for SelectRecordIterator {
-    type Item = (Option<u128>, Record);
+    type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         let fields = self.fields().to_vec();
@@ -68,9 +68,9 @@ mod tests {
         let first = SimpleRecordIterator::create(
             vec![Field::create("same_field".to_string(), DataType::Integer)],
             vec![
-                (Some(0), vec![DataValue::Integer(0)]),
-                (Some(1), vec![DataValue::Integer(1)]),
-                (Some(2), vec![DataValue::Integer(2)]),
+                (Some(vec![0]), vec![DataValue::Integer(0)]),
+                (Some(vec![1]), vec![DataValue::Integer(1)]),
+                (Some(vec![2]), vec![DataValue::Integer(2)]),
             ],
         );
 
@@ -85,6 +85,6 @@ mod tests {
 
         let result = select.collect::<Vec<_>>();
 
-        assert_eq!(result, vec![(Some(2), vec![DataValue::Integer(2)])]);
+        assert_eq!(result, vec![(Some(vec![2]), vec![DataValue::Integer(2)])]);
     }
 }

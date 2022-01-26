@@ -10,7 +10,7 @@ pub enum BuilderError {
 pub struct Builder {
     name: String,
     fields: Vec<Field>,
-    primary_key: Vec<String>,
+    primary_key: Option<Vec<String>>,
 }
 
 impl Builder {
@@ -18,7 +18,7 @@ impl Builder {
         Self {
             name,
             fields: vec![],
-            primary_key: vec![],
+            primary_key: None,
         }
     }
 
@@ -27,29 +27,34 @@ impl Builder {
         self
     }
 
-    pub fn with_primary_key(&mut self, names: Vec<String>) -> &mut Self {
-        self.primary_key = names;
-        self
+    pub fn with_primary_key(&mut self, names: Vec<String>) -> Option<&mut Self> {
+        if self.primary_key.is_some() {
+            return None;
+        }
+        self.primary_key = Some(names);
+        Some(self)
     }
 
     pub fn build(self) -> Result<Table, BuilderError> {
         let name = self.name;
         let fields = self.fields;
 
-        let primary_key = self
-            .primary_key
-            .iter()
-            .map(|key_name| {
-                fields.iter().enumerate().find_map(|(index, field)| {
-                    if field.name() == key_name {
-                        Some(index as u64)
-                    } else {
-                        None
-                    }
+        let primary_key = match self.primary_key {
+            None => vec![],
+            Some(pk) => pk
+                .iter()
+                .map(|key_name| {
+                    fields.iter().enumerate().find_map(|(index, field)| {
+                        if field.name() == key_name {
+                            Some(index as u64)
+                        } else {
+                            None
+                        }
+                    })
                 })
-            })
-            .collect::<Option<Vec<_>>>()
-            .ok_or(BuilderError::PrimaryKey)?;
+                .collect::<Option<Vec<_>>>()
+                .ok_or(BuilderError::PrimaryKey)?,
+        };
 
         Ok(Table::create(name, fields, primary_key))
     }

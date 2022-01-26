@@ -1,6 +1,6 @@
 use super::RecordIterator;
 use crate::data::{deserialize_field_values, Field};
-use crate::executor::iterators::{Record, UniversalRecordIterator};
+use crate::executor::iterators::{PrimaryKey, Record, UniversalRecordIterator};
 use crate::storage::StorageRequest::{ReadFirstRecord, ReadRecord};
 use crate::storage::{StorageReceiver, StorageRequest, StorageResponse, StorageWorkerSender};
 use std::fmt::{Debug, Formatter};
@@ -14,17 +14,17 @@ pub struct ReadRecordIterator {
     receiver: StorageReceiver,
     table: String,
     fields: Vec<Field>,
-    cur_key: Option<u128>,
+    cur_key: Option<PrimaryKey>,
 }
 
 impl Clone for ReadRecordIterator {
     fn clone(&self) -> Self {
         Self {
             requester: self.requester.clone(),
-            receiver: self.requester.send(match self.cur_key {
+            receiver: self.requester.send(match &self.cur_key {
                 Some(key) => ReadRecord {
                     table: self.table.clone(),
-                    key,
+                    key: key.clone(),
                 },
                 None => ReadFirstRecord {
                     table: self.table.clone(),
@@ -73,7 +73,7 @@ impl ReadRecordIterator {
 }
 
 impl Iterator for ReadRecordIterator {
-    type Item = (Option<u128>, Record);
+    type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         // Grab the queued record.

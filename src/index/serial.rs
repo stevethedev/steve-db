@@ -52,12 +52,6 @@ where
     TKey: std::cmp::Ord + Serializable + Deserializable + Clone + std::fmt::Debug,
     TValue: Serializable + Deserializable + Clone + std::fmt::Debug,
 {
-    // fn update(&mut self, cursor: usize, value: TValue) {
-    //     if let Some(x) = self.inner.get_mut(cursor) {
-    //         x.1 = value;
-    //     }
-    // }
-
     /// Pushes the deleted element to the back of the list, and then removes it.
     fn delete(&mut self, key: &TKey) -> Option<(TKey, TValue)> {
         self.inner.sort_by(|a, b| {
@@ -128,39 +122,6 @@ where
         let (_, value) = self.delete(from_key)?;
         self.set(to_key, value).map(|(key, _)| key).cloned()
     }
-
-    // fn get_list(&self) -> Vec<TValue> {
-    //     self.inner
-    //         .iter()
-    //         .map(|(_, value)| value.clone())
-    //         .collect::<Vec<TValue>>()
-    // }
-    //
-    // fn get_key_list(&self) -> Vec<TKey> {
-    //     self.inner
-    //         .iter()
-    //         .map(|(key, _)| key.clone())
-    //         .collect::<Vec<TKey>>()
-    // }
-    //
-    // fn get_by_cursor(&self, cursor: usize) -> Option<&TValue> {
-    //     let (_, value) = self.inner.get(cursor)?;
-    //     Some(value)
-    // }
-    //
-    // fn get_next_key(&self, cursor: Option<TKey>) -> Option<TKey> {
-    //     match cursor {
-    //         None => self.inner.get(0).map(|(key, _)| key.clone()),
-    //         Some(_) if self.inner.is_empty() => None,
-    //         Some(current) => self.inner.iter().find_map(|(candidate, _)| {
-    //             if *candidate > current {
-    //                 Some((*candidate).clone())
-    //             } else {
-    //                 None
-    //             }
-    //         }),
-    //     }
-    // }
 }
 
 #[cfg(test)]

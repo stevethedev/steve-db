@@ -1,7 +1,9 @@
+use crate::data::PrimaryKey;
 use crate::index::Index;
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Error {
+    IndexError,
     WriteError,
     ReadError,
 }
@@ -40,27 +42,31 @@ pub trait TableManager {
 }
 
 pub trait RecordManager {
-    /// Index<$Cursor, ($TupleStart, $TupleSize)>
-    type IndexManager: Index<u128, (usize, usize)>;
+    /// Index<$PrimaryKey, ($TupleStart, $TupleSize)>
+    type IndexManager: Index<PrimaryKey, (usize, usize)>;
 
     fn get_index_mgr(&mut self, table: &str) -> Self::IndexManager;
 
     fn save_index_mgr(&mut self, table: &str, index_mgr: Self::IndexManager) -> Result<()>;
 
-    fn add_record(&mut self, table: &str, buffer: Vec<u8>) -> Result<()>;
+    fn add_record(&mut self, table: &str, pkey: Option<PrimaryKey>, buffer: Vec<u8>) -> Result<()>;
 
-    fn read_first_record(&mut self, table: &str) -> Result<Option<(u128, Vec<u8>)>>;
-    fn read_next_record(&mut self, table: &str, key: &u128) -> Result<Option<(u128, Vec<u8>)>>;
+    fn read_first_record(&mut self, table: &str) -> Result<Option<(PrimaryKey, Vec<u8>)>>;
+    fn read_next_record(
+        &mut self,
+        table: &str,
+        key: &PrimaryKey,
+    ) -> Result<Option<(PrimaryKey, Vec<u8>)>>;
 
-    fn read_record(&mut self, table: &str, key: &u128) -> Result<Option<Vec<u8>>>;
+    fn read_record(&mut self, table: &str, key: &PrimaryKey) -> Result<Option<Vec<u8>>>;
 
     fn update_record(
         &mut self,
         table: &str,
-        old_key: u128,
-        new_key: u128,
+        old_key: PrimaryKey,
+        new_key: PrimaryKey,
         buffer: Vec<u8>,
     ) -> Result<()>;
 
-    fn delete_record(&mut self, table: &str, key: &u128) -> Result<()>;
+    fn delete_record(&mut self, table: &str, key: &PrimaryKey) -> Result<()>;
 }

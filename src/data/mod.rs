@@ -7,6 +7,8 @@ mod role;
 mod table;
 mod timestamp;
 
+pub type PrimaryKey = Vec<u8>;
+
 pub use data_types::{DataType, DataValue};
 pub use database::Database;
 pub use expression::{ComplexExpression, Expression, Operand, SimpleExpression};

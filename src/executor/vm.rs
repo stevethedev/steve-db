@@ -1,11 +1,11 @@
-use crate::data::{serialize_field_values, Field, Instruction, Table};
+use crate::data::{serialize_field_values, DataValue, Field, Instruction, Table};
 use crate::executor::iterators::{
     AntijoinRecordIterator, CartesianRecordIterator, DeleteRecordIterator, OverwriteRecordIterator,
     ProjectRecordIterator, ReadRecordIterator, Record, RecordIterator, SelectRecordIterator,
     SimpleRecordIterator, UnionRecordIterator,
 };
 use crate::executor::processor::Processor;
-use crate::serdes::Deserializable;
+use crate::serdes::{Deserializable, Serializable};
 use crate::storage::{Error as StorageError, StorageRequest, StorageResponse, StorageWorkerSender};
 use std::sync::mpsc::RecvError;
 
@@ -290,23 +290,25 @@ pub fn run(
                 let fields = metadata.fields();
 
                 acc.map(|(cursor, record)| {
-                    serialize_field_values(fields, &record).map(|x| (cursor, x))
+                    let pkey = serialize_pkey(&metadata, &record);
+                    serialize_field_values(fields, &record).map(|x| (cursor, pkey, x))
                 })
                 .collect::<Option<Vec<_>>>()
                 .ok_or_else(|| Error::Runtime(String::from("Failed to encode records")))?
                 .into_iter()
-                .map(|(cursor, buffer)| {
+                .map(|(cursor, pkey, buffer)| {
                     flatten_result(
                         storage
                             .send(match cursor {
                                 Some(key) => StorageRequest::UpdateRecord {
                                     table: table.clone(),
                                     old_key: key.clone(),
-                                    new_key: key.clone(),
+                                    new_key: key,
                                     buffer,
                                 },
                                 None => StorageRequest::AddRecord {
                                     table: table.clone(),
+                                    pkey,
                                     buffer,
                                 },
                             })
@@ -363,6 +365,23 @@ pub fn run(
         let values = acc.map(|(_, record)| record).collect::<Vec<_>>();
         (fields, values)
     }))
+}
+
+fn serialize_pkey(metadata: &Table, record: &Record) -> Option<Vec<u8>> {
+    let pkey = metadata.primary_key();
+
+    if pkey.is_empty() {
+        return None;
+    }
+
+    pkey.iter()
+        .map(|&idx| match record.get(idx as usize) {
+            Some(DataValue::Integer(int)) => Some(int.serialize()),
+            Some(DataValue::String(str)) => Some(str.serialize()),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()
+        .map(|x| x.serialize())
 }
 
 fn retrieve_metadata(storage: &StorageWorkerSender, table: String) -> Result<Table, Error> {

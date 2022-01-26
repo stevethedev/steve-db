@@ -31,7 +31,11 @@ where
                 }
             }
             expect_token(tokens, Token::RightParen)?;
-            table_builder.with_primary_key(keys);
+            if table_builder.with_primary_key(keys).is_none() {
+                return Err(Error::Validation(String::from(
+                    "Only one primary-key may be defined for the table",
+                )));
+            }
         }
         // Define a column
         else {

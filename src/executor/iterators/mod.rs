@@ -25,10 +25,11 @@ pub use union::UnionRecordIterator;
 use crate::data::{DataValue, Field};
 
 pub type Record = Vec<DataValue>;
+pub type PrimaryKey = Vec<u8>;
 
 /// The `RecordIterator` trait provides the interface for retrieving records
 /// from some table.
-pub trait RecordIterator: Clone + Iterator<Item = (Option<u128>, Record)> {
+pub trait RecordIterator: Clone + Iterator<Item = (Option<PrimaryKey>, Record)> {
     fn fields(&self) -> &[Field];
 
     fn restart(&mut self);
@@ -102,7 +103,7 @@ impl RecordIterator for UniversalRecordIterator {
 }
 
 impl Iterator for UniversalRecordIterator {
-    type Item = (Option<u128>, Record);
+    type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
         match self {
