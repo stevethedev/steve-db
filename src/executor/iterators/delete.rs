@@ -58,8 +58,6 @@ impl Iterator for DeleteRecordIterator {
     fn next(&mut self) -> Option<Self::Item> {
         let (key_opt, record) = self.source.next()?;
 
-        println!("{:?}/{:?}", key_opt, record);
-
         if let Some(key) = key_opt {
             self.requester
                 .send(StorageRequest::DeleteKey {

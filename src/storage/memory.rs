@@ -204,9 +204,10 @@ impl RecordManager for MemoryManager {
         &mut self,
         table: &str,
         old_key: PrimaryKey,
-        new_key: PrimaryKey,
+        new_key: Option<PrimaryKey>,
         buffer: Vec<u8>,
     ) -> Result<()> {
+        let new_key = new_key.unwrap_or_else(|| old_key.clone());
         // File format:
         // [u8; 16] stores the current index count, followed by all of the records in serial
         // without any delimiters.

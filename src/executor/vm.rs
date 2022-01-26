@@ -302,8 +302,8 @@ pub fn run(
                             .send(match cursor {
                                 Some(key) => StorageRequest::UpdateRecord {
                                     table: table.clone(),
-                                    old_key: key.clone(),
-                                    new_key: key,
+                                    old_key: key,
+                                    new_key: pkey,
                                     buffer,
                                 },
                                 None => StorageRequest::AddRecord {

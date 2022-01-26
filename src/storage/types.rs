@@ -64,7 +64,7 @@ pub trait RecordManager {
         &mut self,
         table: &str,
         old_key: PrimaryKey,
-        new_key: PrimaryKey,
+        new_key: Option<PrimaryKey>,
         buffer: Vec<u8>,
     ) -> Result<()>;
 

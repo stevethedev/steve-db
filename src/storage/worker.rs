@@ -39,7 +39,7 @@ pub enum StorageRequest {
     UpdateRecord {
         table: String,
         old_key: PrimaryKey,
-        new_key: PrimaryKey,
+        new_key: Option<PrimaryKey>,
         buffer: Vec<u8>,
     },
     ReadFirstRecord {
