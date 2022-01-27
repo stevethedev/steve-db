@@ -19,6 +19,7 @@ pub fn compile(source: String) -> Result<Vec<Instruction>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data::{DataType, Field};
 
     // #[test]
     // fn test_create_table() {
@@ -48,5 +49,16 @@ mod tests {
                 to: String::from("baz")
             }])
         );
+    }
+
+    #[test]
+    fn test_alter_table_add_column() {
+        assert_eq!(
+            compile(String::from("alter table foo add column bar integer;")),
+            Ok(vec![Instruction::AddTableField {
+                table: String::from("foo"),
+                field: Field::create(String::from("bar"), DataType::Integer)
+            }])
+        )
     }
 }

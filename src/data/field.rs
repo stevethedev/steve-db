@@ -22,6 +22,12 @@ pub fn serialize_field_values(fields: &[Field], values: &[DataValue]) -> Option<
         })
 }
 
+/// Use the provided fields to parse the provided values from the array. If a decoding error
+/// occurs (which should not happen unless there is tampering) then the function returns
+/// `None`. Otherwise, the function will parse any extant values from the array, and fill
+/// any blank values with `DataValue::Null` to account for new columns being added to the
+/// tuples. This avoids us having to process the entire data-set whenever new columns
+/// are added to the relation.
 pub fn deserialize_field_values(fields: &[Field], values: &[u8]) -> Option<Vec<DataValue>> {
     fields
         .iter()
@@ -31,7 +37,8 @@ pub fn deserialize_field_values(fields: &[Field], values: &[u8]) -> Option<Vec<D
                 let value = field
                     .data_type()
                     .deserialize_value(values.get(offset..)?)
-                    .ok()?;
+                    .ok()
+                    .unwrap_or(DataValue::Null);
                 let serial_len = field.data_type().serialize_value(&value).unwrap().len();
                 vec.push(value);
                 Some((vec, offset + serial_len))

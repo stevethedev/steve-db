@@ -378,6 +378,18 @@ pub fn run(
                         .recv(),
                 )?;
             }
+            Instruction::AddTableField { table, field } => {
+                let mut table_md = retrieve_metadata(&storage, table.clone())?;
+                table_md.fields_mut().push(field);
+                flatten_result(
+                    storage
+                        .send(StorageRequest::WriteTableMetadata {
+                            table,
+                            buffer: table_md.serialize(),
+                        })
+                        .recv(),
+                )?;
+            }
             _ => unimplemented!(),
         }
     }

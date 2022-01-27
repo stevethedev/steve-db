@@ -279,12 +279,8 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                             to,
                         });
                     }
-                    TableAlteration::AddColumn { column, field } => {
-                        instructions.push(Instruction::AddTableField {
-                            table,
-                            field: column,
-                            metadata: field,
-                        });
+                    TableAlteration::AddColumn(field) => {
+                        instructions.push(Instruction::AddTableField { table, field });
                     }
                     TableAlteration::AlterColumn { column, field } => {
                         instructions.push(Instruction::AlterTableField {

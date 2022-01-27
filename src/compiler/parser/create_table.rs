@@ -1,6 +1,7 @@
 use super::error::{Error, Result};
 use super::table_builder::{Builder as TableBuilder, BuilderError as TableBuilderError};
 use crate::compiler::parser::command::{Command, Creatable};
+use crate::compiler::parser::parse_field::parse_field;
 use crate::compiler::parser::util::{
     expect_literal_integer, expect_simple_identifier, expect_token, next_token, take_if_token,
 };
@@ -39,30 +40,7 @@ where
         }
         // Define a column
         else {
-            let field_name =
-                expect_simple_identifier(tokens, "a simple identifier for the field name")?;
-            let data_type = match next_token(tokens)? {
-                Token::Reserved(Reserved::Integer) => DataType::Integer,
-                Token::Reserved(Reserved::Char) => {
-                    expect_token(tokens, Token::LeftParen)?;
-                    let size = expect_literal_integer(tokens, "a size for the CHAR type")?;
-                    expect_token(tokens, Token::RightParen)?;
-
-                    if size <= 0 {
-                        return Err(Error::InvalidToken(format!(
-                            "CHAR({}) has an invalid size",
-                            size
-                        )));
-                    }
-                    DataType::Char(size as u64)
-                }
-                other => {
-                    return Err(Error::InvalidToken(format!(
-                        "Expected a valid data-type, but found {:?}",
-                        other
-                    )))
-                }
-            };
+            let (field_name, data_type) = parse_field(tokens)?;
             table_builder.with_field(field_name, data_type);
         }
         if !take_if_token(tokens, Token::Comma) {

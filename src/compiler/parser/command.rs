@@ -62,7 +62,7 @@ pub enum TableAlteration {
     RenameTable { name: String },
     SetPrimaryKey { pkey: Option<Vec<String>> },
     RenameColumn { from: String, to: String },
-    AddColumn { column: String, field: Field },
+    AddColumn(Field),
     AlterColumn { column: String, field: Field },
 }
 

@@ -20,8 +20,7 @@ pub enum Instruction {
     },
     AddTableField {
         table: String,
-        field: String,
-        metadata: Field,
+        field: Field,
     },
     AlterTableField {
         table: String,

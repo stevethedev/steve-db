@@ -7,6 +7,7 @@ mod delete_from;
 mod error;
 mod insert_into;
 mod parse_expression;
+mod parse_field;
 mod select_from;
 mod table_builder;
 mod update_table;
