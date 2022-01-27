@@ -4,7 +4,7 @@
 
 Progress: 
 ```
-[=========================o-------------]
+[==========================o------------]
 ```
 
 1. ☑ Queries are a subset of the ANSI SQL Standard.
@@ -16,7 +16,7 @@ Progress:
     2. ☐ Creation date.
     3. ☐ Updated date.
     4. ☐ Number of fields in the relation.
-    5. ☐ Primary keys.
+    5. ☑ Primary keys.
     6. ☑ Create tables.
     7. ☑ Delete tables.
     8. ☐ Modify tables.
@@ -31,7 +31,7 @@ Progress:
     2. ☑ Delete tuples.
     3. ☑ Update tuples.
     4. ☑ Read tuples.
-    5. ☐ Enforce keys.
+    5. ☑ Enforce keys.
     6. ☑ Retrieve tuples
     7. ☐ Refer to columns with table-name ("table.column").
     8. ☑ Relational Algebra: Select.
