@@ -39,6 +39,8 @@ pub trait TableManager {
 
     /// Drops a table and all of its data.
     fn drop_table(&mut self, table: &str) -> Result<()>;
+
+    fn move_table(&mut self, table: &str, to: &str) -> Result<()>;
 }
 
 pub trait RecordManager {

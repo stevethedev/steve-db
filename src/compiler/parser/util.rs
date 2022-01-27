@@ -1,4 +1,5 @@
 use super::error::{Error, Result};
+use crate::compiler::lexer::Reserved;
 use crate::compiler::{Identifier, Literal, Token};
 use std::iter::Peekable;
 
@@ -21,6 +22,19 @@ where
             "Expected {:?}, but received {:?}",
             token, next
         )))
+    }
+}
+
+pub fn expect_reserved_token<T>(tokens: &mut Peekable<T>) -> Result<Reserved>
+where
+    T: Iterator<Item = Token>,
+{
+    match next_token(tokens)? {
+        Token::Reserved(reserved) => Ok(reserved),
+        t => Err(Error::InvalidToken(format!(
+            "Expected a reserved word, but got {:?}",
+            t
+        ))),
     }
 }
 

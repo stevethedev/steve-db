@@ -33,6 +33,10 @@ impl Table {
         self.fields.as_slice()
     }
 
+    pub fn fields_mut(&mut self) -> &mut Vec<Field> {
+        &mut self.fields
+    }
+
     pub fn primary_key(&self) -> &[u64] {
         self.primary_key.as_slice()
     }

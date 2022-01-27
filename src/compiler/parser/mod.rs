@@ -1,3 +1,4 @@
+mod alter_table;
 mod command;
 mod create_database;
 mod create_role;
@@ -11,8 +12,11 @@ mod table_builder;
 mod update_table;
 mod util;
 
-pub use self::command::{Command, Creatable, Droppable, Joinable, Showable};
+pub use self::command::{
+    Alterable, Command, Creatable, Droppable, Joinable, Showable, TableAlteration,
+};
 use self::{
+    alter_table::parse_alter_table,
     create_database::parse_create_database,
     create_role::parse_create_role,
     create_table::parse_create_table,
@@ -23,7 +27,7 @@ use self::{
     update_table::parse_update,
     util::{expect_token, next_token},
 };
-use crate::compiler::parser::util::expect_simple_identifier;
+use crate::compiler::parser::util::{expect_reserved_token, expect_simple_identifier};
 use crate::compiler::{Reserved, Token};
 use std::iter::Peekable;
 
@@ -54,6 +58,7 @@ where
             Reserved::Select => parse_select(tokens),
             Reserved::Update => parse_update(tokens),
             Reserved::Delete => parse_delete(tokens),
+            Reserved::Alter => parse_alter(tokens),
             _ => unimplemented!(),
         },
         x => unimplemented!("{:?}", x),
@@ -119,6 +124,16 @@ where
     expect_token(tokens, Token::Semicolon)?;
 
     Ok(command)
+}
+
+fn parse_alter<T>(tokens: &mut Peekable<T>) -> Result<Command>
+where
+    T: Iterator<Item = Token>,
+{
+    match expect_reserved_token(tokens)? {
+        Reserved::Table => parse_alter_table(tokens),
+        _ => unimplemented!(),
+    }
 }
 
 #[cfg(test)]

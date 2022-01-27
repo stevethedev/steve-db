@@ -15,3 +15,38 @@ pub fn compile(source: String) -> Result<Vec<Instruction>, String> {
 
     Ok(instructions)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // #[test]
+    // fn test_create_table() {
+    //     assert_eq!(compile(String::from("create table color (cid integer, color char(20), primary key (cid));")), Ok(vec![
+    //         Instruction::CreateTable(color, )
+    //     ]))
+    // }
+
+    #[test]
+    fn test_alter_table_rename() {
+        assert_eq!(
+            compile(String::from("alter table foo rename to bar;")),
+            Ok(vec![Instruction::RenameTable(
+                String::from("foo"),
+                String::from("bar")
+            )])
+        );
+    }
+
+    #[test]
+    fn test_alter_table_rename_column() {
+        assert_eq!(
+            compile(String::from("alter table foo rename column bar to baz;")),
+            Ok(vec![Instruction::RenameTableField {
+                table: String::from("foo"),
+                field: String::from("bar"),
+                to: String::from("baz")
+            }])
+        );
+    }
+}

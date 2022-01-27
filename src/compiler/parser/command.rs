@@ -1,10 +1,12 @@
-use crate::data::{DataValue, Database, Expression, Role, Table};
+use crate::data::{DataValue, Database, Expression, Field, Role, Table};
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
     Show(Showable),
     Create(Creatable),
     Drop(Droppable),
+
+    Alter(Alterable),
 
     Insert {
         table: String,
@@ -48,6 +50,20 @@ pub enum Droppable {
     Database(String),
     Role(String),
     Table(String),
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Alterable {
+    Table(String, TableAlteration),
+}
+
+#[derive(Debug, PartialEq)]
+pub enum TableAlteration {
+    RenameTable { name: String },
+    SetPrimaryKey { pkey: Option<Vec<String>> },
+    RenameColumn { from: String, to: String },
+    AddColumn { column: String, field: Field },
+    AlterColumn { column: String, field: Field },
 }
 
 #[derive(Debug, PartialEq)]

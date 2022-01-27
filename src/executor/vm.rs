@@ -354,6 +354,31 @@ pub fn run(
 
                 proc = proc.put(DeleteRecordIterator::create(storage.clone(), table, source));
             }
+
+            // ----
+            Instruction::RenameTable(table, to) => {
+                flatten_result(storage.send(StorageRequest::MoveTable { table, to }).recv())?;
+            }
+            Instruction::RenameTableField { table, field, to } => {
+                let mut table_md = retrieve_metadata(&storage, table.clone())?;
+                let target = table_md
+                    .fields_mut()
+                    .iter_mut()
+                    .find(|x| x.name() == &field)
+                    .ok_or_else(|| {
+                        Error::Invalid(format!("Column {}.{} does not exist", &table, &field))
+                    })?;
+                target.set_name(to);
+                flatten_result(
+                    storage
+                        .send(StorageRequest::WriteTableMetadata {
+                            table,
+                            buffer: table_md.serialize(),
+                        })
+                        .recv(),
+                )?;
+            }
+            _ => unimplemented!(),
         }
     }
 

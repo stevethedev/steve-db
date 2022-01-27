@@ -30,6 +30,10 @@ pub enum StorageRequest {
     DropTable {
         table: String,
     },
+    MoveTable {
+        table: String,
+        to: String,
+    },
 
     AddRecord {
         table: String,
@@ -132,6 +136,10 @@ pub fn start_workers(
 
             StorageRequest::DropTable { table } => {
                 sm.drop_table(&table).map(|_| StorageResponse::Empty)
+            }
+
+            StorageRequest::MoveTable { table, to } => {
+                sm.move_table(&table, &to).map(|_| StorageResponse::Empty)
             }
 
             StorageRequest::AddRecord {

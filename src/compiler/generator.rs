@@ -1,5 +1,5 @@
 use super::parser::{Command, Creatable, Showable};
-use crate::compiler::parser::{Droppable, Joinable};
+use crate::compiler::parser::{Alterable, Droppable, Joinable, TableAlteration};
 use crate::data::{DataValue, Expression, Instruction, Operand, SimpleExpression};
 use crate::serdes::Serializable;
 
@@ -263,6 +263,38 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                 });
                 instructions.push(Instruction::Write { table });
             }
+
+            Command::Alter(alterable) => match alterable {
+                Alterable::Table(table, alteration) => match alteration {
+                    TableAlteration::RenameTable { name } => {
+                        instructions.push(Instruction::RenameTable(table, name));
+                    }
+                    TableAlteration::SetPrimaryKey { pkey } => {
+                        instructions.push(Instruction::SetTableKey(table, pkey));
+                    }
+                    TableAlteration::RenameColumn { from, to } => {
+                        instructions.push(Instruction::RenameTableField {
+                            table,
+                            field: from,
+                            to,
+                        });
+                    }
+                    TableAlteration::AddColumn { column, field } => {
+                        instructions.push(Instruction::AddTableField {
+                            table,
+                            field: column,
+                            metadata: field,
+                        });
+                    }
+                    TableAlteration::AlterColumn { column, field } => {
+                        instructions.push(Instruction::AlterTableField {
+                            table,
+                            field: column,
+                            metadata: field,
+                        });
+                    }
+                },
+            },
 
             _ => unimplemented!(),
         }

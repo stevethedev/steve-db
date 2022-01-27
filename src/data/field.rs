@@ -58,9 +58,9 @@ impl Field {
         self.name.as_ref()
     }
 
-    // pub fn set_name(&mut self, name: String) {
-    //     self.name = name;
-    // }
+    pub fn set_name(&mut self, name: String) {
+        self.name = name;
+    }
 
     pub fn data_type(&self) -> DataType {
         self.data_type

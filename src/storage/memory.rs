@@ -92,6 +92,26 @@ impl TableManager for MemoryManager {
 
         Ok(())
     }
+
+    fn move_table(&mut self, table: &str, to: &str) -> Result<()> {
+        if self.storage.contains_key(&format!("table::{}", to)) {
+            return Err(Error::WriteError);
+        }
+
+        if let Some(metadata) = self.storage.remove(&format!("table::{}", table)) {
+            self.storage.insert(format!("table::{}", to), metadata);
+        }
+
+        if let Some(index) = self.storage.remove(&format!("index::{}", table)) {
+            self.storage.insert(format!("index::{}", to), index);
+        }
+
+        if let Some(data) = self.storage.remove(&format!("data::{}", table)) {
+            self.storage.insert(format!("data::{}", to), data);
+        }
+
+        Ok(())
+    }
 }
 
 type IndexKey = Vec<u8>;

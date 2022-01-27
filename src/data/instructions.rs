@@ -1,5 +1,6 @@
-use crate::data::{DataValue, Expression};
+use crate::data::{DataValue, Expression, Field};
 
+#[derive(Debug, PartialEq)]
 pub enum Instruction {
     ShowDatabases,
     ShowDatabase(String),
@@ -10,6 +11,23 @@ pub enum Instruction {
     ShowTable(String),
     CreateTable(String, Vec<u8>),
     DropTable(String),
+    RenameTable(String, String),
+    SetTableKey(String, Option<Vec<String>>),
+    RenameTableField {
+        table: String,
+        field: String,
+        to: String,
+    },
+    AddTableField {
+        table: String,
+        field: String,
+        metadata: Field,
+    },
+    AlterTableField {
+        table: String,
+        field: String,
+        metadata: Field,
+    },
 
     Push,
     Pop,
