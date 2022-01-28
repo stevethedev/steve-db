@@ -1,4 +1,4 @@
-use crate::data::{serialize_field_values, DataValue, Field, Instruction, Table};
+use crate::data::{serialize_field_values, DataValue, Field, Instruction, PrimaryKey, Table};
 use crate::executor::iterators::{
     AntijoinRecordIterator, CartesianRecordIterator, DeleteRecordIterator, OverwriteRecordIterator,
     ProjectRecordIterator, ReadRecordIterator, Record, RecordIterator, SelectRecordIterator,
@@ -364,7 +364,7 @@ pub fn run(
                 let target = table_md
                     .fields_mut()
                     .iter_mut()
-                    .find(|x| x.name() == &field)
+                    .find(|x| x.name() == field)
                     .ok_or_else(|| {
                         Error::Invalid(format!("Column {}.{} does not exist", &table, &field))
                     })?;
@@ -390,6 +390,68 @@ pub fn run(
                         .recv(),
                 )?;
             }
+            Instruction::SetTableKey(table, pkey) => {
+                let mut table_md = retrieve_metadata(&storage, table.clone())?;
+
+                if !table_md.primary_key().is_empty() {
+                    return Err(Error::Runtime(format!(
+                        "Cannot define a new primary-key on {} without deleting the old one.",
+                        table
+                    )));
+                }
+
+                let fields = table_md.fields();
+                let pkey = pkey
+                    .into_iter()
+                    .map(|field_name| {
+                        fields.iter().enumerate().find_map(|(id, field)| {
+                            if field.name() == field_name {
+                                Some(id as u64)
+                            } else {
+                                None
+                            }
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or_else(|| {
+                        Error::Runtime(String::from(
+                            "Primary-key definition includes invalid field names",
+                        ))
+                    })?;
+
+                *table_md.primary_key_mut() = pkey;
+
+                let keymap = ReadRecordIterator::create(
+                    storage.clone(),
+                    table.clone(),
+                    table_md.fields().to_vec(),
+                )
+                .map(|(key, record)| {
+                    key.and_then(|key| {
+                        serialize_pkey(&table_md, &record).map(|new_key| (key, new_key))
+                    })
+                })
+                .collect::<Option<_>>()
+                .ok_or_else(|| Error::Invalid(format!("Could not rekey table {}", &table)))?;
+
+                flatten_result(
+                    storage
+                        .send(StorageRequest::RekeyTable {
+                            table: table.clone(),
+                            keymap,
+                        })
+                        .recv(),
+                )?;
+
+                flatten_result(
+                    storage
+                        .send(StorageRequest::WriteTableMetadata {
+                            table,
+                            buffer: table_md.serialize(),
+                        })
+                        .recv(),
+                )?;
+            }
             _ => unimplemented!(),
         }
     }
@@ -404,7 +466,7 @@ pub fn run(
     }))
 }
 
-fn serialize_pkey(metadata: &Table, record: &Record) -> Option<Vec<u8>> {
+fn serialize_pkey(metadata: &Table, record: &Record) -> Option<PrimaryKey> {
     let pkey = metadata.primary_key();
 
     if pkey.is_empty() {

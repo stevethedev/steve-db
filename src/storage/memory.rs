@@ -15,7 +15,7 @@ impl MemoryManager {
     fn open_pseudo_file(&self, filename: String) -> Result<Vec<u8>> {
         self.storage
             .get(&filename)
-            .ok_or(Error::ReadError)
+            .ok_or(Error::Read)
             .map(|data| data.to_vec())
     }
 
@@ -95,7 +95,7 @@ impl TableManager for MemoryManager {
 
     fn move_table(&mut self, table: &str, to: &str) -> Result<()> {
         if self.storage.contains_key(&format!("table::{}", to)) {
-            return Err(Error::WriteError);
+            return Err(Error::Write);
         }
 
         if let Some(metadata) = self.storage.remove(&format!("table::{}", table)) {
@@ -127,7 +127,7 @@ impl MemoryManager {
 
         match file.get(read_location..read_location + read_len) {
             Some(value) => Ok(Some(value.to_vec())),
-            None => Err(Error::ReadError),
+            None => Err(Error::Read),
         }
     }
 }
@@ -137,12 +137,27 @@ impl RecordManager for MemoryManager {
 
     fn get_index_mgr(&mut self, table: &str) -> Self::IndexManager {
         let index_file = self.open_pseudo_file_mut(format!("index::{}", table));
-        SerialIndex::deserialize(index_file).unwrap_or_else(|_| SerialIndex::default())
+        SerialIndex::deserialize(index_file).unwrap_or_else(|_| Self::IndexManager::default())
     }
 
     fn save_index_mgr(&mut self, table: &str, index_mgr: Self::IndexManager) -> Result<()> {
         *self.open_pseudo_file_mut(format!("index::{}", table)) = index_mgr.serialize();
         Ok(())
+    }
+
+    fn rekey(&mut self, table: &str, reset: Vec<(PrimaryKey, PrimaryKey)>) -> Result<()> {
+        let old_index_mgr = self.get_index_mgr(table);
+        let mut new_index_mgr = Self::IndexManager::default();
+
+        for (old_pkey, new_pkey) in reset {
+            let value = old_index_mgr.get(&old_pkey).ok_or(Error::Index)?;
+            if new_index_mgr.has(&new_pkey) {
+                return Err(Error::Index);
+            }
+            new_index_mgr.set(new_pkey, value).ok_or(Error::Index)?;
+        }
+
+        self.save_index_mgr(table, new_index_mgr)
     }
 
     fn add_record(&mut self, table: &str, pkey: Option<Vec<u8>>, buffer: Vec<u8>) -> Result<()> {
@@ -158,7 +173,7 @@ impl RecordManager for MemoryManager {
 
         // The number of records in the file
         let counter = u128::deserialize(file).unwrap_or(0);
-        u128::serialize_into(&(counter + 1), file).map_err(|_| Error::WriteError)?;
+        u128::serialize_into(&(counter + 1), file).map_err(|_| Error::Write)?;
 
         let pkey = pkey.unwrap_or_else(|| counter.serialize());
 
@@ -170,7 +185,7 @@ impl RecordManager for MemoryManager {
         // The counter is used as an index, here
         let mut index_mgr = self.get_index_mgr(table);
         if index_mgr.has(&pkey) {
-            return Err(Error::IndexError);
+            return Err(Error::Index);
         }
         index_mgr.set(pkey, (insert_location, insert_size));
         self.save_index_mgr(table, index_mgr)?;
@@ -206,7 +221,7 @@ impl RecordManager for MemoryManager {
         let index_mgr = self.get_index_mgr(table);
 
         let (read_location, read_len) = match index_mgr.get(key) {
-            None => return Err(Error::ReadError),
+            None => return Err(Error::Read),
             Some(s) => s,
         };
 
@@ -261,7 +276,7 @@ mod tests {
     #[test]
     fn test_read_table_md_error() {
         let mut mgr = MemoryManager::default();
-        assert_eq!(mgr.read_table_md("table_a"), Err(Error::ReadError));
+        assert_eq!(mgr.read_table_md("table_a"), Err(Error::Read));
     }
 
     #[test]
@@ -297,7 +312,7 @@ mod tests {
 
         stop().expect("Should have stopped");
 
-        assert_eq!(response, Err(Error::ReadError));
+        assert_eq!(response, Err(Error::Read));
     }
 
     #[test]
@@ -336,7 +351,7 @@ mod tests {
             .expect("Should have received the third response")
             .and_then(|x| match x {
                 StorageResponse::Bytes(bytes) => Ok(TableMetadata::deserialize(&bytes)),
-                _ => Err(Error::ReadError),
+                _ => Err(Error::Read),
             });
 
         stop().expect("Should have stopped");

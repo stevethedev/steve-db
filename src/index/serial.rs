@@ -1,13 +1,23 @@
 use crate::index::Index;
 use crate::serdes::{BufBuilder, BufReader, Deserializable, Error, Serializable};
 
-#[derive(Default, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct Serial<TKey, TValue>
 where
     TKey: std::cmp::Ord + Serializable + Deserializable + std::fmt::Debug,
     TValue: Serializable + Deserializable + Clone + std::fmt::Debug,
 {
     inner: Vec<(TKey, TValue)>,
+}
+
+impl<TKey, TValue> Default for Serial<TKey, TValue>
+where
+    TKey: std::cmp::Ord + Serializable + Deserializable + std::fmt::Debug,
+    TValue: Serializable + Deserializable + Clone + std::fmt::Debug,
+{
+    fn default() -> Self {
+        Self { inner: vec![] }
+    }
 }
 
 impl<TKey, TValue> Serializable for Serial<TKey, TValue>

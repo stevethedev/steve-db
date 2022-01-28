@@ -35,6 +35,11 @@ pub enum StorageRequest {
         to: String,
     },
 
+    RekeyTable {
+        table: String,
+        keymap: Vec<(PrimaryKey, PrimaryKey)>,
+    },
+
     AddRecord {
         table: String,
         pkey: Option<Vec<u8>>,
@@ -100,7 +105,7 @@ pub fn start_workers(
     manage(move |request| {
         let mut sm = match storage_manager.write() {
             Ok(x) => x,
-            Err(_) => return Err(Error::WriteError),
+            Err(_) => return Err(Error::Write),
         };
 
         match request {
@@ -140,6 +145,10 @@ pub fn start_workers(
 
             StorageRequest::MoveTable { table, to } => {
                 sm.move_table(&table, &to).map(|_| StorageResponse::Empty)
+            }
+
+            StorageRequest::RekeyTable { table, keymap } => {
+                sm.rekey(&table, keymap).map(|_| StorageResponse::Empty)
             }
 
             StorageRequest::AddRecord {

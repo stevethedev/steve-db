@@ -60,7 +60,7 @@ pub enum Alterable {
 #[derive(Debug, PartialEq)]
 pub enum TableAlteration {
     RenameTable { name: String },
-    SetPrimaryKey { pkey: Option<Vec<String>> },
+    SetPrimaryKey(Vec<String>),
     RenameColumn { from: String, to: String },
     AddColumn(Field),
     AlterColumn { column: String, field: Field },

@@ -11,7 +11,6 @@ pub struct OverwriteRecordIterator {
     values: Vec<Option<DataValue>>,
 }
 
-// TODO: Abstract the index keys so these aren't directly referenced by the iterators.
 impl OverwriteRecordIterator {
     pub fn create(
         source: impl Into<UniversalRecordIterator>,

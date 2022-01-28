@@ -12,7 +12,7 @@ pub enum Instruction {
     CreateTable(String, Vec<u8>),
     DropTable(String),
     RenameTable(String, String),
-    SetTableKey(String, Option<Vec<String>>),
+    SetTableKey(String, Vec<String>),
     RenameTableField {
         table: String,
         field: String,

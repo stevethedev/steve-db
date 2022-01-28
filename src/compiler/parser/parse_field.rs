@@ -1,8 +1,6 @@
 use super::error::{Error, Result};
-use super::table_builder::{Builder as TableBuilder, BuilderError as TableBuilderError};
-use crate::compiler::parser::command::{Command, Creatable};
 use crate::compiler::parser::util::{
-    expect_literal_integer, expect_simple_identifier, expect_token, next_token, take_if_token,
+    expect_literal_integer, expect_simple_identifier, expect_token, next_token,
 };
 use crate::compiler::{Reserved, Token};
 use crate::data::DataType;

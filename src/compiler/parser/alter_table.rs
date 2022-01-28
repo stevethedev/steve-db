@@ -1,13 +1,12 @@
 use super::error::{Error, Result};
-use super::table_builder::{Builder as TableBuilder, BuilderError as TableBuilderError};
-use crate::compiler::parser::command::{Alterable, Command, Creatable, TableAlteration};
+use crate::compiler::parser::command::{Alterable, Command, TableAlteration};
 use crate::compiler::parser::parse_field::parse_field;
+use crate::compiler::parser::parse_primary_key::parse_primary_key;
 use crate::compiler::parser::util::{
-    expect_literal_integer, expect_reserved_token, expect_simple_identifier, expect_token,
-    next_token, take_if_token,
+    expect_reserved_token, expect_simple_identifier, expect_token, take_if_token,
 };
 use crate::compiler::{Reserved, Token};
-use crate::data::{DataType, Field};
+use crate::data::Field;
 use std::iter::Peekable;
 
 pub fn parse_alter_table<T>(tokens: &mut Peekable<T>) -> Result<Command>
@@ -54,13 +53,17 @@ fn parse_add<T>(tokens: &mut Peekable<T>) -> Result<TableAlteration>
 where
     T: Iterator<Item = Token>,
 {
+    if let Some(keys) = parse_primary_key(tokens)? {
+        expect_token(tokens, Token::Semicolon)?;
+        return Ok(TableAlteration::SetPrimaryKey(keys));
+    }
+
     Ok(match expect_reserved_token(tokens)? {
         Reserved::Column => {
             let (field_name, data_type) = parse_field(tokens)?;
-            expect_token(tokens, Token::Semicolon);
+            expect_token(tokens, Token::Semicolon)?;
             TableAlteration::AddColumn(Field::create(field_name, data_type))
         }
-        Reserved::Primary => unimplemented!(),
         _ => {
             return Err(Error::Validation(String::from(
                 "ADD token followed by invalid token",

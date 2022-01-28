@@ -5,7 +5,7 @@ mod serial;
 use crate::serdes::{Deserializable, Serializable};
 pub use serial::Serial as SerialIndex;
 
-pub trait Index<TKey, TValue>: Serializable + Deserializable
+pub trait Index<TKey, TValue>: Serializable + Deserializable + Default
 where
     TKey: std::cmp::Ord + Serializable + Deserializable,
     TValue: Serializable + Deserializable,

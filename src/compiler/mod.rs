@@ -61,4 +61,15 @@ mod tests {
             }])
         )
     }
+
+    #[test]
+    fn test_alter_table_add_primary_key() {
+        assert_eq!(
+            compile(String::from("alter table foo add primary key (bar);")),
+            Ok(vec![Instruction::SetTableKey(
+                String::from("foo"),
+                vec![String::from("bar")]
+            )])
+        );
+    }
 }

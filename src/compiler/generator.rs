@@ -269,7 +269,7 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                     TableAlteration::RenameTable { name } => {
                         instructions.push(Instruction::RenameTable(table, name));
                     }
-                    TableAlteration::SetPrimaryKey { pkey } => {
+                    TableAlteration::SetPrimaryKey(pkey) => {
                         instructions.push(Instruction::SetTableKey(table, pkey));
                     }
                     TableAlteration::RenameColumn { from, to } => {

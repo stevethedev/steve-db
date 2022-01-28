@@ -2,11 +2,9 @@ use super::error::{Error, Result};
 use super::table_builder::{Builder as TableBuilder, BuilderError as TableBuilderError};
 use crate::compiler::parser::command::{Command, Creatable};
 use crate::compiler::parser::parse_field::parse_field;
-use crate::compiler::parser::util::{
-    expect_literal_integer, expect_simple_identifier, expect_token, next_token, take_if_token,
-};
-use crate::compiler::{Reserved, Token};
-use crate::data::DataType;
+use crate::compiler::parser::parse_primary_key::parse_primary_key;
+use crate::compiler::parser::util::{expect_simple_identifier, expect_token, take_if_token};
+use crate::compiler::Token;
 use std::iter::Peekable;
 
 pub fn parse_create_table<T>(tokens: &mut Peekable<T>) -> Result<Command>
@@ -20,18 +18,7 @@ where
     expect_token(tokens, Token::LeftParen)?;
     loop {
         // Define the primary-key
-        if take_if_token(tokens, Reserved::Primary.into()) {
-            expect_token(tokens, Reserved::Key.into())?;
-            expect_token(tokens, Token::LeftParen)?;
-            let mut keys = vec![];
-            loop {
-                let field_name = expect_simple_identifier(tokens, "column name")?;
-                keys.push(field_name);
-                if !take_if_token(tokens, Token::Comma) {
-                    break;
-                }
-            }
-            expect_token(tokens, Token::RightParen)?;
+        if let Some(keys) = parse_primary_key(tokens)? {
             if table_builder.with_primary_key(keys).is_none() {
                 return Err(Error::Validation(String::from(
                     "Only one primary-key may be defined for the table",

@@ -40,6 +40,10 @@ impl Table {
     pub fn primary_key(&self) -> &[u64] {
         self.primary_key.as_slice()
     }
+
+    pub fn primary_key_mut(&mut self) -> &mut Vec<u64> {
+        &mut self.primary_key
+    }
 }
 
 impl serdes::Serializable for Table {

@@ -3,9 +3,9 @@ use crate::index::Index;
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Error {
-    IndexError,
-    WriteError,
-    ReadError,
+    Index,
+    Write,
+    Read,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -50,6 +50,8 @@ pub trait RecordManager {
     fn get_index_mgr(&mut self, table: &str) -> Self::IndexManager;
 
     fn save_index_mgr(&mut self, table: &str, index_mgr: Self::IndexManager) -> Result<()>;
+
+    fn rekey(&mut self, table: &str, reset: Vec<(PrimaryKey, PrimaryKey)>) -> Result<()>;
 
     fn add_record(&mut self, table: &str, pkey: Option<PrimaryKey>, buffer: Vec<u8>) -> Result<()>;
 
