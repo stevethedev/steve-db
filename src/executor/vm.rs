@@ -291,6 +291,10 @@ pub fn run(
 
                 acc.map(|(cursor, record)| {
                     let pkey = serialize_pkey(&metadata, &record);
+                    // Reject changes where the table expects a primary key but none is defined.
+                    if pkey.is_none() && !metadata.primary_key().is_empty() {
+                        return None;
+                    }
                     serialize_field_values(fields, &record).map(|x| (cursor, pkey, x))
                 })
                 .collect::<Option<Vec<_>>>()
@@ -393,7 +397,7 @@ pub fn run(
             Instruction::SetTableKey(table, pkey) => {
                 let mut table_md = retrieve_metadata(&storage, table.clone())?;
 
-                if !table_md.primary_key().is_empty() {
+                if !table_md.primary_key().is_empty() && !pkey.is_empty() {
                     return Err(Error::Runtime(format!(
                         "Cannot define a new primary-key on {} without deleting the old one.",
                         table
@@ -419,6 +423,7 @@ pub fn run(
                         ))
                     })?;
 
+                let is_empty = pkey.is_empty();
                 *table_md.primary_key_mut() = pkey;
 
                 let keymap = ReadRecordIterator::create(
@@ -426,12 +431,18 @@ pub fn run(
                     table.clone(),
                     table_md.fields().to_vec(),
                 )
-                .map(|(key, record)| {
-                    key.and_then(|key| {
-                        serialize_pkey(&table_md, &record).map(|new_key| (key, new_key))
+                .enumerate()
+                .map(|(index, (key, record))| {
+                    key.and_then(|old_key| {
+                        let new_key = if is_empty {
+                            Some((index as u128).serialize())
+                        } else {
+                            serialize_pkey(&table_md, &record)
+                        }?;
+                        Some((old_key, new_key))
                     })
                 })
-                .collect::<Option<_>>()
+                .collect::<Option<Vec<(_, _)>>>()
                 .ok_or_else(|| Error::Invalid(format!("Could not rekey table {}", &table)))?;
 
                 flatten_result(
@@ -449,6 +460,49 @@ pub fn run(
                             table,
                             buffer: table_md.serialize(),
                         })
+                        .recv(),
+                )?;
+            }
+            Instruction::DropColumn { table, column } => {
+                let mut acc = None;
+                proc = proc.take(&mut acc);
+                let acc = acc.ok_or_else(|| {
+                    Error::Runtime(format!("Table {} could not be loaded", table))
+                })?;
+                let fields = acc
+                    .fields()
+                    .iter()
+                    .filter_map(|field| {
+                        if field.name() != column {
+                            Some(field.clone())
+                        } else {
+                            None
+                        }
+                    })
+                    .collect::<Vec<_>>();
+
+                proc = proc.put(ProjectRecordIterator::create(
+                    acc,
+                    fields
+                        .iter()
+                        .map(|field| field.name().to_string())
+                        .collect(),
+                ));
+
+                let mut table_md = retrieve_metadata(&storage, table.clone())?;
+                // Ensure the selected fields aren't part of the key.
+                if table_md.is_primary_key_column(&column) {
+                    return Err(Error::Invalid(format!(
+                        "Cannot remove primary key field {}.{}",
+                        table, column
+                    )));
+                }
+
+                *table_md.fields_mut() = fields;
+                let buffer = table_md.serialize();
+                flatten_result(
+                    storage
+                        .send(StorageRequest::WriteTableMetadata { table, buffer })
                         .recv(),
                 )?;
             }

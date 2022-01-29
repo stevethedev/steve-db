@@ -64,6 +64,7 @@ pub enum TableAlteration {
     RenameColumn { from: String, to: String },
     AddColumn(Field),
     AlterColumn { column: String, field: Field },
+    DropColumn(String),
 }
 
 #[derive(Debug, PartialEq)]

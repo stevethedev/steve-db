@@ -19,7 +19,7 @@ Progress:
     5. ☑ Primary keys.
     6. ☑ Create tables.
     7. ☑ Delete tables.
-    8. ☐ Modify tables.
+    8. ☑ Modify tables.
 4. ☐ Fields
     1. ☑ Field names.
     2. ☑ Field data types (Integer + Char)

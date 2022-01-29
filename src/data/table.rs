@@ -44,6 +44,17 @@ impl Table {
     pub fn primary_key_mut(&mut self) -> &mut Vec<u64> {
         &mut self.primary_key
     }
+
+    pub fn is_primary_key_column(&self, colname: &str) -> bool {
+        let fields = self.fields();
+        self.primary_key
+            .iter()
+            .find(|index| match fields.get((**index) as usize) {
+                Some(field) if field.name() == colname => true,
+                _ => false,
+            })
+            .is_some()
+    }
 }
 
 impl serdes::Serializable for Table {

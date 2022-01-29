@@ -256,6 +256,10 @@ impl RecordManager for MemoryManager {
 
         // The counter is used as an index, here
         let mut index_mgr = self.get_index_mgr(table);
+        if old_key != new_key && index_mgr.has(&new_key) {
+            return Err(Error::Index);
+        }
+
         index_mgr.rekey(&old_key, new_key.clone());
         index_mgr.set(new_key, (insert_location, insert_size));
 

@@ -21,13 +21,6 @@ mod tests {
     use super::*;
     use crate::data::{DataType, Field};
 
-    // #[test]
-    // fn test_create_table() {
-    //     assert_eq!(compile(String::from("create table color (cid integer, color char(20), primary key (cid));")), Ok(vec![
-    //         Instruction::CreateTable(color, )
-    //     ]))
-    // }
-
     #[test]
     fn test_alter_table_rename() {
         assert_eq!(
@@ -71,5 +64,32 @@ mod tests {
                 vec![String::from("bar")]
             )])
         );
+    }
+
+    #[test]
+    fn test_alter_table_drop_column() {
+        assert_eq!(
+            compile(String::from("alter table foo drop column bar;")),
+            Ok(vec![
+                Instruction::Read {
+                    table: String::from("foo")
+                },
+                Instruction::DropColumn {
+                    table: String::from("foo"),
+                    column: String::from("bar")
+                },
+                Instruction::Write {
+                    table: String::from("foo")
+                }
+            ])
+        )
+    }
+
+    #[test]
+    fn test_alter_table_drop_primary_key() {
+        assert_eq!(
+            compile(String::from("alter table foo drop primary key;")),
+            Ok(vec![Instruction::SetTableKey(String::from("foo"), vec![])])
+        )
     }
 }

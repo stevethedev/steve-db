@@ -289,6 +289,16 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                             metadata: field,
                         });
                     }
+                    TableAlteration::DropColumn(column) => {
+                        instructions.push(Instruction::Read {
+                            table: table.clone(),
+                        });
+                        instructions.push(Instruction::DropColumn {
+                            table: table.clone(),
+                            column,
+                        });
+                        instructions.push(Instruction::Write { table });
+                    }
                 },
             },
 

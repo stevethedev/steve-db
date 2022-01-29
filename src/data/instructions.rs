@@ -37,6 +37,11 @@ pub enum Instruction {
     /// Copies the columns from the previous iterator on the stack.
     CopyColumns,
 
+    DropColumn {
+        table: String,
+        column: String,
+    },
+
     /// Copies the value at the top of the stack into the accumulator.
     Clone,
 
