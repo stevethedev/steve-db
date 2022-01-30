@@ -7,6 +7,10 @@ use std::sync::{Arc, RwLock};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum StorageRequest {
+    CheckRolePassword {
+        role: String,
+        password: String,
+    },
     CheckDatabaseAccess {
         database: String,
         role: String,
@@ -128,6 +132,15 @@ pub fn start_workers(
         };
 
         match request {
+            StorageRequest::CheckRolePassword { role, password } => {
+                sm.check_role_password(&role, &password).map(|val| {
+                    if val {
+                        StorageResponse::Success
+                    } else {
+                        StorageResponse::Failure
+                    }
+                })
+            }
             StorageRequest::CheckDatabaseAccess { role, database } => {
                 sm.check_db_access(&database, &role).map(|val| {
                     if val {

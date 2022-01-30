@@ -11,7 +11,17 @@ pub enum Error {
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// The `StorageManager` trait ensures that the storage providers have been implemented.
-pub trait StorageManager: TableManager + DatabaseManager + RecordManager {}
+pub trait StorageManager: TableManager + DatabaseManager + RecordManager + RoleManager {}
+
+pub trait RoleManager {
+    /// Index manager uses usernames as the key and the user's buffer as the value.
+    type RoleIndex: Index<String, Vec<u8>>;
+
+    fn get_role_mgr(&self) -> Self::RoleIndex;
+    fn save_role_mgr(&mut self, role_mgr: Self::RoleIndex) -> Result<()>;
+
+    fn check_role_password(&self, username: &str, password: &str) -> Result<bool>;
+}
 
 /// The `DatabaseManager` trait defines the interface for managing databases in storage.
 pub trait DatabaseManager {

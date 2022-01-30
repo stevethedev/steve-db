@@ -4,7 +4,7 @@
 
 Progress: 
 ```
-[============================bbo----------]
+[============================o----------]
 ```
 
 1. ☑ Queries are a subset of the ANSI SQL Standard.
@@ -51,3 +51,8 @@ Progress:
     2. ☐ Table metadata.
     3. ☐ Tuple data.
     4. ☐ Index data.
+
+## Default settings
+
+The default user is `dbuser` and the default password is `dbpass`. These can be changed using
+`ALTER ROLE dbuser RENAME TO <newuser>;` and `ALTER ROLE dbuser PASSWORD <newpass>;` respectively.

@@ -6,12 +6,17 @@ use crate::{compiler, ReplResponse};
 pub fn process_request(storage: StorageWorkerSender, request: ReplRequest) -> ReplResponse {
     match request {
         ReplRequest::SelectRole { role, password } => {
-            if role == password {
-                ReplResponse::SelectedRole(role)
-            } else {
-                ReplResponse::Failure {
+            match storage
+                .send(StorageRequest::CheckRolePassword {
+                    role: role.clone(),
+                    password,
+                })
+                .recv()
+            {
+                Ok(Ok(StorageResponse::Success)) => ReplResponse::SelectedRole(role),
+                _ => ReplResponse::Failure {
                     message: String::from("Authentication failed"),
-                }
+                },
             }
         }
         ReplRequest::SelectDatabase { role, database } => {

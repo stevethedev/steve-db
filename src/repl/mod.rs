@@ -1,23 +1,33 @@
-use crate::data::{DataType, DataValue, Field, Record, ReplRequest, ReplResponse};
+use crate::data::{DataType, Field, Record, ReplRequest, ReplResponse};
 use std::io::{self, Write};
 use std::sync::mpsc::{Receiver, Sender};
 
 pub fn start(tx: Sender<ReplRequest>, rx: Receiver<ReplResponse>) {
-    let role = match authenticate(&tx, &rx) {
-        Some(role) => {
-            println!("Connected as: {}", role);
-            role
-        }
-        None => {
-            eprintln!("Connection failed.");
-            return;
-        }
-    };
+    let mut outer_role = None;
 
     let mut database = String::from("default");
 
     loop {
-        let user_input = match read(&format!("db({})", database)) {
+        if outer_role.is_none() {
+            outer_role = match authenticate(&tx, &rx, None) {
+                Some(role) => {
+                    println!();
+                    println!("Connected as: {}", role);
+                    println!();
+                    Some(role)
+                }
+                None => {
+                    println!();
+                    println!("Authentication failed");
+                    println!();
+                    continue;
+                }
+            };
+        }
+
+        let role = outer_role.as_ref().unwrap();
+
+        let user_input = match read(&format!("{}@{}> ", role, database)) {
             Err(err) => {
                 eprintln!("Unexpected error: {}", err);
                 break;
@@ -37,10 +47,15 @@ pub fn start(tx: Sender<ReplRequest>, rx: Receiver<ReplResponse>) {
                 ".h" | ".help" => {
                     println!(".h[elp]           - This help output.");
                     println!(".q[uit]           - Exit the REPL.");
-                    println!(".u[se] <database> - Change over to use the designated <database>.")
+                    println!(".r[ole] [<role>]  - Change which role to connect as.");
+                    println!(".u[se] <database> - Change over to use the designated <database>.");
                 }
                 ".q" | ".quit" => {
                     break;
+                }
+                ".r" | ".role" => {
+                    outer_role = authenticate(&tx, &rx, commands.get(1).map(|s| s.to_string()));
+                    continue;
                 }
                 ".u" | ".use" => {
                     let db_name = match commands.get(1) {
@@ -145,7 +160,7 @@ fn print_records(fields: Vec<Field>, records: Vec<Record>) {
 }
 
 fn read(prompt: &str) -> io::Result<String> {
-    print!("{} > ", prompt);
+    print!("{}", prompt);
     std::io::stdout().flush()?;
 
     let mut result = String::new();
@@ -158,9 +173,16 @@ fn read(prompt: &str) -> io::Result<String> {
     Ok(result)
 }
 
-fn authenticate(tx: &Sender<ReplRequest>, rx: &Receiver<ReplResponse>) -> Option<String> {
-    let role = read("role").ok()?;
-    let password = rpassword::prompt_password_stdout("password > ").ok()?;
+fn authenticate(
+    tx: &Sender<ReplRequest>,
+    rx: &Receiver<ReplResponse>,
+    role: Option<String>,
+) -> Option<String> {
+    let role = match role {
+        Some(role) => role,
+        None => read("role: ").ok()?,
+    };
+    let password = rpassword::prompt_password_stdout("password: ").ok()?;
 
     tx.send(ReplRequest::SelectRole { role, password }).ok()?;
 

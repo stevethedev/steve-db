@@ -3,6 +3,7 @@ use crate::storage::{start_workers, MemoryManager};
 use std::sync::mpsc::channel;
 
 mod compiler;
+mod crypto;
 mod data;
 mod engine;
 mod executor;

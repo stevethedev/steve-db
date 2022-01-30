@@ -2,7 +2,7 @@ use super::{Result, TableManager};
 use crate::data::PrimaryKey;
 use crate::index::{Index, SerialIndex};
 use crate::serdes::{Deserializable, Serializable};
-use crate::storage::types::{DatabaseManager, RecordManager, StorageManager};
+use crate::storage::types::{DatabaseManager, RecordManager, RoleManager, StorageManager};
 use crate::storage::Error;
 use std::collections::HashMap;
 
@@ -19,8 +19,10 @@ impl MemoryManager {
             .map(|data| data.to_vec())
     }
 
-    fn open_pseudo_file_mut(&mut self, filename: String) -> &mut Vec<u8> {
-        self.storage.entry(filename).or_insert_with(Vec::new)
+    fn write_pseudo_file(&mut self, filename: &str, value: Vec<u8>) -> Result<()> {
+        self.storage.remove(filename);
+        self.storage.insert(filename.to_string(), value);
+        Ok(())
     }
 
     fn delete_pseudo_file(&mut self, filename: &str) -> Result<()> {
@@ -31,12 +33,50 @@ impl MemoryManager {
 
 impl StorageManager for MemoryManager {}
 
+impl RoleManager for MemoryManager {
+    /// Index manager uses usernames as the key and the user's buffer as the value.
+    type RoleIndex = SerialIndex<String, Vec<u8>>;
+
+    fn get_role_mgr(&self) -> Self::RoleIndex {
+        let role_file = self
+            .open_pseudo_file(String::from("<root>/role"))
+            .unwrap_or_default();
+        SerialIndex::deserialize(&role_file).unwrap_or_else(|_| {
+            let default_user = "dbuser";
+            let default_pass = "dbpass";
+
+            let mut role_mgr = Self::RoleIndex::default();
+
+            role_mgr.set(
+                default_user.to_string(),
+                crate::crypto::password_hash(default_pass),
+            );
+
+            role_mgr
+        })
+    }
+    fn save_role_mgr(&mut self, role_mgr: Self::RoleIndex) -> Result<()> {
+        self.write_pseudo_file("<root>/role", role_mgr.serialize())?;
+        Ok(())
+    }
+
+    fn check_role_password(&self, username: &str, password: &str) -> Result<bool> {
+        let role_mgr = self.get_role_mgr();
+        Ok(crate::crypto::check_password(
+            password,
+            &role_mgr.get(&username.to_string()).unwrap_or_default(),
+        ))
+    }
+}
+
 impl DatabaseManager for MemoryManager {
     type DbIndex = SerialIndex<String, u64>;
 
     fn get_db_mgr(&mut self) -> Self::DbIndex {
-        let db_file = self.open_pseudo_file_mut(String::from("<root>/index"));
-        SerialIndex::deserialize(db_file).unwrap_or_else(|_| {
+        let db_file = self
+            .open_pseudo_file(String::from("<root>/index"))
+            .unwrap_or_default();
+        SerialIndex::deserialize(&db_file).unwrap_or_else(|_| {
             let mut db_mgr = Self::DbIndex::default();
             db_mgr.set("default".to_string(), 0);
             db_mgr
@@ -44,7 +84,7 @@ impl DatabaseManager for MemoryManager {
     }
 
     fn save_db_mgr(&mut self, db_mgr: Self::DbIndex) -> Result<()> {
-        *self.open_pseudo_file_mut(String::from("<root>/index")) = db_mgr.serialize();
+        self.write_pseudo_file("<root>/index", db_mgr.serialize())?;
         Ok(())
     }
 
@@ -56,7 +96,7 @@ impl DatabaseManager for MemoryManager {
         // TODO: Increment this value based on how many values are in the structure.
         db_mgr.set(database.to_string(), 0);
         self.save_db_mgr(db_mgr)?;
-        *self.open_pseudo_file_mut(format!("<root>/{}/meta", database)) = buffer;
+        self.write_pseudo_file(&format!("<root>/{}/meta", database), buffer)?;
         Ok(())
     }
 
@@ -104,7 +144,7 @@ impl DatabaseManager for MemoryManager {
 
 impl TableManager for MemoryManager {
     fn write_table_md(&mut self, database: &str, table: &str, buffer: Vec<u8>) -> Result<()> {
-        *self.open_pseudo_file_mut(format!("<root>/{}/{}/meta", database, table)) = buffer;
+        self.write_pseudo_file(&format!("<root>/{}/{}/meta", database, table), buffer)?;
         Ok(())
     }
 
@@ -196,8 +236,10 @@ impl RecordManager for MemoryManager {
     type IndexManager = SerialIndex<IndexKey, (usize, usize)>;
 
     fn get_index_mgr(&mut self, database: &str, table: &str) -> Self::IndexManager {
-        let index_file = self.open_pseudo_file_mut(format!("<root>/{}/{}/index", database, table));
-        SerialIndex::deserialize(index_file).unwrap_or_else(|_| Self::IndexManager::default())
+        let index_file = self
+            .open_pseudo_file(format!("<root>/{}/{}/index", database, table))
+            .unwrap_or_default();
+        SerialIndex::deserialize(&index_file).unwrap_or_else(|_| Self::IndexManager::default())
     }
 
     fn save_index_mgr(
@@ -206,8 +248,10 @@ impl RecordManager for MemoryManager {
         table: &str,
         index_mgr: Self::IndexManager,
     ) -> Result<()> {
-        *self.open_pseudo_file_mut(format!("<root>/{}/{}/index", database, table)) =
-            index_mgr.serialize();
+        self.write_pseudo_file(
+            &format!("<root>/{}/{}/index", database, table),
+            index_mgr.serialize(),
+        )?;
         Ok(())
     }
 
@@ -238,10 +282,11 @@ impl RecordManager for MemoryManager {
         pkey: Option<Vec<u8>>,
         buffer: Vec<u8>,
     ) -> Result<()> {
+        let filename = format!("<root>/{}/{}/data", database, table);
         // File format:
         // [u8; 16] stores the current index count, followed by all of the records in serial
         // without any delimiters.
-        let file = self.open_pseudo_file_mut(format!("<root>/{}/{}/data", database, table));
+        let mut file = self.open_pseudo_file(filename.clone()).unwrap_or_default();
         let mut buffer = buffer;
 
         if file.is_empty() {
@@ -249,8 +294,8 @@ impl RecordManager for MemoryManager {
         }
 
         // The number of records in the file
-        let counter = u128::deserialize(file).unwrap_or(0);
-        u128::serialize_into(&(counter + 1), file).map_err(|_| Error::Write)?;
+        let counter = u128::deserialize(&file).unwrap_or(0);
+        u128::serialize_into(&(counter + 1), &mut file).map_err(|_| Error::Write)?;
 
         let pkey = pkey.unwrap_or_else(|| counter.serialize());
 
@@ -258,6 +303,7 @@ impl RecordManager for MemoryManager {
         let insert_location = file.len();
         let insert_size = buffer.len();
         file.append(&mut buffer);
+        self.write_pseudo_file(&filename, file)?;
 
         // The counter is used as an index, here
         let mut index_mgr = self.get_index_mgr(database, table);
@@ -330,17 +376,20 @@ impl RecordManager for MemoryManager {
         new_key: Option<PrimaryKey>,
         buffer: Vec<u8>,
     ) -> Result<()> {
+        let filename = format!("<root>/{}/{}/data", database, table);
         let new_key = new_key.unwrap_or_else(|| old_key.clone());
         // File format:
         // [u8; 16] stores the current index count, followed by all of the records in serial
         // without any delimiters.
-        let file = self.open_pseudo_file_mut(format!("<root>/{}/{}/data", database, table));
+        let mut file = self.open_pseudo_file(filename.clone()).unwrap_or_default();
         let mut buffer = buffer;
 
         // The location where the record starts
         let insert_location = file.len();
         let insert_size = buffer.len();
         file.append(&mut buffer);
+
+        self.write_pseudo_file(&filename, file)?;
 
         // The counter is used as an index, here
         let mut index_mgr = self.get_index_mgr(database, table);
