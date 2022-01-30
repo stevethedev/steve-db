@@ -45,5 +45,7 @@ where
             TableBuilderError::PrimaryKey => String::from("Invalid table primary key"),
         })
     })?;
-    Ok(Command::Create(Creatable::Table(create_table)))
+    Ok(Command::Create(Creatable::Table {
+        table: create_table,
+    }))
 }

@@ -141,9 +141,9 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::compiler::lexer::{Identifier, Literal, Reserved};
+    use crate::compiler::lexer::{Literal, Reserved};
     use crate::compiler::parser::command::Creatable;
-    use crate::data::{DataType, Database, Field, Role, Table};
+    use crate::data::{DataType, Database, Field, Identifier, Role, Table};
 
     #[test]
     fn create_database() {

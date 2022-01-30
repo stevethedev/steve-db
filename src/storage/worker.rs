@@ -7,6 +7,10 @@ use std::sync::{Arc, RwLock};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum StorageRequest {
+    CheckDatabaseAccess {
+        database: String,
+        role: String,
+    },
     WriteDatabaseMetadata {
         database: String,
         buffer: Vec<u8>,
@@ -20,49 +24,62 @@ pub enum StorageRequest {
     },
 
     WriteTableMetadata {
+        database: String,
         table: String,
         buffer: Vec<u8>,
     },
     ReadTableMetadata {
+        database: String,
         table: String,
     },
-    ReadTableNames,
+    ReadTableNames {
+        database: String,
+    },
     DropTable {
+        database: String,
         table: String,
     },
     MoveTable {
+        database: String,
         table: String,
         to: String,
     },
 
     RekeyTable {
+        database: String,
         table: String,
         keymap: Vec<(PrimaryKey, PrimaryKey)>,
     },
 
     AddRecord {
+        database: String,
         table: String,
         pkey: Option<Vec<u8>>,
         buffer: Vec<u8>,
     },
     UpdateRecord {
+        database: String,
         table: String,
         old_key: PrimaryKey,
         new_key: Option<PrimaryKey>,
         buffer: Vec<u8>,
     },
     ReadFirstRecord {
+        database: String,
         table: String,
     },
     ReadRecord {
+        database: String,
         table: String,
         key: PrimaryKey,
     },
     ReadNextRecord {
+        database: String,
         table: String,
         key: PrimaryKey,
     },
     DeleteKey {
+        database: String,
         table: String,
         key: PrimaryKey,
     },
@@ -71,6 +88,8 @@ pub enum StorageRequest {
 #[derive(Clone, Debug, PartialEq)]
 pub enum StorageResponse {
     Bytes(Vec<u8>),
+    Success,
+    Failure,
     Empty,
     Record { key: PrimaryKey, bytes: Vec<u8> },
 }
@@ -109,6 +128,16 @@ pub fn start_workers(
         };
 
         match request {
+            StorageRequest::CheckDatabaseAccess { role, database } => {
+                sm.check_db_access(&database, &role).map(|val| {
+                    if val {
+                        StorageResponse::Success
+                    } else {
+                        StorageResponse::Failure
+                    }
+                })
+            }
+
             StorageRequest::WriteDatabaseMetadata { database, buffer } => sm
                 .write_database_md(&database, buffer)
                 .map(|_| StorageResponse::Empty),
@@ -126,69 +155,93 @@ pub fn start_workers(
                 sm.drop_database(&database).map(|_| StorageResponse::Empty)
             }
 
-            StorageRequest::WriteTableMetadata { table, buffer } => sm
-                .write_table_md(&table, buffer)
+            StorageRequest::WriteTableMetadata {
+                database,
+                table,
+                buffer,
+            } => sm
+                .write_table_md(&database, &table, buffer)
                 .map(|_| StorageResponse::Empty),
 
-            StorageRequest::ReadTableMetadata { table } => {
-                sm.read_table_md(&table).map(StorageResponse::Bytes)
-            }
+            StorageRequest::ReadTableMetadata { database, table } => sm
+                .read_table_md(&database, &table)
+                .map(StorageResponse::Bytes),
 
-            StorageRequest::ReadTableNames => sm
-                .list_table_names()
+            StorageRequest::ReadTableNames { database } => sm
+                .list_table_names(&database)
                 .map(|data| data.serialize())
                 .map(StorageResponse::Bytes),
 
-            StorageRequest::DropTable { table } => {
-                sm.drop_table(&table).map(|_| StorageResponse::Empty)
-            }
+            StorageRequest::DropTable { database, table } => sm
+                .drop_table(&database, &table)
+                .map(|_| StorageResponse::Empty),
 
-            StorageRequest::MoveTable { table, to } => {
-                sm.move_table(&table, &to).map(|_| StorageResponse::Empty)
-            }
+            StorageRequest::MoveTable {
+                database,
+                table,
+                to,
+            } => sm
+                .move_table(&database, &table, &to)
+                .map(|_| StorageResponse::Empty),
 
-            StorageRequest::RekeyTable { table, keymap } => {
-                sm.rekey(&table, keymap).map(|_| StorageResponse::Empty)
-            }
+            StorageRequest::RekeyTable {
+                database,
+                table,
+                keymap,
+            } => sm
+                .rekey(&database, &table, keymap)
+                .map(|_| StorageResponse::Empty),
 
             StorageRequest::AddRecord {
+                database,
                 table,
                 pkey,
                 buffer,
             } => sm
-                .add_record(&table, pkey, buffer)
+                .add_record(&database, &table, pkey, buffer)
                 .map(|_| StorageResponse::Empty),
 
-            StorageRequest::ReadFirstRecord { table } => {
-                sm.read_first_record(&table).map(|x| match x {
+            StorageRequest::ReadFirstRecord { database, table } => {
+                sm.read_first_record(&database, &table).map(|x| match x {
                     Some((key, bytes)) => StorageResponse::Record { key, bytes },
                     None => StorageResponse::Empty,
                 })
             }
-            StorageRequest::ReadNextRecord { table, key } => {
-                sm.read_next_record(&table, &key).map(|x| match x {
+            StorageRequest::ReadNextRecord {
+                database,
+                table,
+                key,
+            } => sm
+                .read_next_record(&database, &table, &key)
+                .map(|x| match x {
                     Some((key, bytes)) => StorageResponse::Record { key, bytes },
                     None => StorageResponse::Empty,
-                })
-            }
-            StorageRequest::ReadRecord { table, key } => {
-                sm.read_record(&table, &key).map(|x| match x {
-                    Some(bytes) => StorageResponse::Record { key, bytes },
-                    _ => StorageResponse::Empty,
-                })
-            }
+                }),
+            StorageRequest::ReadRecord {
+                database,
+                table,
+                key,
+            } => sm.read_record(&database, &table, &key).map(|x| match x {
+                Some(bytes) => StorageResponse::Record { key, bytes },
+                _ => StorageResponse::Empty,
+            }),
 
             StorageRequest::UpdateRecord {
+                database,
                 table,
                 old_key,
                 new_key,
                 buffer,
             } => sm
-                .update_record(&table, old_key, new_key, buffer)
+                .update_record(&database, &table, old_key, new_key, buffer)
                 .map(|_| StorageResponse::Empty),
 
-            StorageRequest::DeleteKey { table, key } => sm
-                .delete_record(&table, &key)
+            StorageRequest::DeleteKey {
+                database,
+                table,
+                key,
+            } => sm
+                .delete_record(&database, &table, &key)
                 .map(|_| StorageResponse::Empty),
         }
     })

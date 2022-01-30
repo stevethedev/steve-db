@@ -1,10 +1,9 @@
 use super::error::{Error, Result};
-use crate::compiler::lexer::Identifier;
 use crate::compiler::parser::command::{Alterable, Command, TableAlteration};
 use crate::compiler::parser::parse_field::parse_field;
 use crate::compiler::parser::parse_primary_key::parse_primary_key;
 use crate::compiler::parser::util::{
-    expect_reserved_token, expect_simple_identifier, expect_token, next_token, take_if_token,
+    expect_reserved_token, expect_simple_identifier, expect_token, take_if_token,
 };
 use crate::compiler::{Reserved, Token};
 use crate::data::Field;

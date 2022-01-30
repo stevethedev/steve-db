@@ -1,5 +1,5 @@
-use super::{PrimaryKey, Record, RecordIterator, UniversalRecordIterator};
-use crate::data::Field;
+use super::{RecordIterator, UniversalRecordIterator};
+use crate::data::{Field, PrimaryKey, Record};
 
 /// Converts two `RecordIterators` into a single iterator, which performs the
 /// Cartesian Product (Cross-Join) on two iterators.

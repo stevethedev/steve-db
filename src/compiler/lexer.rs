@@ -1,3 +1,4 @@
+use crate::data::Identifier;
 use std::iter::Peekable;
 use std::str::Chars;
 
@@ -75,12 +76,6 @@ impl From<i64> for Literal {
     fn from(i: i64) -> Self {
         Self::Integer(i)
     }
-}
-
-#[derive(Debug, PartialEq)]
-pub enum Identifier {
-    Simple(String),
-    Compound(String, String),
 }
 
 impl From<Identifier> for Token {

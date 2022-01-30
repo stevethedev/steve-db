@@ -1,7 +1,6 @@
 use super::RecordIterator;
 use super::UniversalRecordIterator;
-use crate::data::{DataType, DataValue, Field};
-use crate::executor::iterators::{PrimaryKey, Record};
+use crate::data::{DataType, DataValue, Field, PrimaryKey, Record};
 
 /// The `ProjectRecordIterator` accepts a record iterator and a list of fields,
 /// and includes only the provided fields. If a provided field does not exist

@@ -1,6 +1,7 @@
 use super::error::{Error, Result};
 use crate::compiler::lexer::Reserved;
-use crate::compiler::{Identifier, Literal, Token};
+use crate::compiler::{Literal, Token};
+use crate::data::Identifier;
 use std::iter::Peekable;
 
 pub fn next_token<T>(tokens: &mut Peekable<T>) -> Result<Token>

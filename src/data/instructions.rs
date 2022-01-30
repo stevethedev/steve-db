@@ -3,16 +3,36 @@ use crate::data::{DataValue, Expression, Field};
 #[derive(Debug, PartialEq)]
 pub enum Instruction {
     ShowDatabases,
-    ShowDatabase(String),
-    CreateDatabase(String, Vec<u8>),
-    DropDatabase(String),
+    ShowDatabase {
+        database: String,
+    },
+    CreateDatabase {
+        database: String,
+        buffer: Vec<u8>,
+    },
+    DropDatabase {
+        database: String,
+    },
 
     ShowTables,
-    ShowTable(String),
-    CreateTable(String, Vec<u8>),
-    DropTable(String),
-    RenameTable(String, String),
-    SetTableKey(String, Vec<String>),
+    ShowTable {
+        table: String,
+    },
+    CreateTable {
+        table: String,
+        buffer: Vec<u8>,
+    },
+    DropTable {
+        table: String,
+    },
+    RenameTable {
+        table: String,
+        name: String,
+    },
+    SetTableKey {
+        table: String,
+        pkey: Vec<String>,
+    },
     RenameTableField {
         table: String,
         field: String,

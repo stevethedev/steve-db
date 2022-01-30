@@ -1,7 +1,9 @@
 use super::error::{Error, Result};
-use crate::compiler::lexer::{Identifier, Literal, Reserved, Token};
+use crate::compiler::lexer::{Literal, Reserved, Token};
 use crate::compiler::parser::util::{expect_token, next_token, take_if_token};
-use crate::data::{ComplexExpression, DataValue, Expression, Operand, SimpleExpression};
+use crate::data::{
+    ComplexExpression, DataValue, Expression, Identifier, Operand, SimpleExpression,
+};
 use std::iter::Peekable;
 
 pub fn parse_expression<T>(tokens: &mut Peekable<T>) -> Result<Expression>

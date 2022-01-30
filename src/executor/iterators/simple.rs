@@ -1,6 +1,6 @@
 use super::RecordIterator;
-use crate::data::Field;
-use crate::executor::iterators::{PrimaryKey, Record, UniversalRecordIterator};
+use crate::data::{Field, PrimaryKey, Record};
+use crate::executor::iterators::UniversalRecordIterator;
 
 /// The `UnionRecordIterator` combines two iterators in serial, so that
 /// when the first iterator finishes processing, the last iterator can

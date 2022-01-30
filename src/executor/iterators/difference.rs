@@ -1,6 +1,6 @@
 use super::RecordIterator;
-use crate::data::Field;
-use crate::executor::iterators::{PrimaryKey, Record, UniversalRecordIterator};
+use crate::data::{Field, PrimaryKey, Record};
+use crate::executor::iterators::UniversalRecordIterator;
 
 /// The `DifferenceRecordIterator` combines two so that only the records
 /// that appear in one or the other is returned.

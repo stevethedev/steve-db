@@ -1,5 +1,5 @@
-use crate::data::get_timestamp;
 use crate::data::Field;
+use crate::data::{get_timestamp, Identifier};
 use crate::serdes::{self, BufBuilder, BufReader, Error};
 
 /// Table metadata tells the application how to interact with the table it is associated with.
@@ -37,6 +37,12 @@ impl Table {
         &mut self.fields
     }
 
+    pub fn get_field(&self, identifier: &Identifier) -> Option<&Field> {
+        self.fields.iter().find(|field| {
+            Identifier::Compound(self.name.to_string(), field.name().to_string()) == *identifier
+        })
+    }
+
     pub fn primary_key(&self) -> &[u64] {
         self.primary_key.as_slice()
     }
@@ -47,13 +53,9 @@ impl Table {
 
     pub fn is_primary_key_column(&self, colname: &str) -> bool {
         let fields = self.fields();
-        self.primary_key
-            .iter()
-            .find(|index| match fields.get((**index) as usize) {
-                Some(field) if field.name() == colname => true,
-                _ => false,
-            })
-            .is_some()
+        self.primary_key.iter().any(
+            |index| matches!(fields.get((*index) as usize), Some(field) if field.name() == colname),
+        )
     }
 }
 

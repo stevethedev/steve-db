@@ -32,51 +32,95 @@ impl MemoryManager {
 impl StorageManager for MemoryManager {}
 
 impl DatabaseManager for MemoryManager {
-    fn write_database_md(&mut self, database: &str, buffer: Vec<u8>) -> Result<()> {
-        *self.open_pseudo_file_mut(format!("db::{}", database)) = buffer;
+    type DbIndex = SerialIndex<String, u64>;
+
+    fn get_db_mgr(&mut self) -> Self::DbIndex {
+        let db_file = self.open_pseudo_file_mut(String::from("<root>/index"));
+        SerialIndex::deserialize(db_file).unwrap_or_else(|_| {
+            let mut db_mgr = Self::DbIndex::default();
+            db_mgr.set("default".to_string(), 0);
+            db_mgr
+        })
+    }
+
+    fn save_db_mgr(&mut self, db_mgr: Self::DbIndex) -> Result<()> {
+        *self.open_pseudo_file_mut(String::from("<root>/index")) = db_mgr.serialize();
         Ok(())
     }
 
+    fn write_database_md(&mut self, database: &str, buffer: Vec<u8>) -> Result<()> {
+        let mut db_mgr = self.get_db_mgr();
+        if db_mgr.has(&database.to_string()) {
+            return Err(Error::Index);
+        }
+        // TODO: Increment this value based on how many values are in the structure.
+        db_mgr.set(database.to_string(), 0);
+        self.save_db_mgr(db_mgr)?;
+        *self.open_pseudo_file_mut(format!("<root>/{}/meta", database)) = buffer;
+        Ok(())
+    }
+
+    fn check_db_access(&mut self, database: &str, role: &str) -> Result<bool> {
+        let db_mgr = self.get_db_mgr();
+
+        if !db_mgr.has(&database.to_string()) {
+            return Ok(false);
+        }
+
+        // TODO: Check database access.
+        Ok(true)
+    }
+
     fn read_database_md(&mut self, database: &str) -> Result<Vec<u8>> {
-        self.open_pseudo_file(format!("db::{}", database))
+        self.open_pseudo_file(format!("<root>/{}/meta", database))
     }
 
     fn list_database_names(&mut self) -> Result<Vec<String>> {
-        Ok(self
-            .storage
-            .iter()
-            .filter_map(|(name, _)| {
-                if name.starts_with("db::") {
-                    Some(name.to_string())
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<_>>())
+        let db_mgr = self.get_db_mgr();
+
+        let mut names = vec![];
+        let (key, _) = db_mgr.get_first().unwrap();
+        names.push(key);
+
+        while let Some((key, _)) = db_mgr.get_next(names.last().unwrap()) {
+            names.push(key);
+        }
+
+        Ok(names)
     }
 
     // TODO: Databases should contain their tables.
     fn drop_database(&mut self, database: &str) -> Result<()> {
-        unimplemented!()
+        let mut db_mgr = self.get_db_mgr();
+        db_mgr.delete(&database.to_string());
+        self.save_db_mgr(db_mgr)?;
+
+        self.storage
+            .retain(|key, _| !key.starts_with(&format!("<root>/{}", database)));
+
+        Ok(())
     }
 }
 
 impl TableManager for MemoryManager {
-    fn write_table_md(&mut self, table: &str, buffer: Vec<u8>) -> Result<()> {
-        *self.open_pseudo_file_mut(format!("table::{}", table)) = buffer;
+    fn write_table_md(&mut self, database: &str, table: &str, buffer: Vec<u8>) -> Result<()> {
+        *self.open_pseudo_file_mut(format!("<root>/{}/{}/meta", database, table)) = buffer;
         Ok(())
     }
 
-    fn read_table_md(&mut self, table: &str) -> Result<Vec<u8>> {
-        self.open_pseudo_file(format!("table::{}", table))
+    fn read_table_md(&mut self, database: &str, table: &str) -> Result<Vec<u8>> {
+        self.open_pseudo_file(format!("<root>/{}/{}/meta", database, table))
     }
 
-    fn list_table_names(&mut self) -> Result<Vec<String>> {
+    fn list_table_names(&mut self, database: &str) -> Result<Vec<String>> {
         Ok(self
             .storage
             .iter()
             .filter_map(|(name, _)| {
-                if name.starts_with("table::") {
+                if name.starts_with(&format!("<root>/{}/", database))
+                    && name.ends_with("/meta")
+                    && name != &format!("<root>/{}/meta", database)
+                {
                     Some(name.to_string())
                 } else {
                     None
@@ -85,29 +129,44 @@ impl TableManager for MemoryManager {
             .collect::<Vec<_>>())
     }
 
-    fn drop_table(&mut self, table: &str) -> Result<()> {
-        self.delete_pseudo_file(&format!("index::{}", table))?;
-        self.delete_pseudo_file(&format!("data::{}", table))?;
-        self.delete_pseudo_file(&format!("table::{}", table))?;
+    fn drop_table(&mut self, database: &str, table: &str) -> Result<()> {
+        self.delete_pseudo_file(&format!("<root>/{}/{}/index", database, table))?;
+        self.delete_pseudo_file(&format!("<root>/{}/{}/data", database, table))?;
+        self.delete_pseudo_file(&format!("<root>/{}/{}/meta", database, table))?;
 
         Ok(())
     }
 
-    fn move_table(&mut self, table: &str, to: &str) -> Result<()> {
-        if self.storage.contains_key(&format!("table::{}", to)) {
+    fn move_table(&mut self, database: &str, table: &str, to: &str) -> Result<()> {
+        if self
+            .storage
+            .contains_key(&format!("<root>/{}/{}/meta", database, to))
+        {
             return Err(Error::Write);
         }
 
-        if let Some(metadata) = self.storage.remove(&format!("table::{}", table)) {
-            self.storage.insert(format!("table::{}", to), metadata);
+        if let Some(metadata) = self
+            .storage
+            .remove(&format!("<root>/{}/{}/meta", database, table))
+        {
+            self.storage
+                .insert(format!("<root>/{}/{}/meta", database, to), metadata);
         }
 
-        if let Some(index) = self.storage.remove(&format!("index::{}", table)) {
-            self.storage.insert(format!("index::{}", to), index);
+        if let Some(index) = self
+            .storage
+            .remove(&format!("<root>/{}/{}/index", database, table))
+        {
+            self.storage
+                .insert(format!("<root>/{}/{}/index", database, to), index);
         }
 
-        if let Some(data) = self.storage.remove(&format!("data::{}", table)) {
-            self.storage.insert(format!("data::{}", to), data);
+        if let Some(data) = self
+            .storage
+            .remove(&format!("<root>/{}/{}/data", database, table))
+        {
+            self.storage
+                .insert(format!("<root>/{}/{}/data", database, to), data);
         }
 
         Ok(())
@@ -119,11 +178,12 @@ type IndexKey = Vec<u8>;
 impl MemoryManager {
     fn read_record_bytes(
         &self,
+        database: &str,
         table: &str,
         read_location: usize,
         read_len: usize,
     ) -> Result<Option<Vec<u8>>> {
-        let file = self.open_pseudo_file(format!("data::{}", table))?;
+        let file = self.open_pseudo_file(format!("<root>/{}/{}/data", database, table))?;
 
         match file.get(read_location..read_location + read_len) {
             Some(value) => Ok(Some(value.to_vec())),
@@ -135,18 +195,29 @@ impl MemoryManager {
 impl RecordManager for MemoryManager {
     type IndexManager = SerialIndex<IndexKey, (usize, usize)>;
 
-    fn get_index_mgr(&mut self, table: &str) -> Self::IndexManager {
-        let index_file = self.open_pseudo_file_mut(format!("index::{}", table));
+    fn get_index_mgr(&mut self, database: &str, table: &str) -> Self::IndexManager {
+        let index_file = self.open_pseudo_file_mut(format!("<root>/{}/{}/index", database, table));
         SerialIndex::deserialize(index_file).unwrap_or_else(|_| Self::IndexManager::default())
     }
 
-    fn save_index_mgr(&mut self, table: &str, index_mgr: Self::IndexManager) -> Result<()> {
-        *self.open_pseudo_file_mut(format!("index::{}", table)) = index_mgr.serialize();
+    fn save_index_mgr(
+        &mut self,
+        database: &str,
+        table: &str,
+        index_mgr: Self::IndexManager,
+    ) -> Result<()> {
+        *self.open_pseudo_file_mut(format!("<root>/{}/{}/index", database, table)) =
+            index_mgr.serialize();
         Ok(())
     }
 
-    fn rekey(&mut self, table: &str, reset: Vec<(PrimaryKey, PrimaryKey)>) -> Result<()> {
-        let old_index_mgr = self.get_index_mgr(table);
+    fn rekey(
+        &mut self,
+        database: &str,
+        table: &str,
+        reset: Vec<(PrimaryKey, PrimaryKey)>,
+    ) -> Result<()> {
+        let old_index_mgr = self.get_index_mgr(database, table);
         let mut new_index_mgr = Self::IndexManager::default();
 
         for (old_pkey, new_pkey) in reset {
@@ -157,14 +228,20 @@ impl RecordManager for MemoryManager {
             new_index_mgr.set(new_pkey, value).ok_or(Error::Index)?;
         }
 
-        self.save_index_mgr(table, new_index_mgr)
+        self.save_index_mgr(database, table, new_index_mgr)
     }
 
-    fn add_record(&mut self, table: &str, pkey: Option<Vec<u8>>, buffer: Vec<u8>) -> Result<()> {
+    fn add_record(
+        &mut self,
+        database: &str,
+        table: &str,
+        pkey: Option<Vec<u8>>,
+        buffer: Vec<u8>,
+    ) -> Result<()> {
         // File format:
         // [u8; 16] stores the current index count, followed by all of the records in serial
         // without any delimiters.
-        let file = self.open_pseudo_file_mut(format!("data::{}", table));
+        let file = self.open_pseudo_file_mut(format!("<root>/{}/{}/data", database, table));
         let mut buffer = buffer;
 
         if file.is_empty() {
@@ -183,60 +260,71 @@ impl RecordManager for MemoryManager {
         file.append(&mut buffer);
 
         // The counter is used as an index, here
-        let mut index_mgr = self.get_index_mgr(table);
+        let mut index_mgr = self.get_index_mgr(database, table);
         if index_mgr.has(&pkey) {
             return Err(Error::Index);
         }
         index_mgr.set(pkey, (insert_location, insert_size));
-        self.save_index_mgr(table, index_mgr)?;
+        self.save_index_mgr(database, table, index_mgr)?;
 
         Ok(())
     }
 
-    fn read_first_record(&mut self, table: &str) -> Result<Option<(PrimaryKey, Vec<u8>)>> {
-        let (key, (start, size)) = match self.get_index_mgr(table).get_first() {
+    fn read_first_record(
+        &mut self,
+        database: &str,
+        table: &str,
+    ) -> Result<Option<(PrimaryKey, Vec<u8>)>> {
+        let (key, (start, size)) = match self.get_index_mgr(database, table).get_first() {
             Some(value) => value,
             None => return Ok(None),
         };
 
-        self.read_record_bytes(table, start, size)
+        self.read_record_bytes(database, table, start, size)
             .map(|x| x.map(|bytes| (key, bytes)))
     }
 
     fn read_next_record(
         &mut self,
+        database: &str,
         table: &str,
         key: &PrimaryKey,
     ) -> Result<Option<(PrimaryKey, Vec<u8>)>> {
-        let (key, (start, size)) = match self.get_index_mgr(table).get_next(key) {
+        let (key, (start, size)) = match self.get_index_mgr(database, table).get_next(key) {
             Some(value) => value,
             None => return Ok(None),
         };
 
-        self.read_record_bytes(table, start, size)
+        self.read_record_bytes(database, table, start, size)
             .map(|x| x.map(|bytes| (key, bytes)))
     }
 
-    fn read_record(&mut self, table: &str, key: &PrimaryKey) -> Result<Option<Vec<u8>>> {
-        let index_mgr = self.get_index_mgr(table);
+    fn read_record(
+        &mut self,
+        database: &str,
+        table: &str,
+        key: &PrimaryKey,
+    ) -> Result<Option<Vec<u8>>> {
+        let index_mgr = self.get_index_mgr(database, table);
 
         let (read_location, read_len) = match index_mgr.get(key) {
             None => return Err(Error::Read),
             Some(s) => s,
         };
 
-        self.read_record_bytes(table, read_location, read_len)
+        self.read_record_bytes(database, table, read_location, read_len)
     }
 
-    fn delete_record(&mut self, table: &str, key: &IndexKey) -> Result<()> {
-        let mut index_mgr = self.get_index_mgr(table);
+    fn delete_record(&mut self, database: &str, table: &str, key: &IndexKey) -> Result<()> {
+        let mut index_mgr = self.get_index_mgr(database, table);
         index_mgr.delete(key);
-        self.save_index_mgr(table, index_mgr)?;
+        self.save_index_mgr(database, table, index_mgr)?;
         Ok(())
     }
 
     fn update_record(
         &mut self,
+        database: &str,
         table: &str,
         old_key: PrimaryKey,
         new_key: Option<PrimaryKey>,
@@ -246,7 +334,7 @@ impl RecordManager for MemoryManager {
         // File format:
         // [u8; 16] stores the current index count, followed by all of the records in serial
         // without any delimiters.
-        let file = self.open_pseudo_file_mut(format!("data::{}", table));
+        let file = self.open_pseudo_file_mut(format!("<root>/{}/{}/data", database, table));
         let mut buffer = buffer;
 
         // The location where the record starts
@@ -255,7 +343,7 @@ impl RecordManager for MemoryManager {
         file.append(&mut buffer);
 
         // The counter is used as an index, here
-        let mut index_mgr = self.get_index_mgr(table);
+        let mut index_mgr = self.get_index_mgr(database, table);
         if old_key != new_key && index_mgr.has(&new_key) {
             return Err(Error::Index);
         }
@@ -263,7 +351,7 @@ impl RecordManager for MemoryManager {
         index_mgr.rekey(&old_key, new_key.clone());
         index_mgr.set(new_key, (insert_location, insert_size));
 
-        self.save_index_mgr(table, index_mgr)?;
+        self.save_index_mgr(database, table, index_mgr)?;
 
         Ok(())
     }
@@ -280,7 +368,7 @@ mod tests {
     #[test]
     fn test_read_table_md_error() {
         let mut mgr = MemoryManager::default();
-        assert_eq!(mgr.read_table_md("table_a"), Err(Error::Read));
+        assert_eq!(mgr.read_table_md("testing", "table_a"), Err(Error::Read));
     }
 
     #[test]
@@ -294,12 +382,15 @@ mod tests {
             vec![],
         );
         let mut mgr = MemoryManager::default();
-        let result = mgr.write_table_md(table_md.name(), table_md.serialize());
+        let result = mgr.write_table_md("testing", table_md.name(), table_md.serialize());
 
         assert_eq!(result, Ok(()));
-        assert_eq!(mgr.read_table_md("table_a"), Ok(table_md.serialize()));
         assert_eq!(
-            TableMetadata::deserialize(&mgr.read_table_md("table_a").unwrap()),
+            mgr.read_table_md("testing", "table_a"),
+            Ok(table_md.serialize())
+        );
+        assert_eq!(
+            TableMetadata::deserialize(&mgr.read_table_md("testing", "table_a").unwrap()),
             Ok(table_md)
         );
     }
@@ -309,6 +400,7 @@ mod tests {
         let (stop, request) = start_workers(MemoryManager::default());
         let response = request
             .send(StorageRequest::ReadTableMetadata {
+                database: "testing".to_string(),
                 table: "table_a".to_string(),
             })
             .recv()
@@ -334,6 +426,7 @@ mod tests {
 
         let writing_response = request
             .send(StorageRequest::WriteTableMetadata {
+                database: "testing".to_string(),
                 table: "table_a".to_string(),
                 buffer: table_md.serialize(),
             })
@@ -342,6 +435,7 @@ mod tests {
 
         let reading_response = request
             .send(StorageRequest::ReadTableMetadata {
+                database: "testing".to_string(),
                 table: "table_a".to_string(),
             })
             .recv()
@@ -349,6 +443,7 @@ mod tests {
 
         let deserialize_response = request
             .send(StorageRequest::ReadTableMetadata {
+                database: "testing".to_string(),
                 table: "table_a".to_string(),
             })
             .recv()

@@ -4,7 +4,7 @@ mod parser;
 
 pub use crate::data::Instruction;
 use generator::generate;
-use lexer::{lex, Identifier, Literal, Reserved, Token};
+use lexer::{lex, Literal, Reserved, Token};
 use parser::parse;
 pub use parser::{Command, Creatable};
 
@@ -25,10 +25,10 @@ mod tests {
     fn test_alter_table_rename() {
         assert_eq!(
             compile(String::from("alter table foo rename to bar;")),
-            Ok(vec![Instruction::RenameTable(
-                String::from("foo"),
-                String::from("bar")
-            )])
+            Ok(vec![Instruction::RenameTable {
+                table: String::from("foo"),
+                name: String::from("bar")
+            }])
         );
     }
 
@@ -59,10 +59,10 @@ mod tests {
     fn test_alter_table_add_primary_key() {
         assert_eq!(
             compile(String::from("alter table foo add primary key (bar);")),
-            Ok(vec![Instruction::SetTableKey(
-                String::from("foo"),
-                vec![String::from("bar")]
-            )])
+            Ok(vec![Instruction::SetTableKey {
+                table: String::from("foo"),
+                pkey: vec![String::from("bar")]
+            }])
         );
     }
 
@@ -89,7 +89,10 @@ mod tests {
     fn test_alter_table_drop_primary_key() {
         assert_eq!(
             compile(String::from("alter table foo drop primary key;")),
-            Ok(vec![Instruction::SetTableKey(String::from("foo"), vec![])])
+            Ok(vec![Instruction::SetTableKey {
+                table: String::from("foo"),
+                pkey: vec![]
+            }])
         )
     }
 }

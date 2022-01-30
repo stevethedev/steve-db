@@ -1,6 +1,6 @@
 use super::RecordIterator;
-use crate::data::Field;
-use crate::executor::iterators::{PrimaryKey, Record, UniversalRecordIterator};
+use crate::data::{Field, PrimaryKey, Record};
+use crate::executor::iterators::UniversalRecordIterator;
 use crate::storage::{StorageRequest, StorageWorkerSender};
 use std::fmt::{Debug, Formatter};
 
@@ -11,6 +11,7 @@ use std::fmt::{Debug, Formatter};
 #[derive(Clone)]
 pub struct DeleteRecordIterator {
     requester: StorageWorkerSender,
+    database: String,
     table: String,
     source: Box<UniversalRecordIterator>,
 }
@@ -41,11 +42,13 @@ impl From<DeleteRecordIterator> for UniversalRecordIterator {
 impl DeleteRecordIterator {
     pub fn create(
         requester: StorageWorkerSender,
+        database: String,
         table: String,
         source: UniversalRecordIterator,
     ) -> Self {
         Self {
             requester,
+            database,
             table,
             source: Box::new(source),
         }
@@ -61,6 +64,7 @@ impl Iterator for DeleteRecordIterator {
         if let Some(key) = key_opt {
             self.requester
                 .send(StorageRequest::DeleteKey {
+                    database: self.database.to_string(),
                     table: self.table.to_string(),
                     key,
                 })

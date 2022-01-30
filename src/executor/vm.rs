@@ -1,7 +1,9 @@
-use crate::data::{serialize_field_values, DataValue, Field, Instruction, PrimaryKey, Table};
+use crate::data::{
+    serialize_field_values, DataValue, Field, Instruction, PrimaryKey, Record, Table,
+};
 use crate::executor::iterators::{
     AntijoinRecordIterator, CartesianRecordIterator, DeleteRecordIterator, OverwriteRecordIterator,
-    ProjectRecordIterator, ReadRecordIterator, Record, RecordIterator, SelectRecordIterator,
+    ProjectRecordIterator, ReadRecordIterator, RecordIterator, SelectRecordIterator,
     SimpleRecordIterator, UnionRecordIterator,
 };
 use crate::executor::processor::Processor;
@@ -27,6 +29,7 @@ pub type Response = (Vec<Field>, Vec<Record>);
 
 pub fn run(
     storage: StorageWorkerSender,
+    database: String,
     instructions: Vec<Instruction>,
 ) -> Result<Option<Response>, Error> {
     let mut proc = Processor::new();
@@ -208,14 +211,14 @@ pub fn run(
                     })?;
                 println!("{:?}", names);
             }
-            Instruction::CreateDatabase(database, buffer) => {
+            Instruction::CreateDatabase { database, buffer } => {
                 flatten_result(
                     storage
                         .send(StorageRequest::WriteDatabaseMetadata { database, buffer })
                         .recv(),
                 )?;
             }
-            Instruction::ShowDatabase(database) => {
+            Instruction::ShowDatabase { database } => {
                 let result = flatten_result(
                     storage
                         .send(StorageRequest::ReadDatabaseMetadata { database })
@@ -227,7 +230,7 @@ pub fn run(
                 };
                 println!("{:?}", result);
             }
-            Instruction::DropDatabase(database) => {
+            Instruction::DropDatabase { database } => {
                 flatten_result(
                     storage
                         .send(StorageRequest::DropDatabase { database })
@@ -247,34 +250,54 @@ pub fn run(
             }
             // ----------------------------------------------------------------
             Instruction::ShowTables => {
-                let result = flatten_result(storage.send(StorageRequest::ReadTableNames).recv())?;
+                let result = flatten_result(
+                    storage
+                        .send(StorageRequest::ReadTableNames {
+                            database: database.clone(),
+                        })
+                        .recv(),
+                )?;
                 let names = match result {
                     StorageResponse::Bytes(bytes) => Vec::<String>::deserialize(&bytes).unwrap(),
                     _ => break,
                 };
                 println!("{:?}", names);
             }
-            Instruction::ShowTable(table) => {
+            Instruction::ShowTable { table } => {
                 let result = flatten_result(
                     storage
-                        .send(StorageRequest::ReadTableMetadata { table })
+                        .send(StorageRequest::ReadTableMetadata {
+                            database: database.clone(),
+                            table,
+                        })
                         .recv(),
                 )?;
                 println!("{:?}", result);
             }
-            Instruction::CreateTable(table, buffer) => {
+            Instruction::CreateTable { table, buffer } => {
                 flatten_result(
                     storage
-                        .send(StorageRequest::WriteTableMetadata { table, buffer })
+                        .send(StorageRequest::WriteTableMetadata {
+                            database: database.clone(),
+                            table,
+                            buffer,
+                        })
                         .recv(),
                 )?;
             }
-            Instruction::DropTable(table) => {
-                flatten_result(storage.send(StorageRequest::DropTable { table }).recv())?;
+            Instruction::DropTable { table } => {
+                flatten_result(
+                    storage
+                        .send(StorageRequest::DropTable {
+                            database: database.clone(),
+                            table,
+                        })
+                        .recv(),
+                )?;
             }
 
             Instruction::Put { table, values } => {
-                let metadata = retrieve_metadata(&storage, table)?;
+                let metadata = retrieve_metadata(&storage, database.clone(), table)?;
                 let fields = metadata.fields().to_vec();
                 proc = proc.put(SimpleRecordIterator::create(fields, vec![(None, values)]));
             }
@@ -286,7 +309,7 @@ pub fn run(
                 let acc =
                     acc.ok_or_else(|| Error::Invalid("No accumulator on the stack".to_string()))?;
 
-                let metadata = retrieve_metadata(&storage, table.to_string())?;
+                let metadata = retrieve_metadata(&storage, database.clone(), table.to_string())?;
                 let fields = metadata.fields();
 
                 acc.map(|(cursor, record)| {
@@ -305,12 +328,14 @@ pub fn run(
                         storage
                             .send(match cursor {
                                 Some(key) => StorageRequest::UpdateRecord {
+                                    database: database.clone(),
                                     table: table.clone(),
                                     old_key: key,
                                     new_key: pkey,
                                     buffer,
                                 },
                                 None => StorageRequest::AddRecord {
+                                    database: database.clone(),
                                     table: table.clone(),
                                     pkey,
                                     buffer,
@@ -326,6 +351,7 @@ pub fn run(
                 let metadata_bytes = flatten_result(
                     storage
                         .send(StorageRequest::ReadTableMetadata {
+                            database: database.clone(),
                             table: table.to_string(),
                         })
                         .recv(),
@@ -344,6 +370,7 @@ pub fn run(
 
                 proc = proc.put(ReadRecordIterator::create(
                     storage.clone(),
+                    database.clone(),
                     table,
                     metadata.fields().to_vec(),
                 ));
@@ -356,15 +383,28 @@ pub fn run(
                     Error::Runtime(String::from("Attempted to read from a nonexistent stack"))
                 })?;
 
-                proc = proc.put(DeleteRecordIterator::create(storage.clone(), table, source));
+                proc = proc.put(DeleteRecordIterator::create(
+                    storage.clone(),
+                    database.clone(),
+                    table,
+                    source,
+                ));
             }
 
             // ----
-            Instruction::RenameTable(table, to) => {
-                flatten_result(storage.send(StorageRequest::MoveTable { table, to }).recv())?;
+            Instruction::RenameTable { table, name } => {
+                flatten_result(
+                    storage
+                        .send(StorageRequest::MoveTable {
+                            database: database.clone(),
+                            table,
+                            to: name,
+                        })
+                        .recv(),
+                )?;
             }
             Instruction::RenameTableField { table, field, to } => {
-                let mut table_md = retrieve_metadata(&storage, table.clone())?;
+                let mut table_md = retrieve_metadata(&storage, database.clone(), table.clone())?;
                 let target = table_md
                     .fields_mut()
                     .iter_mut()
@@ -376,6 +416,7 @@ pub fn run(
                 flatten_result(
                     storage
                         .send(StorageRequest::WriteTableMetadata {
+                            database: database.clone(),
                             table,
                             buffer: table_md.serialize(),
                         })
@@ -383,19 +424,20 @@ pub fn run(
                 )?;
             }
             Instruction::AddTableField { table, field } => {
-                let mut table_md = retrieve_metadata(&storage, table.clone())?;
+                let mut table_md = retrieve_metadata(&storage, database.clone(), table.clone())?;
                 table_md.fields_mut().push(field);
                 flatten_result(
                     storage
                         .send(StorageRequest::WriteTableMetadata {
+                            database: database.clone(),
                             table,
                             buffer: table_md.serialize(),
                         })
                         .recv(),
                 )?;
             }
-            Instruction::SetTableKey(table, pkey) => {
-                let mut table_md = retrieve_metadata(&storage, table.clone())?;
+            Instruction::SetTableKey { table, pkey } => {
+                let mut table_md = retrieve_metadata(&storage, database.clone(), table.clone())?;
 
                 if !table_md.primary_key().is_empty() && !pkey.is_empty() {
                     return Err(Error::Runtime(format!(
@@ -428,6 +470,7 @@ pub fn run(
 
                 let keymap = ReadRecordIterator::create(
                     storage.clone(),
+                    database.clone(),
                     table.clone(),
                     table_md.fields().to_vec(),
                 )
@@ -448,6 +491,7 @@ pub fn run(
                 flatten_result(
                     storage
                         .send(StorageRequest::RekeyTable {
+                            database: database.clone(),
                             table: table.clone(),
                             keymap,
                         })
@@ -457,6 +501,7 @@ pub fn run(
                 flatten_result(
                     storage
                         .send(StorageRequest::WriteTableMetadata {
+                            database: database.clone(),
                             table,
                             buffer: table_md.serialize(),
                         })
@@ -489,7 +534,7 @@ pub fn run(
                         .collect(),
                 ));
 
-                let mut table_md = retrieve_metadata(&storage, table.clone())?;
+                let mut table_md = retrieve_metadata(&storage, database.clone(), table.clone())?;
                 // Ensure the selected fields aren't part of the key.
                 if table_md.is_primary_key_column(&column) {
                     return Err(Error::Invalid(format!(
@@ -502,7 +547,11 @@ pub fn run(
                 let buffer = table_md.serialize();
                 flatten_result(
                     storage
-                        .send(StorageRequest::WriteTableMetadata { table, buffer })
+                        .send(StorageRequest::WriteTableMetadata {
+                            database: database.clone(),
+                            table,
+                            buffer,
+                        })
                         .recv(),
                 )?;
             }
@@ -537,10 +586,14 @@ fn serialize_pkey(metadata: &Table, record: &Record) -> Option<PrimaryKey> {
         .map(|x| x.serialize())
 }
 
-fn retrieve_metadata(storage: &StorageWorkerSender, table: String) -> Result<Table, Error> {
+fn retrieve_metadata(
+    storage: &StorageWorkerSender,
+    database: String,
+    table: String,
+) -> Result<Table, Error> {
     let metadata_bytes = flatten_result(
         storage
-            .send(StorageRequest::ReadTableMetadata { table })
+            .send(StorageRequest::ReadTableMetadata { database, table })
             .recv(),
     )
     .map(|storage_response| match storage_response {

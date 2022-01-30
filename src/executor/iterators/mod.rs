@@ -22,10 +22,7 @@ pub use select::SelectRecordIterator;
 pub use simple::SimpleRecordIterator;
 pub use union::UnionRecordIterator;
 
-use crate::data::{DataValue, Field};
-
-pub type Record = Vec<DataValue>;
-pub type PrimaryKey = Vec<u8>;
+use crate::data::{Field, PrimaryKey, Record};
 
 /// The `RecordIterator` trait provides the interface for retrieving records
 /// from some table.

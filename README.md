@@ -4,7 +4,7 @@
 
 Progress: 
 ```
-[==========================o------------]
+[============================bbo----------]
 ```
 
 1. ☑ Queries are a subset of the ANSI SQL Standard.

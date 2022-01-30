@@ -1,6 +1,6 @@
 use super::RecordIterator;
-use crate::data::{deserialize_field_values, Field};
-use crate::executor::iterators::{PrimaryKey, Record, UniversalRecordIterator};
+use crate::data::{deserialize_field_values, Field, PrimaryKey, Record};
+use crate::executor::iterators::UniversalRecordIterator;
 use crate::storage::StorageRequest::{ReadFirstRecord, ReadRecord};
 use crate::storage::{StorageReceiver, StorageRequest, StorageResponse, StorageWorkerSender};
 use std::fmt::{Debug, Formatter};
@@ -12,6 +12,7 @@ use std::fmt::{Debug, Formatter};
 pub struct ReadRecordIterator {
     requester: StorageWorkerSender,
     receiver: StorageReceiver,
+    database: String,
     table: String,
     fields: Vec<Field>,
     cur_key: Option<PrimaryKey>,
@@ -20,13 +21,16 @@ pub struct ReadRecordIterator {
 impl Clone for ReadRecordIterator {
     fn clone(&self) -> Self {
         Self {
+            database: self.database.clone(),
             requester: self.requester.clone(),
             receiver: self.requester.send(match &self.cur_key {
                 Some(key) => ReadRecord {
+                    database: self.database.clone(),
                     table: self.table.clone(),
                     key: key.clone(),
                 },
                 None => ReadFirstRecord {
+                    database: self.database.clone(),
                     table: self.table.clone(),
                 },
             }),
@@ -57,14 +61,21 @@ impl From<ReadRecordIterator> for UniversalRecordIterator {
 }
 
 impl ReadRecordIterator {
-    pub fn create(requester: StorageWorkerSender, table: String, fields: Vec<Field>) -> Self {
+    pub fn create(
+        requester: StorageWorkerSender,
+        database: String,
+        table: String,
+        fields: Vec<Field>,
+    ) -> Self {
         // Prepare to start receiving records.
         let receiver = requester.send(StorageRequest::ReadFirstRecord {
+            database: database.clone(),
             table: table.clone(),
         });
         Self {
             requester,
             receiver,
+            database,
             table,
             fields,
             cur_key: None,
@@ -91,6 +102,7 @@ impl Iterator for ReadRecordIterator {
 
         // Queue the next record. We'll retrieve it if we need it.
         self.receiver = self.requester.send(StorageRequest::ReadNextRecord {
+            database: self.database.clone(),
             table: self.table.clone(),
             key: key.clone(),
         });
@@ -103,6 +115,7 @@ impl RecordIterator for ReadRecordIterator {
     fn restart(&mut self) {
         self.cur_key = None;
         self.receiver = self.requester.send(StorageRequest::ReadFirstRecord {
+            database: self.database.clone(),
             table: self.table.clone(),
         });
     }

@@ -1,8 +1,7 @@
 use super::RecordIterator;
 use super::UniversalRecordIterator;
-use crate::data::{Expression, Field};
+use crate::data::{Expression, Field, PrimaryKey, Record};
 use crate::executor::algebra::check_filters;
-use crate::executor::iterators::{PrimaryKey, Record};
 
 /// The `AntijoinRecordIterator` takes all of the `left` records at the intersection
 /// of `left` and `right` for which no record matches `expression`.
