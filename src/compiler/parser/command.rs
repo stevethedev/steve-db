@@ -55,6 +55,7 @@ pub enum Droppable {
 #[derive(Debug, PartialEq)]
 pub enum Alterable {
     Table(String, TableAlteration),
+    Role(String, RoleAlteration),
 }
 
 #[derive(Debug, PartialEq)]
@@ -65,6 +66,12 @@ pub enum TableAlteration {
     AddColumn(Field),
     AlterColumn { column: String, field: Field },
     DropColumn(String),
+}
+
+#[derive(Debug, PartialEq)]
+pub enum RoleAlteration {
+    RenameRole { name: String },
+    ChangePassword { password: String },
 }
 
 #[derive(Debug, PartialEq)]

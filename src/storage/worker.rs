@@ -7,10 +7,28 @@ use std::sync::{Arc, RwLock};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum StorageRequest {
+    CreateRole {
+        role: String,
+        password: String,
+    },
+    ShowRoles,
+    DropRole {
+        role: String,
+    },
+
+    ChangeRoleName {
+        role: String,
+        name: String,
+    },
+    ChangeRolePassword {
+        role: String,
+        password: String,
+    },
     CheckRolePassword {
         role: String,
         password: String,
     },
+
     CheckDatabaseAccess {
         database: String,
         role: String,
@@ -132,6 +150,26 @@ pub fn start_workers(
         };
 
         match request {
+            StorageRequest::CreateRole { role, password } => sm
+                .create_role(&role, &password)
+                .map(|_| StorageResponse::Success),
+
+            StorageRequest::ShowRoles => sm
+                .list_roles()
+                .map(|roles| StorageResponse::Bytes(roles.serialize())),
+
+            StorageRequest::DropRole { role } => {
+                sm.drop_role(&role).map(|_| StorageResponse::Success)
+            }
+
+            StorageRequest::ChangeRoleName { role, name } => sm
+                .change_role_name(&role, &name)
+                .map(|_| StorageResponse::Success),
+
+            StorageRequest::ChangeRolePassword { role, password } => sm
+                .change_role_password(&role, &password)
+                .map(|_| StorageResponse::Success),
+
             StorageRequest::CheckRolePassword { role, password } => {
                 sm.check_role_password(&role, &password).map(|val| {
                     if val {

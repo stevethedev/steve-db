@@ -67,6 +67,70 @@ impl RoleManager for MemoryManager {
             &role_mgr.get(&username.to_string()).unwrap_or_default(),
         ))
     }
+
+    fn create_role(&mut self, username: &str, password: &str) -> Result<()> {
+        let mut role_mgr = self.get_role_mgr();
+        let pass_hash = crate::crypto::password_hash(password);
+        let username = username.to_string();
+
+        if !role_mgr.has(&username) {
+            role_mgr.set(username, pass_hash);
+        }
+
+        self.save_role_mgr(role_mgr)?;
+
+        Ok(())
+    }
+
+    fn change_role_name(&mut self, username: &str, name: &str) -> Result<()> {
+        let mut role_mgr = self.get_role_mgr();
+        let username = username.to_string();
+        if role_mgr.has(&username) {
+            role_mgr.rekey(&username, name.to_string());
+        }
+        self.save_role_mgr(role_mgr)?;
+
+        Ok(())
+    }
+
+    fn change_role_password(&mut self, username: &str, password: &str) -> Result<()> {
+        let mut role_mgr = self.get_role_mgr();
+        let pass_hash = crate::crypto::password_hash(password);
+        let username = username.to_string();
+
+        if role_mgr.has(&username) {
+            role_mgr.set(username, pass_hash);
+        }
+
+        self.save_role_mgr(role_mgr)?;
+
+        Ok(())
+    }
+
+    fn list_roles(&self) -> Result<Vec<String>> {
+        let role_mgr = self.get_role_mgr();
+        let mut result = vec![];
+
+        let (first, _) = match role_mgr.get_first() {
+            Some(x) => x,
+            None => return Ok(result),
+        };
+
+        result.push(first);
+
+        while let Some((role, _)) = role_mgr.get_next(result.last().unwrap()) {
+            result.push(role);
+        }
+
+        Ok(result)
+    }
+
+    fn drop_role(&mut self, username: &str) -> Result<()> {
+        let mut role_mgr = self.get_role_mgr();
+        role_mgr.delete(&username.to_string());
+        self.save_role_mgr(role_mgr)?;
+        Ok(())
+    }
 }
 
 impl DatabaseManager for MemoryManager {

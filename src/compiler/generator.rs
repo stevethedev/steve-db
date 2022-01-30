@@ -1,5 +1,5 @@
 use super::parser::{Command, Creatable, Showable};
-use crate::compiler::parser::{Alterable, Droppable, Joinable, TableAlteration};
+use crate::compiler::parser::{Alterable, Droppable, Joinable, RoleAlteration, TableAlteration};
 use crate::data::{DataValue, Expression, Instruction, Operand, SimpleExpression};
 use crate::serdes::Serializable;
 
@@ -14,6 +14,15 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
     for command in commands {
         // Every command should leave behind an empty stack and one value on the accumulator.
         match command {
+            Command::Create(Creatable::Role(role)) => instructions.push(Instruction::CreateRole {
+                role: role.name().to_string(),
+                password: role.password().unwrap_or_default().to_string(),
+            }),
+            Command::Show(Showable::Role) => instructions.push(Instruction::ShowRoles),
+            Command::Drop(Droppable::Role(role)) => {
+                instructions.push(Instruction::DropRole { role })
+            }
+
             Command::Create(Creatable::Database(database)) => {
                 instructions.push(Instruction::CreateDatabase {
                     database: database.name().to_string(),
@@ -268,6 +277,14 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
             }
 
             Command::Alter(alterable) => match alterable {
+                Alterable::Role(role, alteration) => match alteration {
+                    RoleAlteration::RenameRole { name } => {
+                        instructions.push(Instruction::RenameRole { role, name })
+                    }
+                    RoleAlteration::ChangePassword { password } => {
+                        instructions.push(Instruction::ChangeRolePassword { role, password })
+                    }
+                },
                 Alterable::Table(table, alteration) => match alteration {
                     TableAlteration::RenameTable { name } => {
                         instructions.push(Instruction::RenameTable { table, name });

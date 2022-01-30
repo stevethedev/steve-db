@@ -1,5 +1,5 @@
 use crate::data::{
-    serialize_field_values, DataValue, Field, Instruction, PrimaryKey, Record, Table,
+    serialize_field_values, DataType, DataValue, Field, Instruction, PrimaryKey, Record, Table,
 };
 use crate::executor::iterators::{
     AntijoinRecordIterator, CartesianRecordIterator, DeleteRecordIterator, OverwriteRecordIterator,
@@ -36,6 +36,52 @@ pub fn run(
 
     for instr in instructions {
         match instr {
+            Instruction::ShowRoles => {
+                let roles = flatten_result(storage.send(StorageRequest::ShowRoles).recv()).map(
+                    |roles| match roles {
+                        StorageResponse::Bytes(bytes) => bytes,
+                        _ => vec![],
+                    },
+                )?;
+
+                let roles = Vec::<String>::deserialize(&roles)
+                    .unwrap()
+                    .into_iter()
+                    .map(|role| (None, vec![DataValue::String(role)]))
+                    .collect();
+                let fields = vec![Field::create("Role".to_string(), DataType::Char(250))];
+
+                proc = proc.put(SimpleRecordIterator::create(fields, roles));
+            }
+            Instruction::ShowRole { role } => {
+                unimplemented!()
+            }
+            Instruction::CreateRole { role, password } => {
+                flatten_result(
+                    storage
+                        .send(StorageRequest::CreateRole { role, password })
+                        .recv(),
+                )?;
+            }
+            Instruction::RenameRole { role, name } => {
+                flatten_result(
+                    storage
+                        .send(StorageRequest::ChangeRoleName { role, name })
+                        .recv(),
+                )?;
+            }
+            Instruction::ChangeRolePassword { role, password } => {
+                flatten_result(
+                    storage
+                        .send(StorageRequest::ChangeRolePassword { role, password })
+                        .recv(),
+                )?;
+            }
+
+            Instruction::DropRole { role } => {
+                flatten_result(storage.send(StorageRequest::DropRole { role }).recv())?;
+            }
+
             Instruction::Push => {
                 proc = proc.push();
             }

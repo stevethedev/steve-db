@@ -13,9 +13,13 @@ impl Role {
         Self { name, password }
     }
 
-    // pub fn name(&self) -> &str {
-    //     self.name.as_str()
-    // }
+    pub fn name(&self) -> &str {
+        self.name.as_str()
+    }
+
+    pub fn password(&self) -> Option<&str> {
+        self.password.as_deref()
+    }
 }
 
 impl Serializable for Role {

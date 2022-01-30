@@ -2,6 +2,26 @@ use crate::data::{DataValue, Expression, Field};
 
 #[derive(Debug, PartialEq)]
 pub enum Instruction {
+    ShowRoles,
+    ShowRole {
+        role: String,
+    },
+    CreateRole {
+        role: String,
+        password: String,
+    },
+    DropRole {
+        role: String,
+    },
+    RenameRole {
+        role: String,
+        name: String,
+    },
+    ChangeRolePassword {
+        role: String,
+        password: String,
+    },
+
     ShowDatabases,
     ShowDatabase {
         database: String,

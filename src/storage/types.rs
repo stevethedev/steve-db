@@ -21,6 +21,12 @@ pub trait RoleManager {
     fn save_role_mgr(&mut self, role_mgr: Self::RoleIndex) -> Result<()>;
 
     fn check_role_password(&self, username: &str, password: &str) -> Result<bool>;
+    fn change_role_password(&mut self, username: &str, password: &str) -> Result<()>;
+    fn change_role_name(&mut self, username: &str, name: &str) -> Result<()>;
+
+    fn create_role(&mut self, username: &str, password: &str) -> Result<()>;
+    fn list_roles(&self) -> Result<Vec<String>>;
+    fn drop_role(&mut self, username: &str) -> Result<()>;
 }
 
 /// The `DatabaseManager` trait defines the interface for managing databases in storage.

@@ -6,6 +6,7 @@ mod create_table;
 mod delete_from;
 mod error;
 mod insert_into;
+mod parse_alter_role;
 mod parse_expression;
 mod parse_field;
 mod parse_primary_key;
@@ -15,7 +16,7 @@ mod update_table;
 mod util;
 
 pub use self::command::{
-    Alterable, Command, Creatable, Droppable, Joinable, Showable, TableAlteration,
+    Alterable, Command, Creatable, Droppable, Joinable, RoleAlteration, Showable, TableAlteration,
 };
 use self::{
     alter_table::parse_alter_table,
@@ -25,6 +26,7 @@ use self::{
     delete_from::parse_delete,
     error::{Error, Result},
     insert_into::parse_insert,
+    parse_alter_role::parse_alter_role,
     select_from::parse_select,
     update_table::parse_update,
     util::{expect_token, next_token},
@@ -134,6 +136,7 @@ where
 {
     match expect_reserved_token(tokens)? {
         Reserved::Table => parse_alter_table(tokens),
+        Reserved::Role => parse_alter_role(tokens),
         _ => unimplemented!(),
     }
 }
