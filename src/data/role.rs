@@ -1,30 +1,66 @@
 use crate::serdes::{create_buffer, BufBuilder, BufReader, Deserializable, Error, Serializable};
 
 /// Represents a user within the database.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Role {
+    /// The role's name.
     name: String,
-    // This will be converted to a hash at some point.
-    password: Option<String>,
+
+    /// The role's password, hashed.
+    password: Vec<u8>,
+
+    /// Indicates that the user should bypass all permission-checks.
+    is_superuser: bool,
 }
 
 impl Role {
-    pub fn create(name: String, password: Option<String>) -> Self {
-        Self { name, password }
+    pub fn create(name: String, password: Vec<u8>) -> Self {
+        Self {
+            name,
+            password,
+            is_superuser: false,
+        }
     }
 
+    pub fn create_superuser(name: String, password: Vec<u8>) -> Self {
+        Self {
+            name,
+            password,
+            is_superuser: true,
+        }
+    }
+
+    /// Retrieve the role's
     pub fn name(&self) -> &str {
         self.name.as_str()
     }
 
-    pub fn password(&self) -> Option<&str> {
-        self.password.as_deref()
+    pub fn set_name(&mut self, name: String) {
+        self.name = name;
+    }
+
+    pub fn password(&self) -> &[u8] {
+        &self.password
+    }
+
+    pub fn set_password(&mut self, password: Vec<u8>) {
+        self.password = password;
+    }
+
+    pub fn is_superuser(&self) -> bool {
+        self.is_superuser
+    }
+
+    pub fn set_is_superuser(&mut self, is_superuser: bool) {
+        self.is_superuser = is_superuser;
     }
 }
 
 impl Serializable for Role {
     fn serialize_len(&self) -> usize {
-        self.name.serialize_len() + self.password.serialize_len()
+        self.name.serialize_len()
+            + self.password.serialize_len()
+            + self.is_superuser.serialize_len()
     }
 
     fn serialize(&self) -> Vec<u8> {
@@ -38,6 +74,7 @@ impl Serializable for Role {
         Ok(BufBuilder::using(target)
             .put(&self.name)?
             .put(&self.password)?
+            .put(&self.is_superuser)?
             .cursor())
     }
 }
@@ -48,13 +85,15 @@ impl Deserializable for Role {
         Ok(Self {
             name: reader.read()?,
             password: reader.read()?,
+            is_superuser: reader.read()?,
         })
     }
 
     fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
         BufReader::using(buffer)
             .read_into(&mut self.name)?
-            .read_into(&mut self.password)?;
+            .read_into(&mut self.password)?
+            .read_into(&mut self.is_superuser)?;
         Ok(())
     }
 }

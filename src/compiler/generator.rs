@@ -14,10 +14,9 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
     for command in commands {
         // Every command should leave behind an empty stack and one value on the accumulator.
         match command {
-            Command::Create(Creatable::Role(role)) => instructions.push(Instruction::CreateRole {
-                role: role.name().to_string(),
-                password: role.password().unwrap_or_default().to_string(),
-            }),
+            Command::Create(Creatable::Role { role }) => {
+                instructions.push(Instruction::CreateRole { role })
+            }
             Command::Show(Showable::Role) => instructions.push(Instruction::ShowRoles),
             Command::Drop(Droppable::Role(role)) => {
                 instructions.push(Instruction::DropRole { role })
@@ -321,8 +320,6 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                     }
                 },
             },
-
-            _ => unimplemented!(),
         }
     }
 

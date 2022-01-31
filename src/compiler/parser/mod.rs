@@ -146,6 +146,7 @@ mod tests {
     use super::*;
     use crate::compiler::lexer::{Literal, Reserved};
     use crate::compiler::parser::command::Creatable;
+    use crate::crypto::password_hash;
     use crate::data::{DataType, Database, Field, Identifier, Role, Table};
 
     #[test]
@@ -194,7 +195,9 @@ mod tests {
             Token::Identifier(Identifier::Simple(String::from("dbrole"))),
             Token::Semicolon,
         ];
-        let expected = Command::Create(Creatable::Role(Role::create(String::from("dbrole"), None)));
+        let expected = Command::Create(Creatable::Role {
+            role: Role::create(String::from("dbrole"), password_hash("")),
+        });
 
         let actual = parse(tokens);
 
@@ -211,10 +214,9 @@ mod tests {
             Token::Literal(Literal::from("pass")),
             Token::Semicolon,
         ];
-        let expected = Command::Create(Creatable::Role(Role::create(
-            String::from("dbrole"),
-            Some(String::from("pass")),
-        )));
+        let expected = Command::Create(Creatable::Role {
+            role: Role::create(String::from("dbrole"), password_hash("pass")),
+        });
 
         let actual = parse(tokens);
 

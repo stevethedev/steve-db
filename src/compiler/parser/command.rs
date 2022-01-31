@@ -34,7 +34,7 @@ pub enum Command {
 #[derive(Debug, PartialEq)]
 pub enum Creatable {
     Database(Database),
-    Role(Role),
+    Role { role: Role },
     Table { table: Table },
 }
 
@@ -91,7 +91,7 @@ impl From<Creatable> for Command {
 
 impl From<Role> for Creatable {
     fn from(role: Role) -> Self {
-        Creatable::Role(role)
+        Creatable::Role { role }
     }
 }
 

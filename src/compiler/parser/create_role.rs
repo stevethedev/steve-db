@@ -4,6 +4,7 @@ use crate::compiler::parser::util::{
     expect_literal_string, expect_simple_identifier, expect_token, take_if_token,
 };
 use crate::compiler::{Reserved, Token};
+use crate::crypto::password_hash;
 use crate::data::Role;
 use std::iter::Peekable;
 
@@ -17,9 +18,14 @@ where
     } else {
         None
     };
+
+    let role = Role::create(name, password_hash(&password.unwrap_or_default()));
+
+    // if take_if_token(tokens, Reserved::Superuser.into()) {
+    //     role.set_is_superuser(true);
+    // }
+
     expect_token(tokens, Token::Semicolon)?;
 
-    let create_role = Role::create(name, password);
-
-    Ok(Command::Create(Creatable::Role(create_role)))
+    Ok(Command::Create(Creatable::Role { role }))
 }

@@ -50,8 +50,6 @@ fn run_query(
     database: String,
     query_string: String,
 ) -> Result<(Vec<Field>, Vec<Record>), String> {
-    // TODO: Incorporate explicit database references into every level of this project.
-    println!("RUNNING A COMMAND ON {} FOR {}", database, role);
     let instructions = match compiler::compile(query_string) {
         Ok(instr) => instr,
         Err(err) => {
@@ -59,7 +57,7 @@ fn run_query(
         }
     };
 
-    match executor::run(storage, database, instructions) {
+    match executor::run(storage, role, database, instructions) {
         Ok(Some((fields, values))) => Ok((fields, values)),
         Ok(None) => Ok((vec![], vec![])),
         Err(err) => Err(format!("{:?}", err)),

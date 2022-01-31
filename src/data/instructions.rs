@@ -1,4 +1,4 @@
-use crate::data::{DataValue, Expression, Field};
+use crate::data::{DataValue, Expression, Field, Role};
 
 #[derive(Debug, PartialEq)]
 pub enum Instruction {
@@ -7,8 +7,7 @@ pub enum Instruction {
         role: String,
     },
     CreateRole {
-        role: String,
-        password: String,
+        role: Role,
     },
     DropRole {
         role: String,

@@ -1,4 +1,4 @@
-use crate::data::PrimaryKey;
+use crate::data::{Permission, PrimaryKey, Role};
 use crate::serdes::Serializable;
 use crate::storage::{Error, Result, StorageManager};
 use crate::worker::{manage, WorkerSender};
@@ -7,9 +7,27 @@ use std::sync::{Arc, RwLock};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum StorageRequest {
-    CreateRole {
+    GetRoleIsSuperuser {
         role: String,
-        password: String,
+    },
+    GetRolePermission {
+        role: String,
+    },
+    GetDatabasePermission {
+        role: String,
+    },
+    GetTablePermission {
+        role: String,
+        database: String,
+    },
+    GetRecordPermission {
+        role: String,
+        database: String,
+        table: String,
+    },
+
+    CreateRole {
+        role: Role,
     },
     ShowRoles,
     DropRole {
@@ -114,6 +132,7 @@ pub enum StorageResponse {
     Failure,
     Empty,
     Record { key: PrimaryKey, bytes: Vec<u8> },
+    Permissions { permissions: Permission },
 }
 
 pub type StorageReceiver = Receiver<Result<StorageResponse>>;
@@ -150,9 +169,51 @@ pub fn start_workers(
         };
 
         match request {
-            StorageRequest::CreateRole { role, password } => sm
-                .create_role(&role, &password)
-                .map(|_| StorageResponse::Success),
+            StorageRequest::GetRoleIsSuperuser { role } => {
+                sm.get_role(&role).ok_or(Error::Read).map(|(_, role)| {
+                    if role.is_superuser() {
+                        StorageResponse::Success
+                    } else {
+                        StorageResponse::Failure
+                    }
+                })
+            }
+            StorageRequest::GetRolePermission { role } => {
+                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Read)?;
+                Ok(StorageResponse::Permissions {
+                    permissions: sm.get_role_permissions(role_id),
+                })
+            }
+            StorageRequest::GetDatabasePermission { role } => {
+                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Read)?;
+                Ok(StorageResponse::Permissions {
+                    permissions: sm.get_db_permissions(role_id),
+                })
+            }
+            StorageRequest::GetTablePermission { role, database } => {
+                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Read)?;
+                let db_id = sm.get_database_id(&database).ok_or(Error::Read)?;
+                Ok(StorageResponse::Permissions {
+                    permissions: sm.get_global_table_permissions(role_id)
+                        | sm.get_table_permissions(role_id, db_id),
+                })
+            }
+            StorageRequest::GetRecordPermission {
+                role,
+                database,
+                table,
+            } => {
+                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Read)?;
+                let db_id = sm.get_database_id(&database).ok_or(Error::Read)?;
+                let table_id = sm.get_table_id(&table).ok_or(Error::Read)?;
+                Ok(StorageResponse::Permissions {
+                    permissions: sm.get_record_crud(role_id, db_id, table_id),
+                })
+            }
+
+            StorageRequest::CreateRole { role } => {
+                sm.create_role(role).map(|_| StorageResponse::Success)
+            }
 
             StorageRequest::ShowRoles => sm
                 .list_roles()
