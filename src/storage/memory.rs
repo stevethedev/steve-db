@@ -372,8 +372,7 @@ impl DatabaseManager for MemoryManager {
         if db_mgr.has(&database.to_string()) {
             return Err(Error::Index);
         }
-        // TODO: Increment this value based on how many values are in the structure.
-        db_mgr.set(database.to_string(), 0);
+        db_mgr.set(database.to_string(), self.generate_database_id());
         self.save_db_mgr(db_mgr)?;
         self.write_pseudo_file(&format!("<root>/{}/meta", database), buffer)?;
         Ok(())
