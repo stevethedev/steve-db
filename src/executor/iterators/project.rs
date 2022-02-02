@@ -73,12 +73,12 @@ impl Iterator for ProjectRecordIterator {
 }
 
 impl RecordIterator for ProjectRecordIterator {
-    fn restart(&mut self) {
-        self.source.restart();
-    }
-
     fn fields(&self) -> &[Field] {
         self.fields.as_slice()
+    }
+
+    fn restart(&mut self) {
+        self.source.restart();
     }
 }
 

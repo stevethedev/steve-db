@@ -42,12 +42,12 @@ impl Iterator for SimpleRecordIterator {
 }
 
 impl RecordIterator for SimpleRecordIterator {
-    fn restart(&mut self) {
-        self.cursor = 0;
-    }
-
     fn fields(&self) -> &[Field] {
         self.fields.as_slice()
+    }
+
+    fn restart(&mut self) {
+        self.cursor = 0;
     }
 }
 

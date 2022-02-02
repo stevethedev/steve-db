@@ -47,12 +47,12 @@ impl Iterator for SelectRecordIterator {
 }
 
 impl RecordIterator for SelectRecordIterator {
-    fn restart(&mut self) {
-        self.target.restart()
-    }
-
     fn fields(&self) -> &[Field] {
         self.target.fields()
+    }
+
+    fn restart(&mut self) {
+        self.target.restart()
     }
 }
 

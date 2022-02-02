@@ -75,13 +75,13 @@ impl Iterator for DifferenceRecordIterator {
 }
 
 impl RecordIterator for DifferenceRecordIterator {
+    fn fields(&self) -> &[Field] {
+        self.fields.as_slice()
+    }
+
     fn restart(&mut self) {
         self.left.restart();
         self.right.restart();
-    }
-
-    fn fields(&self) -> &[Field] {
-        self.fields.as_slice()
     }
 }
 

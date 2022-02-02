@@ -45,15 +45,15 @@ where
     TKey: std::cmp::Ord + Serializable + Deserializable + std::fmt::Debug,
     TValue: Serializable + Deserializable + Clone + std::fmt::Debug,
 {
-    fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
-        BufReader::using(buffer).read_into(&mut self.inner)?;
-        Ok(())
-    }
-
     fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
         Ok(Self {
             inner: BufReader::using(buffer).read()?,
         })
+    }
+
+    fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
+        BufReader::using(buffer).read_into(&mut self.inner)?;
+        Ok(())
     }
 }
 
@@ -62,25 +62,6 @@ where
     TKey: std::cmp::Ord + Serializable + Deserializable + Clone + std::fmt::Debug,
     TValue: Serializable + Deserializable + Clone + std::fmt::Debug,
 {
-    /// Pushes the deleted element to the back of the list, and then removes it.
-    fn delete(&mut self, key: &TKey) -> Option<(TKey, TValue)> {
-        self.inner.sort_by(|a, b| {
-            if a.0 == *key {
-                std::cmp::Ordering::Greater
-            } else if b.0 == *key {
-                std::cmp::Ordering::Less
-            } else {
-                a.0.cmp(&b.0)
-            }
-        });
-        let found = self.inner.last()?;
-        if found.0 == *key {
-            self.inner.pop()
-        } else {
-            None
-        }
-    }
-
     fn has(&self, key: &TKey) -> bool {
         self.get(key).is_some()
     }
@@ -110,6 +91,25 @@ where
                 None
             }
         })
+    }
+
+    /// Pushes the deleted element to the back of the list, and then removes it.
+    fn delete(&mut self, key: &TKey) -> Option<(TKey, TValue)> {
+        self.inner.sort_by(|a, b| {
+            if a.0 == *key {
+                std::cmp::Ordering::Greater
+            } else if b.0 == *key {
+                std::cmp::Ordering::Less
+            } else {
+                a.0.cmp(&b.0)
+            }
+        });
+        let found = self.inner.last()?;
+        if found.0 == *key {
+            self.inner.pop()
+        } else {
+            None
+        }
     }
 
     fn get_first(&self) -> Option<(TKey, TValue)> {

@@ -70,12 +70,12 @@ impl Iterator for OverwriteRecordIterator {
 }
 
 impl RecordIterator for OverwriteRecordIterator {
-    fn restart(&mut self) {
-        self.source.restart()
-    }
-
     fn fields(&self) -> &[Field] {
         self.source.fields()
+    }
+
+    fn restart(&mut self) {
+        self.source.restart()
     }
 }
 

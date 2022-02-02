@@ -62,13 +62,13 @@ impl Iterator for AntijoinRecordIterator {
 }
 
 impl RecordIterator for AntijoinRecordIterator {
+    fn fields(&self) -> &[Field] {
+        self.left.fields()
+    }
+
     fn restart(&mut self) {
         self.left.restart();
         self.right.restart();
-    }
-
-    fn fields(&self) -> &[Field] {
-        self.left.fields()
     }
 }
 

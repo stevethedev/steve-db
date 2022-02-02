@@ -60,14 +60,14 @@ impl Iterator for CartesianRecordIterator {
 }
 
 impl RecordIterator for CartesianRecordIterator {
+    fn fields(&self) -> &[Field] {
+        self.fields.as_slice()
+    }
+
     fn restart(&mut self) {
         self.left.restart();
         self.right.restart();
         self.cur_lhs = self.left.next().map(|(_, x)| x);
-    }
-
-    fn fields(&self) -> &[Field] {
-        self.fields.as_slice()
     }
 }
 

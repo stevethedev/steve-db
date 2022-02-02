@@ -346,6 +346,23 @@ impl RoleManager for MemoryManager {
         Ok(())
     }
 
+    fn set_superuser(&mut self, role: &str, is_superuser: bool) -> Result<()> {
+        let mut role_mgr = self.get_role_mgr();
+
+        let (idx, role) = match self.get_role(role) {
+            Some(x) => x,
+            None => return Ok(()),
+        };
+
+        let mut role = role;
+        role.set_is_superuser(is_superuser);
+        role_mgr.set(idx, role.serialize());
+
+        self.save_role_mgr(role_mgr)?;
+
+        Ok(())
+    }
+
     fn create_role(&mut self, role: Role) -> Result<()> {
         let mut role_mgr = self.get_role_mgr();
 
@@ -374,23 +391,6 @@ impl RoleManager for MemoryManager {
             role_mgr.delete(&idx);
             self.save_role_mgr(role_mgr)?;
         }
-
-        Ok(())
-    }
-
-    fn set_superuser(&mut self, role: &str, is_superuser: bool) -> Result<()> {
-        let mut role_mgr = self.get_role_mgr();
-
-        let (idx, role) = match self.get_role(role) {
-            Some(x) => x,
-            None => return Ok(()),
-        };
-
-        let mut role = role;
-        role.set_is_superuser(is_superuser);
-        role_mgr.set(idx, role.serialize());
-
-        self.save_role_mgr(role_mgr)?;
 
         Ok(())
     }
@@ -532,15 +532,7 @@ impl TableManager for MemoryManager {
 
     fn read_table_md(&mut self, database: &str, table: &str) -> Result<Vec<u8>> {
         let db_id = self.get_database_id(database).ok_or(Error::Read)?;
-        println!("DATABASE ID {}", db_id);
-        println!(
-            "A {}, {}, {:?}",
-            database,
-            table,
-            self.get_table_id(database, table)
-        );
         let table_id = self.get_table_id(database, table).ok_or(Error::Read)?;
-        println!("TABLE ID {}", table_id);
         self.open_pseudo_file(format!("<root>/{}/{}/meta", db_id, table_id))
     }
 
@@ -574,39 +566,13 @@ impl TableManager for MemoryManager {
     }
 
     fn move_table(&mut self, database: &str, table: &str, to: &str) -> Result<()> {
-        let db_id = self.get_database_id(database).ok_or(Error::Read)?;
-        let table_id = self.get_table_id(database, table).ok_or(Error::Read)?;
-
-        if self
-            .storage
-            .contains_key(&format!("<root>/{}/{}/meta", db_id, to))
-        {
-            return Err(Error::Write);
+        if self.get_table_id(database, to).is_some() {
+            return Err(Error::Index);
         }
 
-        if let Some(metadata) = self
-            .storage
-            .remove(&format!("<root>/{}/{}/meta", db_id, table_id))
-        {
-            self.storage
-                .insert(format!("<root>/{}/{}/meta", db_id, to), metadata);
-        }
-
-        if let Some(index) = self
-            .storage
-            .remove(&format!("<root>/{}/{}/index", db_id, table_id))
-        {
-            self.storage
-                .insert(format!("<root>/{}/{}/index", db_id, to), index);
-        }
-
-        if let Some(data) = self
-            .storage
-            .remove(&format!("<root>/{}/{}/data", db_id, table_id))
-        {
-            self.storage
-                .insert(format!("<root>/{}/{}/data", db_id, to), data);
-        }
+        let mut mgr = self.get_table_mgr(database)?;
+        mgr.rekey(&table.to_string(), to.to_string());
+        self.save_table_mgr(database, mgr)?;
 
         Ok(())
     }
@@ -779,13 +745,6 @@ impl RecordManager for MemoryManager {
         self.read_record_bytes(database, table, read_location, read_len)
     }
 
-    fn delete_record(&mut self, database: &str, table: &str, key: &IndexKey) -> Result<()> {
-        let mut index_mgr = self.get_index_mgr(database, table);
-        index_mgr.delete(key);
-        self.save_index_mgr(database, table, index_mgr)?;
-        Ok(())
-    }
-
     fn update_record(
         &mut self,
         database: &str,
@@ -824,6 +783,13 @@ impl RecordManager for MemoryManager {
 
         self.save_index_mgr(database, table, index_mgr)?;
 
+        Ok(())
+    }
+
+    fn delete_record(&mut self, database: &str, table: &str, key: &IndexKey) -> Result<()> {
+        let mut index_mgr = self.get_index_mgr(database, table);
+        index_mgr.delete(key);
+        self.save_index_mgr(database, table, index_mgr)?;
         Ok(())
     }
 }

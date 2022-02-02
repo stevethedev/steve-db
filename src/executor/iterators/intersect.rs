@@ -67,13 +67,13 @@ impl Iterator for IntersectRecordIterator {
 }
 
 impl RecordIterator for IntersectRecordIterator {
+    fn fields(&self) -> &[Field] {
+        self.fields.as_slice()
+    }
+
     fn restart(&mut self) {
         self.left.restart();
         self.right.restart();
-    }
-
-    fn fields(&self) -> &[Field] {
-        self.fields.as_slice()
     }
 }
 

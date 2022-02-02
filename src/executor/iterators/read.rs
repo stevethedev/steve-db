@@ -112,16 +112,16 @@ impl Iterator for ReadRecordIterator {
 }
 
 impl RecordIterator for ReadRecordIterator {
+    fn fields(&self) -> &[Field] {
+        self.fields.as_slice()
+    }
+
     fn restart(&mut self) {
         self.cur_key = None;
         self.receiver = self.requester.send(StorageRequest::ReadFirstRecord {
             database: self.database.clone(),
             table: self.table.clone(),
         });
-    }
-
-    fn fields(&self) -> &[Field] {
-        self.fields.as_slice()
     }
 }
 //

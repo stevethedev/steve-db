@@ -64,13 +64,13 @@ impl Iterator for UnionRecordIterator {
 }
 
 impl RecordIterator for UnionRecordIterator {
+    fn fields(&self) -> &[Field] {
+        self.fields.as_slice()
+    }
+
     fn restart(&mut self) {
         self.first.restart();
         self.last.restart();
-    }
-
-    fn fields(&self) -> &[Field] {
-        self.fields.as_slice()
     }
 }
 

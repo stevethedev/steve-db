@@ -79,12 +79,12 @@ impl Iterator for DeleteRecordIterator {
 }
 
 impl RecordIterator for DeleteRecordIterator {
-    fn restart(&mut self) {
-        self.source.restart();
-    }
-
     fn fields(&self) -> &[Field] {
         self.source.fields()
+    }
+
+    fn restart(&mut self) {
+        self.source.restart();
     }
 }
 //
