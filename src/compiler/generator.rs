@@ -16,12 +16,16 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
     for command in commands {
         // Every command should leave behind an empty stack and one value on the accumulator.
         match command {
-            Command::GrantPermission {
+            Command::AlterPermission {
                 role: role_name,
+                is_grant,
                 permissions,
             } => match permissions {
                 PermissionSet::Superuser => {
-                    instructions.push(Instruction::GrantSuperuser { role: role_name });
+                    instructions.push(Instruction::AlterSuperuser {
+                        is_grant,
+                        role: role_name,
+                    });
                 }
                 PermissionSet::Root {
                     role,
@@ -30,25 +34,29 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                     record,
                 } => {
                     if !role.is_empty() {
-                        instructions.push(Instruction::GrantGlobalRolePermission {
+                        instructions.push(Instruction::AlterGlobalRolePermission {
+                            is_grant,
                             role: role_name.clone(),
                             permission: role,
                         });
                     }
                     if !db.is_empty() {
-                        instructions.push(Instruction::GrantGlobalDbPermission {
+                        instructions.push(Instruction::AlterGlobalDbPermission {
+                            is_grant,
                             role: role_name.clone(),
                             permission: db,
                         });
                     }
                     if !table.is_empty() {
-                        instructions.push(Instruction::GrantGlobalTablePermission {
+                        instructions.push(Instruction::AlterGlobalTablePermission {
+                            is_grant,
                             role: role_name.clone(),
                             permission: table,
                         });
                     }
                     if !record.is_empty() {
-                        instructions.push(Instruction::GrantGlobalRecordPermission {
+                        instructions.push(Instruction::AlterGlobalRecordPermission {
+                            is_grant,
                             role: role_name.clone(),
                             permission: record,
                         });
@@ -61,21 +69,24 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                     record,
                 } => {
                     if !db.is_empty() {
-                        instructions.push(Instruction::GrantLocalDatabasePermission {
+                        instructions.push(Instruction::AlterLocalDatabasePermission {
+                            is_grant,
                             role: role_name.clone(),
                             database: name.clone(),
                             permission: db,
                         });
                     }
                     if !table.is_empty() {
-                        instructions.push(Instruction::GrantDatabaseTablePermission {
+                        instructions.push(Instruction::AlterDatabaseTablePermission {
+                            is_grant,
                             role: role_name.clone(),
                             database: name.clone(),
                             permission: table,
                         });
                     }
                     if !record.is_empty() {
-                        instructions.push(Instruction::GrantDbRecordPermission {
+                        instructions.push(Instruction::AlterDbRecordPermission {
+                            is_grant,
                             role: role_name,
                             database: name,
                             permission: record,
@@ -93,7 +104,8 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                     };
 
                     if !table.is_empty() {
-                        instructions.push(Instruction::GrantLocalTablePermission {
+                        instructions.push(Instruction::AlterLocalTablePermission {
+                            is_grant,
                             role: role_name.clone(),
                             database: name_db.clone(),
                             table: name_table.clone(),
@@ -101,7 +113,8 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                         });
                     }
                     if !record.is_empty() {
-                        instructions.push(Instruction::GrantTableRecordPermission {
+                        instructions.push(Instruction::AlterTableRecordPermission {
+                            is_grant,
                             role: role_name.clone(),
                             database: name_db.clone(),
                             table: name_table.clone(),

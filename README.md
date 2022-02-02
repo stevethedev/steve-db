@@ -8,9 +8,9 @@ Progress:
 ```
 
 1. ☑ Queries are a subset of the ANSI SQL Standard.
-2. ☐ The database can be initialized.
+2. ☑ The database can be initialized.
     1. ☑ Provide the relation's name.
-    2. ☐ Provide authorized users.
+    2. ☑ Provide authorized users.
 3. ☐ The database uses data definitions (SDL).
     1. ☑ Relation names.
     2. ☐ Creation date.
@@ -25,7 +25,8 @@ Progress:
     2. ☑ Field data types (Integer + Char)
     3. ☑ Field length in bytes.
     4. ☐ Field starting position.
-    5. ☐ Whether the field is part of the file.
+    5. ☐ Whether the field is part of the file. 
+    6. ☐ Alter field type.
 5. ☐ The database supports manipulation (DDL).
     1. ☑ Insert tuples.
     2. ☑ Delete tuples.

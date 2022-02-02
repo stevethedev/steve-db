@@ -34,6 +34,7 @@ use self::{
     update_table::parse_update,
     util::{expect_token, next_token},
 };
+use crate::compiler::parser::grant::parse_revoke;
 use crate::compiler::parser::util::{expect_reserved_token, expect_simple_identifier};
 use crate::compiler::{Reserved, Token};
 use std::iter::Peekable;
@@ -67,9 +68,20 @@ where
             Reserved::Delete => parse_delete(tokens),
             Reserved::Alter => parse_alter(tokens),
             Reserved::Grant => parse_grant(tokens),
-            _ => unimplemented!(),
+            Reserved::Revoke => parse_revoke(tokens),
+            token => {
+                return Err(Error::InvalidToken(format!(
+                    "Unexpected token: {:?}",
+                    token
+                )))
+            }
         },
-        x => unimplemented!("{:?}", x),
+        token => {
+            return Err(Error::InvalidToken(format!(
+                "Unexpected token: {:?}",
+                token
+            )))
+        }
     }
 }
 

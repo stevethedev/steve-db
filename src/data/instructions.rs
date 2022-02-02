@@ -2,47 +2,57 @@ use crate::data::{DataValue, Expression, Field, Permission, Role};
 
 #[derive(Debug, PartialEq)]
 pub enum Instruction {
-    GrantSuperuser {
+    AlterSuperuser {
+        is_grant: bool,
         role: String,
     },
-    GrantGlobalRolePermission {
-        role: String,
-        permission: Permission,
-    },
-    GrantGlobalDbPermission {
+    AlterGlobalRolePermission {
+        is_grant: bool,
         role: String,
         permission: Permission,
     },
-    GrantGlobalTablePermission {
+    AlterGlobalDbPermission {
+        is_grant: bool,
         role: String,
         permission: Permission,
     },
-    GrantGlobalRecordPermission {
+    AlterGlobalTablePermission {
+        is_grant: bool,
         role: String,
         permission: Permission,
     },
-    GrantLocalDatabasePermission {
+    AlterGlobalRecordPermission {
+        is_grant: bool,
+        role: String,
+        permission: Permission,
+    },
+    AlterLocalDatabasePermission {
+        is_grant: bool,
         role: String,
         database: String,
         permission: Permission,
     },
-    GrantDatabaseTablePermission {
+    AlterDatabaseTablePermission {
+        is_grant: bool,
         role: String,
         database: String,
         permission: Permission,
     },
-    GrantDbRecordPermission {
+    AlterDbRecordPermission {
+        is_grant: bool,
         role: String,
         database: String,
         permission: Permission,
     },
-    GrantLocalTablePermission {
+    AlterLocalTablePermission {
+        is_grant: bool,
         role: String,
         database: Option<String>,
         table: String,
         permission: Permission,
     },
-    GrantTableRecordPermission {
+    AlterTableRecordPermission {
+        is_grant: bool,
         role: String,
         database: Option<String>,
         table: String,

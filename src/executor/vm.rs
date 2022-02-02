@@ -68,59 +68,92 @@ pub fn run(
             // --------------------------------------------------------------------------------------------------------
             // SUPERUSER CRUD
             // --------------------------------------------------------------------------------------------------------
-            Instruction::GrantSuperuser { role } => {
+            Instruction::AlterSuperuser { is_grant, role } => {
                 ensure_perms!(perm_cache.is_superuser());
                 set_perms!(StorageRequest::SetSuperuser {
                     role,
-                    is_superuser: true,
+                    is_superuser: is_grant,
                 })?;
             }
 
             // --------------------------------------------------------------------------------------------------------
             // GLOBAL PERMISSION CRUD
             // --------------------------------------------------------------------------------------------------------
-            Instruction::GrantGlobalRolePermission { role, permission } => {
+            Instruction::AlterGlobalRolePermission {
+                is_grant,
+                role,
+                permission,
+            } => {
                 ensure_perms!(perm_cache.get_role_permission().grant());
                 let perm =
                     load_perms!(StorageRequest::GetGlobalRolePermission { role: role.clone() })?;
                 set_perms!(StorageRequest::SetGlobalRolePermission {
                     role,
-                    permission: permission + perm,
+                    permission: if is_grant {
+                        permission + perm
+                    } else {
+                        permission - perm
+                    },
                 })?;
             }
-            Instruction::GrantGlobalDbPermission { role, permission } => {
+            Instruction::AlterGlobalDbPermission {
+                is_grant,
+                role,
+                permission,
+            } => {
                 ensure_perms!(perm_cache.get_global_db_permission().grant());
                 let perm = load_perms!(StorageRequest::GetGlobalDatabasePermission {
                     role: role.clone()
                 })?;
                 set_perms!(StorageRequest::SetGlobalDatabasePermission {
                     role,
-                    permission: permission + perm,
+                    permission: if is_grant {
+                        permission + perm
+                    } else {
+                        permission - perm
+                    },
                 })?;
             }
-            Instruction::GrantGlobalTablePermission { role, permission } => {
+            Instruction::AlterGlobalTablePermission {
+                is_grant,
+                role,
+                permission,
+            } => {
                 ensure_perms!(perm_cache.get_global_table_permission().grant());
                 let perm =
                     load_perms!(StorageRequest::GetGlobalTablePermission { role: role.clone() })?;
                 set_perms!(StorageRequest::SetGlobalTablePermission {
                     role,
-                    permission: permission + perm
+                    permission: if is_grant {
+                        permission + perm
+                    } else {
+                        permission - perm
+                    }
                 })?;
             }
-            Instruction::GrantGlobalRecordPermission { role, permission } => {
+            Instruction::AlterGlobalRecordPermission {
+                is_grant,
+                role,
+                permission,
+            } => {
                 ensure_perms!(perm_cache.get_global_record_permission().grant());
                 let perm =
                     load_perms!(StorageRequest::GetGlobalRecordPermission { role: role.clone() })?;
                 set_perms!(StorageRequest::SetGlobalRecordPermission {
                     role,
-                    permission: permission + perm
+                    permission: if is_grant {
+                        permission + perm
+                    } else {
+                        permission - perm
+                    }
                 })?;
             }
 
             // --------------------------------------------------------------------------------------------------------
             // DATABASE PERMISSION CRUD
             // --------------------------------------------------------------------------------------------------------
-            Instruction::GrantLocalDatabasePermission {
+            Instruction::AlterLocalDatabasePermission {
+                is_grant,
                 role,
                 database: db,
                 permission,
@@ -133,10 +166,15 @@ pub fn run(
                 set_perms!(StorageRequest::SetLocalDatabasePermission {
                     role,
                     database: db,
-                    permission: permission + perm
+                    permission: if is_grant {
+                        permission + perm
+                    } else {
+                        permission - perm
+                    }
                 })?;
             }
-            Instruction::GrantDatabaseTablePermission {
+            Instruction::AlterDatabaseTablePermission {
+                is_grant,
                 role,
                 database,
                 permission,
@@ -149,10 +187,15 @@ pub fn run(
                 set_perms!(StorageRequest::SetDbTablePermission {
                     role,
                     database,
-                    permission: permission | perm
+                    permission: if is_grant {
+                        permission + perm
+                    } else {
+                        permission - perm
+                    }
                 })?;
             }
-            Instruction::GrantDbRecordPermission {
+            Instruction::AlterDbRecordPermission {
+                is_grant,
                 role,
                 database,
                 permission,
@@ -165,10 +208,15 @@ pub fn run(
                 set_perms!(StorageRequest::SetDbRecordPermission {
                     role,
                     database,
-                    permission: permission | perm,
+                    permission: if is_grant {
+                        permission + perm
+                    } else {
+                        permission - perm
+                    },
                 })?;
             }
-            Instruction::GrantLocalTablePermission {
+            Instruction::AlterLocalTablePermission {
+                is_grant,
                 role,
                 database: db_opt,
                 table,
@@ -187,10 +235,15 @@ pub fn run(
                     role,
                     database,
                     table,
-                    permission: permission + perms,
+                    permission: if is_grant {
+                        permission + perms
+                    } else {
+                        permission - perms
+                    },
                 })?;
             }
-            Instruction::GrantTableRecordPermission {
+            Instruction::AlterTableRecordPermission {
+                is_grant,
                 role,
                 database: db_opt,
                 table,
@@ -209,7 +262,11 @@ pub fn run(
                     role,
                     database,
                     table,
-                    permission: permission + perms,
+                    permission: if is_grant {
+                        permission + perms
+                    } else {
+                        permission - perms
+                    },
                 })?;
             }
 

@@ -16,7 +16,6 @@ pub struct WidePermissions {
     pub record: Permission,
 }
 
-// TODO: Grant permissions to users.
 pub fn parse_grant<T>(tokens: &mut Peekable<T>) -> Result<Command>
 where
     T: Iterator<Item = Token>,
@@ -35,7 +34,36 @@ where
     expect_token(tokens, Token::Semicolon)?;
 
     // Return the value
-    Ok(Command::GrantPermission { role, permissions })
+    Ok(Command::AlterPermission {
+        is_grant: true,
+        role,
+        permissions,
+    })
+}
+
+pub fn parse_revoke<T>(tokens: &mut Peekable<T>) -> Result<Command>
+where
+    T: Iterator<Item = Token>,
+{
+    // Permissions to apply
+    let permissions = if take_if_token(tokens, Reserved::All.into()) {
+        grant_all(tokens)?
+    } else if take_if_token(tokens, Reserved::Superuser.into()) {
+        PermissionSet::Superuser
+    } else {
+        grant_itemized(tokens)?
+    };
+
+    let role = parse_user(tokens)?;
+
+    expect_token(tokens, Token::Semicolon)?;
+
+    // Return the value
+    Ok(Command::AlterPermission {
+        is_grant: false,
+        role,
+        permissions,
+    })
 }
 
 enum Scope {

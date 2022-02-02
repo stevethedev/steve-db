@@ -8,7 +8,8 @@ pub enum Command {
 
     Alter(Alterable),
 
-    GrantPermission {
+    AlterPermission {
+        is_grant: bool,
         role: String,
         permissions: PermissionSet,
     },
