@@ -44,12 +44,175 @@ pub fn run(
     database: String,
     instructions: Vec<Instruction>,
 ) -> Result<Option<Response>, Error> {
+    macro_rules! load_perms {
+        ($e:expr) => {
+            flatten_result(storage.send($e).recv()).and_then(|s| match s {
+                StorageResponse::Permissions { permissions } => Ok(permissions),
+                _ => Err(Error::Runtime("Could not load permissions".to_string())),
+            })
+        };
+    }
+
+    macro_rules! set_perms {
+        ($e:expr) => {
+            flatten_result(storage.send($e).recv())
+        };
+    }
+
     let mut perm_cache = PermissionCache::new(storage.clone(), user.clone());
 
     let mut proc = Processor::new();
 
     for instr in instructions {
         match instr {
+            // --------------------------------------------------------------------------------------------------------
+            // SUPERUSER CRUD
+            // --------------------------------------------------------------------------------------------------------
+            Instruction::GrantSuperuser { role } => {
+                ensure_perms!(perm_cache.is_superuser());
+                set_perms!(StorageRequest::SetSuperuser {
+                    role,
+                    is_superuser: true,
+                })?;
+            }
+
+            // --------------------------------------------------------------------------------------------------------
+            // GLOBAL PERMISSION CRUD
+            // --------------------------------------------------------------------------------------------------------
+            Instruction::GrantGlobalRolePermission { role, permission } => {
+                ensure_perms!(perm_cache.get_role_permission().grant());
+                let perm =
+                    load_perms!(StorageRequest::GetGlobalRolePermission { role: role.clone() })?;
+                set_perms!(StorageRequest::SetGlobalRolePermission {
+                    role,
+                    permission: permission + perm,
+                })?;
+            }
+            Instruction::GrantGlobalDbPermission { role, permission } => {
+                ensure_perms!(perm_cache.get_global_db_permission().grant());
+                let perm = load_perms!(StorageRequest::GetGlobalDatabasePermission {
+                    role: role.clone()
+                })?;
+                set_perms!(StorageRequest::SetGlobalDatabasePermission {
+                    role,
+                    permission: permission + perm,
+                })?;
+            }
+            Instruction::GrantGlobalTablePermission { role, permission } => {
+                ensure_perms!(perm_cache.get_global_table_permission().grant());
+                let perm =
+                    load_perms!(StorageRequest::GetGlobalTablePermission { role: role.clone() })?;
+                set_perms!(StorageRequest::SetGlobalTablePermission {
+                    role,
+                    permission: permission + perm
+                })?;
+            }
+            Instruction::GrantGlobalRecordPermission { role, permission } => {
+                ensure_perms!(perm_cache.get_global_record_permission().grant());
+                let perm =
+                    load_perms!(StorageRequest::GetGlobalRecordPermission { role: role.clone() })?;
+                set_perms!(StorageRequest::SetGlobalRecordPermission {
+                    role,
+                    permission: permission + perm
+                })?;
+            }
+
+            // --------------------------------------------------------------------------------------------------------
+            // DATABASE PERMISSION CRUD
+            // --------------------------------------------------------------------------------------------------------
+            Instruction::GrantLocalDatabasePermission {
+                role,
+                database: db,
+                permission,
+            } => {
+                ensure_perms!(perm_cache.get_local_database_permission(&db).grant());
+                let perm = load_perms!(StorageRequest::GetLocalDatabasePermission {
+                    role: role.clone(),
+                    database: db.clone()
+                })?;
+                set_perms!(StorageRequest::SetLocalDatabasePermission {
+                    role,
+                    database: db,
+                    permission: permission + perm
+                })?;
+            }
+            Instruction::GrantDatabaseTablePermission {
+                role,
+                database,
+                permission,
+            } => {
+                ensure_perms!(perm_cache.get_local_database_permission(&database).grant());
+                let perm = load_perms!(StorageRequest::GetDbTablePermission {
+                    role: role.clone(),
+                    database: database.clone()
+                })?;
+                set_perms!(StorageRequest::SetDbTablePermission {
+                    role,
+                    database,
+                    permission: permission | perm
+                })?;
+            }
+            Instruction::GrantDbRecordPermission {
+                role,
+                database,
+                permission,
+            } => {
+                ensure_perms!(perm_cache.get_local_database_permission(&database).grant());
+                let perm = load_perms!(StorageRequest::GetDbRecordPermission {
+                    role: role.clone(),
+                    database: database.clone(),
+                })?;
+                set_perms!(StorageRequest::SetDbRecordPermission {
+                    role,
+                    database,
+                    permission: permission | perm,
+                })?;
+            }
+            Instruction::GrantLocalTablePermission {
+                role,
+                database: db_opt,
+                table,
+                permission,
+            } => {
+                let database = db_opt.unwrap_or_else(|| database.clone());
+                ensure_perms!(perm_cache
+                    .get_local_table_permission(&database, &table)
+                    .update());
+                let perms = load_perms!(StorageRequest::GetLocalTablePermission {
+                    role: role.clone(),
+                    table: table.clone(),
+                    database: database.clone(),
+                })?;
+                set_perms!(StorageRequest::SetLocalTablePermission {
+                    role,
+                    database,
+                    table,
+                    permission: permission + perms,
+                })?;
+            }
+            Instruction::GrantTableRecordPermission {
+                role,
+                database: db_opt,
+                table,
+                permission,
+            } => {
+                let database = db_opt.unwrap_or_else(|| database.clone());
+                ensure_perms!(perm_cache
+                    .get_local_table_permission(&database, &table)
+                    .grant());
+                let perms = load_perms!(StorageRequest::GetDbTableRecordPermission {
+                    role: role.clone(),
+                    database: database.clone(),
+                    table: table.clone()
+                })?;
+                set_perms!(StorageRequest::SetDbTableRecordPermission {
+                    role,
+                    database,
+                    table,
+                    permission: permission + perms,
+                })?;
+            }
+
             // --------------------------------------------------------------------------------------------------------
             // ROLE CRUD
             // --------------------------------------------------------------------------------------------------------
@@ -82,7 +245,7 @@ pub fn run(
                 unimplemented!()
             }
             Instruction::RenameRole { role, name } => {
-                ensure_perms!(perm_cache.get_role_permission().update());
+                ensure_perms!(perm_cache.is_superuser());
                 flatten_result(
                     storage
                         .send(StorageRequest::ChangeRoleName { role, name })
@@ -90,7 +253,7 @@ pub fn run(
                 )?;
             }
             Instruction::ChangeRolePassword { role, password } => {
-                ensure_perms!(role == user || perm_cache.get_role_permission().update());
+                ensure_perms!(role == user || perm_cache.is_superuser());
                 flatten_result(
                     storage
                         .send(StorageRequest::ChangeRolePassword { role, password })
@@ -106,7 +269,7 @@ pub fn run(
             // DATABASE CRUD
             // --------------------------------------------------------------------------------------------------------
             Instruction::CreateDatabase { database, buffer } => {
-                ensure_perms!(perm_cache.get_database_permission().create());
+                ensure_perms!(perm_cache.get_local_database_permission(&database).create());
                 flatten_result(
                     storage
                         .send(StorageRequest::WriteDatabaseMetadata { database, buffer })
@@ -114,7 +277,7 @@ pub fn run(
                 )?;
             }
             Instruction::ShowDatabases => {
-                ensure_perms!(perm_cache.get_database_permission().read());
+                ensure_perms!(perm_cache.get_global_db_permission().read());
                 let names = flatten_result(storage.send(StorageRequest::ReadDatabaseNames).recv())
                     .and_then(|result| match result {
                         StorageResponse::Bytes(bytes) => {
@@ -125,7 +288,7 @@ pub fn run(
                 println!("{:?}", names);
             }
             Instruction::ShowDatabase { database } => {
-                ensure_perms!(perm_cache.get_database_permission().read());
+                ensure_perms!(perm_cache.get_local_database_permission(&database).read());
                 let result = flatten_result(
                     storage
                         .send(StorageRequest::ReadDatabaseMetadata { database })
@@ -138,7 +301,7 @@ pub fn run(
                 println!("{:?}", result);
             }
             Instruction::DropDatabase { database } => {
-                ensure_perms!(perm_cache.get_database_permission().delete());
+                ensure_perms!(perm_cache.get_local_database_permission(&database).delete());
                 flatten_result(
                     storage
                         .send(StorageRequest::DropDatabase { database })
@@ -150,7 +313,7 @@ pub fn run(
             // TABLE CRUD
             // --------------------------------------------------------------------------------------------------------
             Instruction::CreateTable { table, buffer } => {
-                ensure_perms!(perm_cache.get_table_permission(&database).create());
+                ensure_perms!(perm_cache.get_db_table_permission(&database).create());
                 flatten_result(
                     storage
                         .send(StorageRequest::WriteTableMetadata {
@@ -162,7 +325,7 @@ pub fn run(
                 )?;
             }
             Instruction::ShowTables => {
-                ensure_perms!(perm_cache.get_table_permission(&database).read());
+                ensure_perms!(perm_cache.get_db_table_permission(&database).read());
                 let result = flatten_result(
                     storage
                         .send(StorageRequest::ReadTableNames {
@@ -177,7 +340,9 @@ pub fn run(
                 println!("{:?}", names);
             }
             Instruction::ShowTable { table } => {
-                ensure_perms!(perm_cache.get_table_permission(&database).read());
+                ensure_perms!(perm_cache
+                    .get_local_table_permission(&database, &table)
+                    .read());
                 let result = flatten_result(
                     storage
                         .send(StorageRequest::ReadTableMetadata {
@@ -189,7 +354,9 @@ pub fn run(
                 println!("{:?}", result);
             }
             Instruction::RenameTable { table, name } => {
-                ensure_perms!(perm_cache.get_table_permission(&database).update());
+                ensure_perms!(perm_cache
+                    .get_local_table_permission(&database, &table)
+                    .update());
                 flatten_result(
                     storage
                         .send(StorageRequest::MoveTable {
@@ -201,7 +368,9 @@ pub fn run(
                 )?;
             }
             Instruction::RenameTableField { table, field, to } => {
-                ensure_perms!(perm_cache.get_table_permission(&database).update());
+                ensure_perms!(perm_cache
+                    .get_local_table_permission(&database, &table)
+                    .update());
                 let mut table_md = retrieve_metadata(&storage, database.clone(), table.clone())?;
                 let target = table_md
                     .fields_mut()
@@ -221,12 +390,20 @@ pub fn run(
                         .recv(),
                 )?;
             }
-            Instruction::AlterTableField { .. } => {
-                ensure_perms!(perm_cache.get_table_permission(&database).update());
+            Instruction::AlterTableField {
+                table,
+                field,
+                metadata,
+            } => {
+                ensure_perms!(perm_cache
+                    .get_local_table_permission(&database, &table)
+                    .update());
                 unimplemented!()
             }
             Instruction::AddTableField { table, field } => {
-                ensure_perms!(perm_cache.get_table_permission(&database).update());
+                ensure_perms!(perm_cache
+                    .get_local_table_permission(&database, &table)
+                    .update());
                 let mut table_md = retrieve_metadata(&storage, database.clone(), table.clone())?;
                 table_md.fields_mut().push(field);
                 flatten_result(
@@ -240,7 +417,9 @@ pub fn run(
                 )?;
             }
             Instruction::SetTableKey { table, pkey } => {
-                ensure_perms!(perm_cache.get_table_permission(&database).update());
+                ensure_perms!(perm_cache
+                    .get_local_table_permission(&database, &table)
+                    .update());
                 let mut table_md = retrieve_metadata(&storage, database.clone(), table.clone())?;
 
                 if !table_md.primary_key().is_empty() && !pkey.is_empty() {
@@ -313,7 +492,9 @@ pub fn run(
                 )?;
             }
             Instruction::DropColumn { table, column } => {
-                ensure_perms!(perm_cache.get_table_permission(&database).update());
+                ensure_perms!(perm_cache
+                    .get_local_table_permission(&database, &table)
+                    .update());
                 let mut acc = None;
                 proc = proc.take(&mut acc);
                 let acc = acc.ok_or_else(|| {
@@ -361,7 +542,9 @@ pub fn run(
                 )?;
             }
             Instruction::DropTable { table } => {
-                ensure_perms!(perm_cache.get_table_permission(&database).delete());
+                ensure_perms!(perm_cache
+                    .get_local_table_permission(&database, &table)
+                    .delete());
                 flatten_result(
                     storage
                         .send(StorageRequest::DropTable {
@@ -401,7 +584,7 @@ pub fn run(
                             .send(match cursor {
                                 Some(key) => {
                                     ensure_perms!(perm_cache
-                                        .get_record_permission(&database, &table)
+                                        .get_table_record_permission(&database, &table)
                                         .update());
                                     StorageRequest::UpdateRecord {
                                         database: database.clone(),
@@ -413,7 +596,7 @@ pub fn run(
                                 }
                                 None => {
                                     ensure_perms!(perm_cache
-                                        .get_record_permission(&database, &table)
+                                        .get_table_record_permission(&database, &table)
                                         .create());
                                     StorageRequest::AddRecord {
                                         database: database.clone(),
@@ -430,7 +613,9 @@ pub fn run(
             }
 
             Instruction::Read { table } => {
-                ensure_perms!(perm_cache.get_record_permission(&database, &table).read());
+                ensure_perms!(perm_cache
+                    .get_table_record_permission(&database, &table)
+                    .read());
                 let metadata_bytes = flatten_result(
                     storage
                         .send(StorageRequest::ReadTableMetadata {
@@ -460,7 +645,9 @@ pub fn run(
             }
 
             Instruction::Delete { table } => {
-                ensure_perms!(perm_cache.get_record_permission(&database, &table).delete());
+                ensure_perms!(perm_cache
+                    .get_table_record_permission(&database, &table)
+                    .delete());
                 let mut source = None;
                 proc = proc.take(&mut source);
                 let source = source.ok_or_else(|| {
@@ -738,6 +925,10 @@ impl PermissionCache {
         }
     }
 
+    pub fn is_superuser(&self) -> bool {
+        self.is_superuser
+    }
+
     fn dispatch(&mut self, request: StorageRequest) -> Permission {
         if self.is_superuser {
             return Permission::full();
@@ -745,8 +936,8 @@ impl PermissionCache {
 
         let key = format!("{:?}", request);
 
-        if let Some(x) = self.cache.get(&key) {
-            return x.clone();
+        if let Some(&x) = self.cache.get(&key) {
+            return x;
         }
 
         let p = flatten_result(self.storage.send(request).recv())
@@ -756,35 +947,74 @@ impl PermissionCache {
             })
             .unwrap_or_default();
 
-        self.cache.insert(key, p.clone());
+        self.cache.insert(key, p);
 
         p
     }
 
     pub fn get_role_permission(&mut self) -> Permission {
-        self.dispatch(StorageRequest::GetRolePermission {
+        self.dispatch(StorageRequest::GetGlobalRolePermission {
             role: self.role.clone(),
         })
     }
 
-    pub fn get_record_permission(&mut self, database: &str, table: &str) -> Permission {
-        self.dispatch(StorageRequest::GetRecordPermission {
-            role: self.role.clone(),
-            database: database.to_string(),
-            table: table.to_string(),
-        })
-    }
-
-    pub fn get_database_permission(&mut self) -> Permission {
-        self.dispatch(StorageRequest::GetDatabasePermission {
+    pub fn get_global_record_permission(&mut self) -> Permission {
+        self.dispatch(StorageRequest::GetGlobalRecordPermission {
             role: self.role.clone(),
         })
     }
 
-    pub fn get_table_permission(&mut self, database: &str) -> Permission {
-        self.dispatch(StorageRequest::GetTablePermission {
+    pub fn get_db_record_permission(&mut self, database: &str) -> Permission {
+        self.get_global_record_permission()
+            + self.dispatch(StorageRequest::GetDbRecordPermission {
+                role: self.role.clone(),
+                database: database.to_string(),
+            })
+    }
+
+    pub fn get_table_record_permission(&mut self, database: &str, table: &str) -> Permission {
+        self.get_db_record_permission(database)
+            + self.dispatch(StorageRequest::GetDbTableRecordPermission {
+                role: self.role.clone(),
+                database: database.to_string(),
+                table: table.to_string(),
+            })
+    }
+
+    pub fn get_global_db_permission(&mut self) -> Permission {
+        self.dispatch(StorageRequest::GetGlobalDatabasePermission {
             role: self.role.clone(),
-            database: database.to_string(),
         })
+    }
+
+    pub fn get_local_database_permission(&mut self, database: &str) -> Permission {
+        self.get_global_db_permission()
+            + self.dispatch(StorageRequest::GetLocalDatabasePermission {
+                role: self.role.clone(),
+                database: database.to_string(),
+            })
+    }
+
+    pub fn get_global_table_permission(&mut self) -> Permission {
+        self.dispatch(StorageRequest::GetGlobalDatabasePermission {
+            role: self.role.clone(),
+        })
+    }
+
+    pub fn get_db_table_permission(&mut self, database: &str) -> Permission {
+        self.get_global_table_permission()
+            + self.dispatch(StorageRequest::GetDbTablePermission {
+                role: self.role.clone(),
+                database: database.to_string(),
+            })
+    }
+
+    pub fn get_local_table_permission(&mut self, database: &str, table: &str) -> Permission {
+        self.get_db_table_permission(database)
+            + self.dispatch(StorageRequest::GetLocalTablePermission {
+                role: self.role.clone(),
+                database: database.to_string(),
+                table: table.to_string(),
+            })
     }
 }

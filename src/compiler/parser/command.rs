@@ -1,4 +1,4 @@
-use crate::data::{DataValue, Database, Expression, Field, Role, Table};
+use crate::data::{DataValue, Database, Expression, Field, Identifier, Permission, Role, Table};
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
@@ -7,6 +7,11 @@ pub enum Command {
     Drop(Droppable),
 
     Alter(Alterable),
+
+    GrantPermission {
+        role: String,
+        permissions: PermissionSet,
+    },
 
     Insert {
         table: String,
@@ -81,6 +86,28 @@ pub enum Joinable {
     Right { table: String, on: Expression },
     Outer { table: String, on: Expression },
     Cross { table: String },
+}
+
+#[derive(Debug, PartialEq)]
+pub enum PermissionSet {
+    Superuser,
+    Root {
+        role: Permission,
+        db: Permission,
+        table: Permission,
+        record: Permission,
+    },
+    Database {
+        name: String,
+        db: Permission,
+        table: Permission,
+        record: Permission,
+    },
+    Table {
+        name: Identifier,
+        table: Permission,
+        record: Permission,
+    },
 }
 
 impl From<Creatable> for Command {

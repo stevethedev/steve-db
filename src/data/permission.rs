@@ -4,14 +4,31 @@ const C: u8 = 0b0001;
 const R: u8 = 0b0010;
 const U: u8 = 0b0100;
 const D: u8 = 0b1000;
+const G: u8 = 0b1000_0000;
 
 /// CRUD permission set
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Permission(u8);
 
 impl Permission {
     pub fn full() -> Self {
         Self(0xFF)
+    }
+
+    pub fn empty() -> Self {
+        Self(0x00)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0 == 0x00
+    }
+
+    /// Indicates permission to grant permissions
+    pub fn grant(&self) -> bool {
+        self.0 & G == G
+    }
+    pub fn set_grant(&mut self, grant: bool) {
+        self.0 = if grant { self.0 | G } else { self.0 & !G }
     }
 
     /// Indicates permission to create a thing.
@@ -60,6 +77,22 @@ impl From<u8> for Permission {
 impl From<Permission> for u8 {
     fn from(perm: Permission) -> Self {
         perm.0
+    }
+}
+
+impl std::ops::Add for Permission {
+    type Output = Self;
+    fn add(self, rhs: Self) -> Self::Output {
+        #[allow(clippy::suspicious_arithmetic_impl)]
+        Self(self.0 | rhs.0)
+    }
+}
+
+impl std::ops::Sub for Permission {
+    type Output = Self;
+    fn sub(self, rhs: Self) -> Self::Output {
+        #[allow(clippy::suspicious_arithmetic_impl)]
+        Self(self.0 & !rhs.0)
     }
 }
 
@@ -177,5 +210,15 @@ mod tests {
         assert!(!p.read());
         assert!(p.update());
         assert!(!p.delete());
+    }
+
+    #[test]
+    fn test_permission_addition() {
+        assert_eq!(Permission(0b1010) + Permission(0b1100), Permission(0b1110));
+    }
+
+    #[test]
+    fn test_permission_subtraction() {
+        assert_eq!(Permission(0b1010) - Permission(0b1100), Permission(0b0010));
     }
 }

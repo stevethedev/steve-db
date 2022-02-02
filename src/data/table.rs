@@ -1,5 +1,5 @@
+use crate::data::get_timestamp;
 use crate::data::Field;
-use crate::data::{get_timestamp, Identifier};
 use crate::serdes::{self, BufBuilder, BufReader, Error};
 
 /// Table metadata tells the application how to interact with the table it is associated with.
@@ -35,12 +35,6 @@ impl Table {
 
     pub fn fields_mut(&mut self) -> &mut Vec<Field> {
         &mut self.fields
-    }
-
-    pub fn get_field(&self, identifier: &Identifier) -> Option<&Field> {
-        self.fields.iter().find(|field| {
-            Identifier::Compound(self.name.to_string(), field.name().to_string()) == *identifier
-        })
     }
 
     pub fn primary_key(&self) -> &[u64] {

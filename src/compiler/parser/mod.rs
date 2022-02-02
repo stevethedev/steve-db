@@ -5,6 +5,7 @@ mod create_role;
 mod create_table;
 mod delete_from;
 mod error;
+mod grant;
 mod insert_into;
 mod parse_alter_role;
 mod parse_expression;
@@ -16,7 +17,8 @@ mod update_table;
 mod util;
 
 pub use self::command::{
-    Alterable, Command, Creatable, Droppable, Joinable, RoleAlteration, Showable, TableAlteration,
+    Alterable, Command, Creatable, Droppable, Joinable, PermissionSet, RoleAlteration, Showable,
+    TableAlteration,
 };
 use self::{
     alter_table::parse_alter_table,
@@ -25,6 +27,7 @@ use self::{
     create_table::parse_create_table,
     delete_from::parse_delete,
     error::{Error, Result},
+    grant::parse_grant,
     insert_into::parse_insert,
     parse_alter_role::parse_alter_role,
     select_from::parse_select,
@@ -63,6 +66,7 @@ where
             Reserved::Update => parse_update(tokens),
             Reserved::Delete => parse_delete(tokens),
             Reserved::Alter => parse_alter(tokens),
+            Reserved::Grant => parse_grant(tokens),
             _ => unimplemented!(),
         },
         x => unimplemented!("{:?}", x),

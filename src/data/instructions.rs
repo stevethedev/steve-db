@@ -1,7 +1,54 @@
-use crate::data::{DataValue, Expression, Field, Role};
+use crate::data::{DataValue, Expression, Field, Permission, Role};
 
 #[derive(Debug, PartialEq)]
 pub enum Instruction {
+    GrantSuperuser {
+        role: String,
+    },
+    GrantGlobalRolePermission {
+        role: String,
+        permission: Permission,
+    },
+    GrantGlobalDbPermission {
+        role: String,
+        permission: Permission,
+    },
+    GrantGlobalTablePermission {
+        role: String,
+        permission: Permission,
+    },
+    GrantGlobalRecordPermission {
+        role: String,
+        permission: Permission,
+    },
+    GrantLocalDatabasePermission {
+        role: String,
+        database: String,
+        permission: Permission,
+    },
+    GrantDatabaseTablePermission {
+        role: String,
+        database: String,
+        permission: Permission,
+    },
+    GrantDbRecordPermission {
+        role: String,
+        database: String,
+        permission: Permission,
+    },
+    GrantLocalTablePermission {
+        role: String,
+        database: Option<String>,
+        table: String,
+        permission: Permission,
+    },
+    GrantTableRecordPermission {
+        role: String,
+        database: Option<String>,
+        table: String,
+        permission: Permission,
+    },
+
     ShowRoles,
     ShowRole {
         role: String,

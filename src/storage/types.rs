@@ -20,33 +20,51 @@ pub trait PermissionManager {
     type PermissionIndex: Index<u128, Permission>;
 
     /// Retrieve the permission struct that governs CRUD operations on roles.
-    fn get_role_permissions(&self, role_id: u128) -> Permission;
-    fn set_role_permissions(&mut self, role_id: u128, permission: Permission);
+    fn get_role_permissions(&self, role_id: u128) -> Result<Permission>;
+    fn set_role_permissions(&mut self, role_id: u128, permission: Permission) -> Result<()>;
 
     /// Retrieve the permission struct that governs CRUD operations on databases.
-    fn get_db_permissions(&self, role_id: u128) -> Permission;
-    fn set_db_permissions(&mut self, role_id: u128, permission: Permission);
+    fn get_global_db_permissions(&self, role_id: u128) -> Result<Permission>;
+    fn set_global_db_permissions(&mut self, role_id: u128, permission: Permission) -> Result<()>;
+
+    fn get_db_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission>;
+    fn set_db_permissions(
+        &mut self,
+        role_id: u128,
+        database_id: u128,
+        permission: Permission,
+    ) -> Result<()>;
 
     /// Retrieve the permission struct that governs CRUD operations on all tables.
-    fn get_global_table_permissions(&self, role_id: u128) -> Permission;
-    fn set_global_table_permissions(&mut self, role_id: u128, permission: Permission);
+    fn get_global_table_permissions(&self, role_id: u128) -> Result<Permission>;
+    fn set_global_table_permissions(&mut self, role_id: u128, permission: Permission)
+        -> Result<()>;
 
     /// Retrieve the permission struct that governs CRUD operations on tables within the given database.
-    fn get_table_permissions(&self, role_id: u128, database_id: u128) -> Permission;
-    fn set_table_permission(&mut self, role_id: u128, database_id: u128, permission: Permission);
+    fn get_db_table_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission>;
+    fn set_db_table_permissions(
+        &mut self,
+        role_id: u128,
+        database_id: u128,
+        permission: Permission,
+    ) -> Result<()>;
 
     /// Retrieve the permission struct that governs CRUD operations on all records.
-    fn get_global_record_permissions(&self, role_id: u128) -> Permission;
-    fn set_global_record_permissions(&mut self, role_id: u128, permission: Permission);
+    fn get_global_record_permissions(&self, role_id: u128) -> Result<Permission>;
+    fn set_global_record_permissions(
+        &mut self,
+        role_id: u128,
+        permission: Permission,
+    ) -> Result<()>;
 
     /// Retrieve the permission struct that governs CRUD operations on records within the given database.
-    fn get_db_record_permissions(&self, role_id: u128, database_id: u128) -> Permission;
+    fn get_db_record_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission>;
     fn set_db_record_permissions(
         &mut self,
         role_id: u128,
         database_id: u128,
         permission: Permission,
-    );
+    ) -> Result<()>;
 
     /// Retrieve the permission struct that governs CRUD operations on records within the given database/table.
     fn get_db_table_record_permissions(
@@ -54,19 +72,40 @@ pub trait PermissionManager {
         role_id: u128,
         database_id: u128,
         table_id: u128,
-    ) -> Permission;
+    ) -> Result<Permission>;
     fn set_db_table_record_permissions(
         &mut self,
         role_id: u128,
         database_id: u128,
         table_id: u128,
         permission: Permission,
-    );
+    ) -> Result<()>;
 
-    fn get_record_crud(&self, role_id: u128, database_id: u128, table_id: u128) -> Permission {
-        self.get_db_table_record_permissions(role_id, database_id, table_id)
-            | self.get_db_record_permissions(role_id, database_id)
-            | self.get_global_record_permissions(role_id)
+    fn get_local_table_permissions(
+        &self,
+        role_id: u128,
+        database_id: u128,
+        table_id: u128,
+    ) -> Result<Permission>;
+    fn set_local_table_permissions(
+        &mut self,
+        role_id: u128,
+        database_id: u128,
+        table_id: u128,
+        permission: Permission,
+    ) -> Result<()>;
+
+    fn get_record_crud(
+        &self,
+        role_id: u128,
+        database_id: u128,
+        table_id: u128,
+    ) -> Result<Permission> {
+        Ok(
+            self.get_db_table_record_permissions(role_id, database_id, table_id)?
+                + self.get_db_record_permissions(role_id, database_id)?
+                + self.get_global_record_permissions(role_id)?,
+        )
     }
 }
 
@@ -82,6 +121,7 @@ pub trait RoleManager {
     fn check_role_password(&self, username: &str, password: &str) -> Result<bool>;
     fn change_role_password(&mut self, username: &str, password: &str) -> Result<()>;
     fn change_role_name(&mut self, username: &str, name: &str) -> Result<()>;
+    fn set_superuser(&mut self, role: &str, is_superuser: bool) -> Result<()>;
 
     fn create_role(&mut self, role: Role) -> Result<()>;
     fn list_roles(&self) -> Result<Vec<String>>;
@@ -116,7 +156,9 @@ pub trait TableManager {
     type TableIndex: Index<String, u128>;
 
     fn generate_table_id(&mut self) -> u128;
-    fn get_table_id(&self, table: &str) -> Option<u128>;
+    fn get_table_id(&self, database: &str, table: &str) -> Option<u128>;
+    fn get_table_mgr(&self, database: &str) -> Result<Self::TableIndex>;
+    fn save_table_mgr(&mut self, database: &str, table_mgr: Self::TableIndex) -> Result<()>;
 
     /// Writes table metadata into the table's metadata storage.
     fn write_table_md(&mut self, database: &str, table: &str, buffer: Vec<u8>) -> Result<()>;

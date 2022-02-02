@@ -1,6 +1,8 @@
 use super::parser::{Command, Creatable, Showable};
-use crate::compiler::parser::{Alterable, Droppable, Joinable, RoleAlteration, TableAlteration};
-use crate::data::{DataValue, Expression, Instruction, Operand, SimpleExpression};
+use crate::compiler::parser::{
+    Alterable, Droppable, Joinable, PermissionSet, RoleAlteration, TableAlteration,
+};
+use crate::data::{DataValue, Expression, Identifier, Instruction, Operand, SimpleExpression};
 use crate::serdes::Serializable;
 
 #[derive(Debug, PartialEq)]
@@ -14,6 +16,101 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
     for command in commands {
         // Every command should leave behind an empty stack and one value on the accumulator.
         match command {
+            Command::GrantPermission {
+                role: role_name,
+                permissions,
+            } => match permissions {
+                PermissionSet::Superuser => {
+                    instructions.push(Instruction::GrantSuperuser { role: role_name });
+                }
+                PermissionSet::Root {
+                    role,
+                    db,
+                    table,
+                    record,
+                } => {
+                    if !role.is_empty() {
+                        instructions.push(Instruction::GrantGlobalRolePermission {
+                            role: role_name.clone(),
+                            permission: role,
+                        });
+                    }
+                    if !db.is_empty() {
+                        instructions.push(Instruction::GrantGlobalDbPermission {
+                            role: role_name.clone(),
+                            permission: db,
+                        });
+                    }
+                    if !table.is_empty() {
+                        instructions.push(Instruction::GrantGlobalTablePermission {
+                            role: role_name.clone(),
+                            permission: table,
+                        });
+                    }
+                    if !record.is_empty() {
+                        instructions.push(Instruction::GrantGlobalRecordPermission {
+                            role: role_name.clone(),
+                            permission: record,
+                        });
+                    }
+                }
+                PermissionSet::Database {
+                    name,
+                    db,
+                    table,
+                    record,
+                } => {
+                    if !db.is_empty() {
+                        instructions.push(Instruction::GrantLocalDatabasePermission {
+                            role: role_name.clone(),
+                            database: name.clone(),
+                            permission: db,
+                        });
+                    }
+                    if !table.is_empty() {
+                        instructions.push(Instruction::GrantDatabaseTablePermission {
+                            role: role_name.clone(),
+                            database: name.clone(),
+                            permission: table,
+                        });
+                    }
+                    if !record.is_empty() {
+                        instructions.push(Instruction::GrantDbRecordPermission {
+                            role: role_name,
+                            database: name,
+                            permission: record,
+                        });
+                    }
+                }
+                PermissionSet::Table {
+                    name,
+                    table,
+                    record,
+                } => {
+                    let (name_db, name_table) = match name {
+                        Identifier::Compound(l, r) => (Some(l), r),
+                        Identifier::Simple(x) => (None, x),
+                    };
+
+                    if !table.is_empty() {
+                        instructions.push(Instruction::GrantLocalTablePermission {
+                            role: role_name.clone(),
+                            database: name_db.clone(),
+                            table: name_table.clone(),
+                            permission: table,
+                        });
+                    }
+                    if !record.is_empty() {
+                        instructions.push(Instruction::GrantTableRecordPermission {
+                            role: role_name.clone(),
+                            database: name_db.clone(),
+                            table: name_table.clone(),
+                            permission: record,
+                        });
+                    }
+                }
+            },
+
             Command::Create(Creatable::Role { role }) => {
                 instructions.push(Instruction::CreateRole { role })
             }
