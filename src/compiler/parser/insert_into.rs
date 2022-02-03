@@ -1,10 +1,10 @@
 use super::error::Result;
 use crate::compiler::lexer::{Literal, Reserved, Token};
 use crate::compiler::parser::util::{
-    expect_literal, expect_simple_identifier, expect_token, take_if_token,
+    expect_identifier, expect_literal, expect_simple_identifier, expect_token, take_if_token,
 };
 use crate::compiler::Command;
-use crate::data::DataValue;
+use crate::data::{DataValue, Identifier};
 use std::iter::Peekable;
 
 pub fn parse_insert<T>(tokens: &mut Peekable<T>) -> Result<Command>
@@ -13,7 +13,10 @@ where
 {
     expect_token(tokens, Reserved::Into.into())?;
 
-    let table = expect_simple_identifier(tokens, "table name")?;
+    let (database, table) = match expect_identifier(tokens, "table name")? {
+        Identifier::Simple(table) => (None, table),
+        Identifier::Compound(database, table) => (Some(database), table),
+    };
 
     let columns = if take_if_token(tokens, Token::LeftParen) {
         let mut columns = vec![];
@@ -50,6 +53,7 @@ where
     expect_token(tokens, Token::Semicolon)?;
 
     Ok(Command::Insert {
+        database,
         table,
         columns,
         values,

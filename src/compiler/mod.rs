@@ -50,6 +50,7 @@ mod tests {
         assert_eq!(
             compile(String::from("alter table foo rename column bar to baz;")),
             Ok(vec![Instruction::RenameTableField {
+                database: None,
                 table: String::from("foo"),
                 field: String::from("bar"),
                 to: String::from("baz")
@@ -62,6 +63,7 @@ mod tests {
         assert_eq!(
             compile(String::from("alter table foo add column bar integer;")),
             Ok(vec![Instruction::AddTableField {
+                database: None,
                 table: String::from("foo"),
                 field: Field::create(String::from("bar"), DataType::Integer)
             }])
@@ -73,6 +75,7 @@ mod tests {
         assert_eq!(
             compile(String::from("alter table foo add primary key (bar);")),
             Ok(vec![Instruction::SetTableKey {
+                database: None,
                 table: String::from("foo"),
                 pkey: vec![String::from("bar")]
             }])
@@ -85,13 +88,16 @@ mod tests {
             compile(String::from("alter table foo drop column bar;")),
             Ok(vec![
                 Instruction::Read {
+                    database: None,
                     table: String::from("foo")
                 },
                 Instruction::DropColumn {
+                    database: None,
                     table: String::from("foo"),
                     column: String::from("bar")
                 },
                 Instruction::Write {
+                    database: None,
                     table: String::from("foo")
                 }
             ])
@@ -103,6 +109,7 @@ mod tests {
         assert_eq!(
             compile(String::from("alter table foo drop primary key;")),
             Ok(vec![Instruction::SetTableKey {
+                database: None,
                 table: String::from("foo"),
                 pkey: vec![]
             }])

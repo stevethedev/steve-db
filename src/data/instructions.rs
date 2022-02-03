@@ -101,6 +101,7 @@ pub enum Instruction {
         buffer: Vec<u8>,
     },
     DropTable {
+        database: Option<String>,
         table: String,
     },
     RenameTable {
@@ -109,19 +110,23 @@ pub enum Instruction {
         name: String,
     },
     SetTableKey {
+        database: Option<String>,
         table: String,
         pkey: Vec<String>,
     },
     RenameTableField {
+        database: Option<String>,
         table: String,
         field: String,
         to: String,
     },
     AddTableField {
+        database: Option<String>,
         table: String,
         field: Field,
     },
     AlterTableField {
+        database: Option<String>,
         table: String,
         field: String,
         metadata: Field,
@@ -137,6 +142,7 @@ pub enum Instruction {
     CopyColumns,
 
     DropColumn {
+        database: Option<String>,
         table: String,
         column: String,
     },
@@ -159,16 +165,20 @@ pub enum Instruction {
     },
 
     Put {
+        database: Option<String>,
         table: String,
         values: Vec<DataValue>,
     },
     Read {
+        database: Option<String>,
         table: String,
     },
     Write {
+        database: Option<String>,
         table: String,
     },
     Delete {
+        database: Option<String>,
         table: String,
     },
 

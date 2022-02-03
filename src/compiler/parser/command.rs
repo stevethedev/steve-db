@@ -15,23 +15,27 @@ pub enum Command {
     },
 
     Insert {
+        database: Option<String>,
         table: String,
         columns: Option<Vec<String>>,
         values: Vec<DataValue>,
     },
     Select {
+        database: Option<String>,
         table: String,
         columns: Option<Vec<String>>,
         join: Option<Joinable>,
         filter: Option<Expression>,
     },
     Update {
+        database: Option<String>,
         table: String,
         columns: Vec<String>,
         values: Vec<DataValue>,
         filter: Option<Expression>,
     },
     Delete {
+        database: Option<String>,
         table: String,
         filter: Option<Expression>,
     },
@@ -68,7 +72,10 @@ pub enum Showable {
 pub enum Droppable {
     Database(String),
     Role(String),
-    Table(String),
+    Table {
+        database: Option<String>,
+        table: String,
+    },
 }
 
 #[derive(Debug, PartialEq)]
@@ -99,11 +106,30 @@ pub enum RoleAlteration {
 
 #[derive(Debug, PartialEq)]
 pub enum Joinable {
-    Inner { table: String, on: Expression },
-    Left { table: String, on: Expression },
-    Right { table: String, on: Expression },
-    Outer { table: String, on: Expression },
-    Cross { table: String },
+    Inner {
+        database: Option<String>,
+        table: String,
+        on: Expression,
+    },
+    Left {
+        database: Option<String>,
+        table: String,
+        on: Expression,
+    },
+    Right {
+        database: Option<String>,
+        table: String,
+        on: Expression,
+    },
+    Outer {
+        database: Option<String>,
+        table: String,
+        on: Expression,
+    },
+    Cross {
+        database: Option<String>,
+        table: String,
+    },
 }
 
 #[derive(Debug, PartialEq)]

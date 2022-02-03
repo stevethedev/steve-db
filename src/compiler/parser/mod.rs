@@ -155,9 +155,13 @@ where
         Token::Reserved(Reserved::Database) => Command::Drop(Droppable::Database(
             expect_simple_identifier(tokens, "database name")?,
         )),
-        Token::Reserved(Reserved::Table) => Command::Drop(Droppable::Table(
-            expect_simple_identifier(tokens, "table name")?,
-        )),
+        Token::Reserved(Reserved::Table) => {
+            let (database, table) = match expect_identifier(tokens, "table name")? {
+                Identifier::Simple(table) => (None, table),
+                Identifier::Compound(database, table) => (Some(database), table),
+            };
+            Command::Drop(Droppable::Table { database, table })
+        }
         Token::Reserved(Reserved::Role) => Command::Drop(Droppable::Role(
             expect_simple_identifier(tokens, "role name")?,
         )),

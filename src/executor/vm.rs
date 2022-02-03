@@ -495,7 +495,13 @@ pub fn run(
                         .recv(),
                 )?;
             }
-            Instruction::RenameTableField { table, field, to } => {
+            Instruction::RenameTableField {
+                database: db_name,
+                table,
+                field,
+                to,
+            } => {
+                let database = db_name.unwrap_or_else(|| database.clone());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .update());
@@ -519,16 +525,23 @@ pub fn run(
                 )?;
             }
             Instruction::AlterTableField {
+                database: db_name,
                 table,
                 field,
                 metadata,
             } => {
+                let database = db_name.unwrap_or_else(|| database.clone());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .update());
                 unimplemented!()
             }
-            Instruction::AddTableField { table, field } => {
+            Instruction::AddTableField {
+                database: db_name,
+                table,
+                field,
+            } => {
+                let database = db_name.unwrap_or_else(|| database.clone());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .update());
@@ -544,7 +557,12 @@ pub fn run(
                         .recv(),
                 )?;
             }
-            Instruction::SetTableKey { table, pkey } => {
+            Instruction::SetTableKey {
+                database: db_name,
+                table,
+                pkey,
+            } => {
+                let database = db_name.unwrap_or_else(|| database.clone());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .update());
@@ -619,7 +637,12 @@ pub fn run(
                         .recv(),
                 )?;
             }
-            Instruction::DropColumn { table, column } => {
+            Instruction::DropColumn {
+                database: db_name,
+                table,
+                column,
+            } => {
+                let database = db_name.unwrap_or_else(|| database.clone());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .update());
@@ -669,7 +692,11 @@ pub fn run(
                         .recv(),
                 )?;
             }
-            Instruction::DropTable { table } => {
+            Instruction::DropTable {
+                database: db_name,
+                table,
+            } => {
+                let database = db_name.unwrap_or_else(|| database.clone());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .delete());
@@ -686,7 +713,11 @@ pub fn run(
             // --------------------------------------------------------------------------------------------------------
             // RECORD CRUD
             // --------------------------------------------------------------------------------------------------------
-            Instruction::Write { table } => {
+            Instruction::Write {
+                database: db_name,
+                table,
+            } => {
+                let database = db_name.unwrap_or_else(|| database.clone());
                 let mut acc = None;
                 proc = proc.take(&mut acc);
                 let acc =
@@ -740,7 +771,11 @@ pub fn run(
                 .collect::<Result<Vec<_>, _>>()?;
             }
 
-            Instruction::Read { table } => {
+            Instruction::Read {
+                database: db_name,
+                table,
+            } => {
+                let database = db_name.unwrap_or_else(|| database.clone());
                 ensure_perms!(perm_cache
                     .get_table_record_permission(&database, &table)
                     .read());
@@ -772,7 +807,11 @@ pub fn run(
                 ));
             }
 
-            Instruction::Delete { table } => {
+            Instruction::Delete {
+                database: db_name,
+                table,
+            } => {
+                let database = db_name.unwrap_or_else(|| database.clone());
                 ensure_perms!(perm_cache
                     .get_table_record_permission(&database, &table)
                     .delete());
@@ -793,7 +832,12 @@ pub fn run(
             // --------------------------------------------------------------------------------------------------------
             // VM PROCESSOR OPERATIONS
             // --------------------------------------------------------------------------------------------------------
-            Instruction::Put { table, values } => {
+            Instruction::Put {
+                database: db_name,
+                table,
+                values,
+            } => {
+                let database = db_name.unwrap_or_else(|| database.clone());
                 let metadata = retrieve_metadata(&storage, database.clone(), table)?;
                 let fields = metadata.fields().to_vec();
                 proc = proc.put(SimpleRecordIterator::create(fields, vec![(None, values)]));

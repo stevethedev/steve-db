@@ -2,17 +2,20 @@ use super::error::{Error, Result};
 use crate::compiler::lexer::{Literal, Reserved, Token};
 use crate::compiler::parser::parse_expression::parse_expression;
 use crate::compiler::parser::util::{
-    expect_literal, expect_simple_identifier, expect_token, take_if_token,
+    expect_identifier, expect_literal, expect_simple_identifier, expect_token, take_if_token,
 };
 use crate::compiler::Command;
-use crate::data::DataValue;
+use crate::data::{DataValue, Identifier};
 use std::iter::Peekable;
 
 pub fn parse_update<T>(tokens: &mut Peekable<T>) -> Result<Command>
 where
     T: Iterator<Item = Token>,
 {
-    let table = expect_simple_identifier(tokens, "table name")?;
+    let (database, table) = match expect_identifier(tokens, "table name")? {
+        Identifier::Simple(table) => (None, table),
+        Identifier::Compound(database, table) => (Some(database), table),
+    };
 
     expect_token(tokens, Reserved::Set.into())?;
 
@@ -62,6 +65,7 @@ where
     }
 
     Ok(Command::Update {
+        database,
         table,
         columns,
         values,

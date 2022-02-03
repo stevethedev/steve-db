@@ -169,45 +169,59 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                     instructions.push(Instruction::ShowTable { database, table })
                 }
             },
-            Command::Drop(Droppable::Table(table)) => {
-                instructions.push(Instruction::DropTable { table })
+            Command::Drop(Droppable::Table { database, table }) => {
+                instructions.push(Instruction::DropTable { database, table })
             }
 
             Command::Select {
+                database,
                 table,
                 columns,
                 filter,
                 join,
             } => {
                 instructions.push(Instruction::Read {
+                    database: database.clone(),
                     table: table.to_string(),
                 });
                 if let Some(join) = join {
                     instructions.push(Instruction::Push);
                     match join {
-                        Joinable::Cross { table } => {
+                        Joinable::Cross { database, table } => {
                             // <> [L]
-                            instructions.push(Instruction::Read { table });
+                            instructions.push(Instruction::Read { database, table });
                             // <R> [L]
                             instructions.push(Instruction::Cross);
                             // <LxR> []
                         }
-                        Joinable::Inner { table, on } => {
+                        Joinable::Inner {
+                            database,
+                            table,
+                            on,
+                        } => {
                             // <> [L]
-                            instructions.push(Instruction::Read { table });
+                            instructions.push(Instruction::Read {
+                                database: database.clone(),
+                                table,
+                            });
                             // <R> [L]
                             instructions.push(Instruction::Cross);
                             // <LxR> []
                             instructions.push(Instruction::Select { expression: on });
                             // <s(LxR)> []
                         }
-                        Joinable::Left { table, on } => {
+                        Joinable::Left {
+                            database,
+                            table,
+                            on,
+                        } => {
                             // <> [L]
                             instructions.push(Instruction::Clone);
                             // <L> [L]
                             instructions.push(Instruction::Push);
                             // <> [L, L]
                             instructions.push(Instruction::Read {
+                                database: database.clone(),
                                 table: table.clone(),
                             });
                             // <R> [L, L]
@@ -219,7 +233,10 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                             // <L> [LaR]
                             instructions.push(Instruction::Push);
                             // <> [L, LaR]
-                            instructions.push(Instruction::Read { table });
+                            instructions.push(Instruction::Read {
+                                database: database.clone(),
+                                table,
+                            });
                             // <R> [L, LaR]
                             instructions.push(Instruction::Cross);
                             // <LxR> [LaR]
@@ -232,13 +249,18 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                             instructions.push(Instruction::Union);
                             // <u(s(LxR), c(LaR))> []
                         }
-                        Joinable::Right { table, on } => {
+                        Joinable::Right {
+                            database,
+                            table,
+                            on,
+                        } => {
                             // <> [L]
                             instructions.push(Instruction::Clone);
                             // <L> [L]
                             instructions.push(Instruction::Push);
                             // <> [L, L]
                             instructions.push(Instruction::Read {
+                                database: database.clone(),
                                 table: table.clone(),
                             });
                             // <R> [L, L]
@@ -253,6 +275,7 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                             instructions.push(Instruction::Push);
                             // <> [L, RaL]
                             instructions.push(Instruction::Read {
+                                database: database.clone(),
                                 table: table.clone(),
                             });
                             // <R> [L, RaL]
@@ -267,7 +290,11 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                             instructions.push(Instruction::Union);
                             // <u(s(LxR), c(RaL))> []
                         }
-                        Joinable::Outer { table, on } => {
+                        Joinable::Outer {
+                            database,
+                            table,
+                            on,
+                        } => {
                             // <> [L]
                             instructions.push(Instruction::Clone);
                             // <L> [L]
@@ -278,6 +305,7 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                             instructions.push(Instruction::Push);
                             // <> [L, L, L]
                             instructions.push(Instruction::Read {
+                                database: database.clone(),
                                 table: table.clone(),
                             });
                             // <R> [L, L, L]
@@ -292,6 +320,7 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                             instructions.push(Instruction::Push);
                             // <> [L, s(LxR), L]
                             instructions.push(Instruction::Read {
+                                database: database.clone(),
                                 table: table.clone(),
                             });
                             // <R> [L, s(LxR), L]
@@ -307,7 +336,10 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                             // <L> [u(s(LxR), c(LaR))]
                             instructions.push(Instruction::Push);
                             // <> [L, u(s(LxR), c(LaR))]
-                            instructions.push(Instruction::Read { table });
+                            instructions.push(Instruction::Read {
+                                database: database.clone(),
+                                table,
+                            });
                             // <R> [L, u(s(LxR), c(LaR))]
                             instructions.push(Instruction::Swap);
                             // <L> [R, u(s(LxR), c(LaR))]
@@ -330,9 +362,14 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                 }
             }
 
-            Command::Delete { table, filter } => {
+            Command::Delete {
+                database,
+                table,
+                filter,
+            } => {
                 // Sequential read of the database.
                 instructions.push(Instruction::Read {
+                    database: database.clone(),
                     table: table.to_string(),
                 });
                 // Filter to only select the elements we want.
@@ -345,10 +382,11 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                     }),
                 });
                 // Delete them.
-                instructions.push(Instruction::Delete { table })
+                instructions.push(Instruction::Delete { database, table })
             }
 
             Command::Insert {
+                database,
                 table,
                 columns: _,
                 values,
@@ -380,18 +418,21 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                 // };
 
                 instructions.push(Instruction::Put {
+                    database: database.clone(),
                     table: table.to_string(),
                     values,
                 });
-                instructions.push(Instruction::Write { table });
+                instructions.push(Instruction::Write { database, table });
             }
             Command::Update {
+                database,
                 table,
                 columns,
                 values,
                 filter,
             } => {
                 instructions.push(Instruction::Read {
+                    database: database.clone(),
                     table: table.clone(),
                 });
                 if let Some(expression) = filter {
@@ -401,7 +442,7 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                     fields: columns,
                     values,
                 });
-                instructions.push(Instruction::Write { table });
+                instructions.push(Instruction::Write { database, table });
             }
 
             Command::Alter(alterable) => match alterable {
@@ -426,20 +467,30 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                         });
                     }
                     TableAlteration::SetPrimaryKey(pkey) => {
-                        instructions.push(Instruction::SetTableKey { table, pkey });
+                        instructions.push(Instruction::SetTableKey {
+                            database,
+                            table,
+                            pkey,
+                        });
                     }
                     TableAlteration::RenameColumn { from, to } => {
                         instructions.push(Instruction::RenameTableField {
+                            database,
                             table,
                             field: from,
                             to,
                         });
                     }
                     TableAlteration::AddColumn(field) => {
-                        instructions.push(Instruction::AddTableField { table, field });
+                        instructions.push(Instruction::AddTableField {
+                            database,
+                            table,
+                            field,
+                        });
                     }
                     TableAlteration::AlterColumn { column, field } => {
                         instructions.push(Instruction::AlterTableField {
+                            database,
                             table,
                             field: column,
                             metadata: field,
@@ -447,13 +498,15 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                     }
                     TableAlteration::DropColumn(column) => {
                         instructions.push(Instruction::Read {
+                            database: database.clone(),
                             table: table.clone(),
                         });
                         instructions.push(Instruction::DropColumn {
+                            database: database.clone(),
                             table: table.clone(),
                             column,
                         });
-                        instructions.push(Instruction::Write { table });
+                        instructions.push(Instruction::Write { database, table });
                     }
                 },
             },
