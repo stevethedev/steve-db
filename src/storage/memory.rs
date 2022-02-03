@@ -1,6 +1,6 @@
 use super::{Result, TableManager};
 use crate::crypto::{check_password, password_hash};
-use crate::data::{Permission, PrimaryKey, Role};
+use crate::data::{Database, Permission, PrimaryKey, Role};
 use crate::index::{Index, SerialIndex};
 use crate::serdes::{Deserializable, Serializable};
 use crate::storage::types::{
@@ -16,26 +16,25 @@ pub struct MemoryManager {
 
 impl Default for MemoryManager {
     fn default() -> Self {
-        let mut storage = HashMap::default();
+        let storage = HashMap::default();
+        let mut db = Self { storage };
 
-        const DEFAULT_USER: &str = "dbuser";
-        const DEFAULT_PASS: &str = "dbpass";
+        // Initialize the roles file.
+        let mut bytes = 1u128.serialize();
+        bytes.append(&mut db.get_role_mgr().serialize());
+        db.write_pseudo_file("<root>/role", bytes)
+            .expect("Write the role index");
 
-        let mut role_mgr = SerialIndex::<u128, Vec<u8>>::default();
-        role_mgr.set(
-            0,
-            Role::create_superuser(DEFAULT_USER.to_string(), password_hash(DEFAULT_PASS))
-                .serialize(),
-        );
+        // Initialize the database index.
+        db.save_db_mgr(db.get_db_mgr())
+            .expect("Save the database manager");
 
-        let mut bytes = vec![];
+        // Initialize the database metadata
+        let bytes = Database::create("default".to_string(), None).serialize();
+        db.write_database_md("default", bytes)
+            .expect("Default database should be written");
 
-        bytes.append(&mut 1u128.serialize());
-        bytes.append(&mut role_mgr.serialize());
-
-        storage.insert("<root>/role".to_string(), bytes);
-
-        Self { storage }
+        db
     }
 }
 
@@ -280,7 +279,23 @@ impl RoleManager for MemoryManager {
     }
 
     fn get_role_mgr(&self) -> Self::RoleIndex {
-        let role_file = self.open_pseudo_file(String::from("<root>/role")).unwrap();
+        let role_file = self
+            .open_pseudo_file(String::from("<root>/role"))
+            .unwrap_or_else(|_| {
+                const DEFAULT_USER: &str = "dbuser";
+                const DEFAULT_PASS: &str = "dbpass";
+
+                let mut role_mgr = SerialIndex::<u128, Vec<u8>>::default();
+                role_mgr.set(
+                    0,
+                    Role::create_superuser(DEFAULT_USER.to_string(), password_hash(DEFAULT_PASS))
+                        .serialize(),
+                );
+
+                let mut bytes = 0u128.serialize();
+                bytes.append(&mut role_mgr.serialize());
+                bytes
+            });
 
         SerialIndex::deserialize(&role_file[0u128.serialize_len()..]).unwrap()
     }
@@ -428,13 +443,11 @@ impl DatabaseManager for MemoryManager {
     }
 
     fn write_database_md(&mut self, database: &str, buffer: Vec<u8>) -> Result<()> {
+        let db_id = self.generate_database_id();
         let mut db_mgr = self.get_db_mgr();
-        if db_mgr.has(&database.to_string()) {
-            return Err(Error::Index);
-        }
-        db_mgr.set(database.to_string(), self.generate_database_id());
+        db_mgr.set(database.to_string(), db_id);
         self.save_db_mgr(db_mgr)?;
-        self.write_pseudo_file(&format!("<root>/{}/meta", database), buffer)?;
+        self.write_pseudo_file(&format!("<root>/{}/meta", db_id), buffer)?;
         Ok(())
     }
 
@@ -454,7 +467,8 @@ impl DatabaseManager for MemoryManager {
     }
 
     fn read_database_md(&mut self, database: &str) -> Result<Vec<u8>> {
-        self.open_pseudo_file(format!("<root>/{}/meta", database))
+        let db_id = self.get_database_id(database).ok_or(Error::Read)?;
+        self.open_pseudo_file(format!("<root>/{}/meta", db_id))
     }
 
     fn list_database_names(&mut self) -> Result<Vec<String>> {
@@ -537,21 +551,9 @@ impl TableManager for MemoryManager {
     }
 
     fn list_table_names(&mut self, database: &str) -> Result<Vec<String>> {
-        let database = self.get_database_id(database).ok_or(Error::Read)?;
-        Ok(self
-            .storage
-            .iter()
-            .filter_map(|(name, _)| {
-                if name.starts_with(&format!("<root>/{}/", database))
-                    && name.ends_with("/meta")
-                    && name != &format!("<root>/{}/meta", database)
-                {
-                    Some(name.to_string())
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<_>>())
+        let table_mgr = self.get_table_mgr(database)?;
+        let result = table_mgr.map(|(key, _)| key.to_string());
+        Ok(result)
     }
 
     fn drop_table(&mut self, database: &str, table: &str) -> Result<()> {

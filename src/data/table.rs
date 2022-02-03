@@ -1,5 +1,5 @@
-use crate::data::get_timestamp;
 use crate::data::Field;
+use crate::data::{get_timestamp, DataType, DataValue, PrimaryKey, Record};
 use crate::serdes::{self, BufBuilder, BufReader, Error};
 
 /// Table metadata tells the application how to interact with the table it is associated with.
@@ -50,6 +50,78 @@ impl Table {
         self.primary_key.iter().any(
             |index| matches!(fields.get((*index) as usize), Some(field) if field.name() == colname),
         )
+    }
+
+    pub fn primary_key_columns(&self) -> Vec<&Field> {
+        self.fields()
+            .iter()
+            .filter(|field| self.is_primary_key_column(field.name()))
+            .collect()
+    }
+}
+
+impl Table {
+    pub fn get_pseudo_table(&self) -> (Vec<Field>, Vec<(Option<PrimaryKey>, Record)>) {
+        let fields = vec![
+            Field::create("Type".to_string(), DataType::Char(250)),
+            Field::create("Field".to_string(), DataType::Char(250)),
+            Field::create("Value".to_string(), DataType::Char(250)),
+        ];
+
+        let mut records = vec![
+            (
+                None,
+                vec![
+                    DataValue::String("Metadata".to_string()),
+                    DataValue::String("Created".to_string()),
+                    DataValue::Null,
+                ],
+            ),
+            (
+                None,
+                vec![
+                    DataValue::String("Metadata".to_string()),
+                    DataValue::String("Updated".to_string()),
+                    DataValue::Null,
+                ],
+            ),
+        ];
+
+        let mut pkey_vec = self
+            .primary_key_columns()
+            .iter()
+            .map(|field| {
+                (
+                    None,
+                    vec![
+                        DataValue::String("Metadata".to_string()),
+                        DataValue::String("Primary Key".to_string()),
+                        DataValue::String(field.name().to_string()),
+                    ],
+                )
+            })
+            .collect();
+
+        records.append(&mut pkey_vec);
+
+        let mut field_records = self
+            .fields()
+            .iter()
+            .map(|field| {
+                (
+                    None,
+                    vec![
+                        DataValue::String("Field".to_string()),
+                        DataValue::String(field.name().to_string()),
+                        DataValue::String(format!("{}", field.data_type())),
+                    ],
+                )
+            })
+            .collect();
+
+        records.append(&mut field_records);
+
+        (fields, records)
     }
 }
 

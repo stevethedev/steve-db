@@ -55,6 +55,9 @@ pub enum StorageRequest {
         permission: Permission,
     },
 
+    GetRoleMetadata {
+        role: String,
+    },
     GetRoleIsSuperuser {
         role: String,
     },
@@ -326,6 +329,11 @@ pub fn start_workers(
                     permissions: sm.get_local_table_permissions(role_id, db_id, table_id)?,
                 })
             }
+
+            StorageRequest::GetRoleMetadata { role } => sm
+                .get_role(&role)
+                .ok_or(Error::Read)
+                .map(|(_, role)| StorageResponse::Bytes(role.serialize())),
 
             StorageRequest::GetRoleIsSuperuser { role } => {
                 sm.get_role(&role).ok_or(Error::Read).map(|(_, role)| {

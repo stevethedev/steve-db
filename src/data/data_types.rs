@@ -7,6 +7,16 @@ pub enum DataType {
     Char(u64),
 }
 
+impl std::fmt::Display for DataType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DataType::Null => write!(f, "NULL"),
+            DataType::Integer => write!(f, "INTEGER"),
+            DataType::Char(x) => write!(f, "CHAR({})", x),
+        }
+    }
+}
+
 impl PartialEq for DataType {
     fn eq(&self, other: &Self) -> bool {
         matches!(

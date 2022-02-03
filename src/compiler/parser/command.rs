@@ -46,9 +46,16 @@ pub enum Creatable {
 
 #[derive(Debug, PartialEq)]
 pub enum Showable {
-    Database,
-    Role,
-    Table,
+    Database {
+        name: Option<String>,
+    },
+    Role {
+        name: Option<String>,
+    },
+    Table {
+        database: Option<String>,
+        table: Option<String>,
+    },
 }
 
 #[derive(Debug, PartialEq)]

@@ -1,6 +1,6 @@
 use crate::data::{
-    serialize_field_values, DataType, DataValue, Field, Instruction, Permission, PrimaryKey,
-    Record, Table,
+    serialize_field_values, DataType, DataValue, Database, Field, Instruction, Permission,
+    PrimaryKey, Record, Role, Table,
 };
 use crate::executor::iterators::{
     AntijoinRecordIterator, CartesianRecordIterator, DeleteRecordIterator,
@@ -299,7 +299,21 @@ pub fn run(
 
             Instruction::ShowRole { role } => {
                 ensure_perms!(role == user || perm_cache.get_role_permission().read());
-                unimplemented!()
+                let bytes = flatten_result(
+                    storage
+                        .send(StorageRequest::GetRoleMetadata { role })
+                        .recv(),
+                )
+                .map(|response| match response {
+                    StorageResponse::Bytes(bytes) => bytes,
+                    _ => vec![],
+                })?;
+                let role = Role::deserialize(&bytes)
+                    .map_err(|err| Error::Runtime(format!("{:?}", err)))?;
+
+                let (fields, records) = role.get_pseudo_table();
+
+                proc = proc.put(SimpleRecordIterator::create(fields, records));
             }
             Instruction::RenameRole { role, name } => {
                 ensure_perms!(perm_cache.is_superuser());
@@ -327,6 +341,19 @@ pub fn run(
             // --------------------------------------------------------------------------------------------------------
             Instruction::CreateDatabase { database, buffer } => {
                 ensure_perms!(perm_cache.get_local_database_permission(&database).create());
+                let response = flatten_result(
+                    storage
+                        .send(StorageRequest::ReadDatabaseMetadata {
+                            database: database.clone(),
+                        })
+                        .recv(),
+                )?;
+                if let StorageResponse::Bytes(_) = response {
+                    return Err(Error::Runtime(format!(
+                        "Database {} already exists",
+                        database
+                    )));
+                }
                 flatten_result(
                     storage
                         .send(StorageRequest::WriteDatabaseMetadata { database, buffer })
@@ -342,20 +369,33 @@ pub fn run(
                         }
                         _ => Err(Error::Invalid("Unexpected response value".to_string())),
                     })?;
-                println!("{:?}", names);
+
+                let names = names
+                    .into_iter()
+                    .map(|name| (None, vec![DataValue::String(name)]))
+                    .collect();
+                let fields = vec![Field::create("Database".to_string(), DataType::Char(250))];
+
+                proc = proc.put(SimpleRecordIterator::create(fields, names));
             }
             Instruction::ShowDatabase { database } => {
                 ensure_perms!(perm_cache.get_local_database_permission(&database).read());
-                let result = flatten_result(
+                let bytes = flatten_result(
                     storage
                         .send(StorageRequest::ReadDatabaseMetadata { database })
                         .recv(),
-                )?;
-                let result = match result {
+                )
+                .map(|result| match result {
                     StorageResponse::Bytes(bytes) => bytes,
-                    _ => break,
-                };
-                println!("{:?}", result);
+                    _ => vec![],
+                })?;
+
+                let database = Database::deserialize(&bytes)
+                    .map_err(|err| Error::Runtime(format!("{:?}", err)))?;
+
+                let (fields, records) = database.get_pseudo_table();
+
+                proc = proc.put(SimpleRecordIterator::create(fields, records));
             }
             Instruction::DropDatabase { database } => {
                 ensure_perms!(perm_cache.get_local_database_permission(&database).delete());
@@ -394,21 +434,42 @@ pub fn run(
                     StorageResponse::Bytes(bytes) => Vec::<String>::deserialize(&bytes).unwrap(),
                     _ => break,
                 };
-                println!("{:?}", names);
+
+                let names = names
+                    .into_iter()
+                    .map(|name| (None, vec![DataValue::String(name)]))
+                    .collect();
+                let fields = vec![Field::create("Table".to_string(), DataType::Char(250))];
+
+                proc = proc.put(SimpleRecordIterator::create(fields, names));
             }
-            Instruction::ShowTable { table } => {
+            Instruction::ShowTable {
+                database: db_name,
+                table,
+            } => {
+                let database = db_name.unwrap_or_else(|| database.clone());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .read());
-                let result = flatten_result(
+                let bytes = flatten_result(
                     storage
                         .send(StorageRequest::ReadTableMetadata {
                             database: database.clone(),
                             table,
                         })
                         .recv(),
-                )?;
-                println!("{:?}", result);
+                )
+                .map(|result| match result {
+                    StorageResponse::Bytes(bytes) => bytes,
+                    _ => vec![],
+                })?;
+
+                let table = Table::deserialize(&bytes)
+                    .map_err(|err| Error::Runtime(format!("{:?}", err)))?;
+
+                let (fields, records) = table.get_pseudo_table();
+
+                proc = proc.put(SimpleRecordIterator::create(fields, records));
             }
             Instruction::RenameTable { table, name } => {
                 ensure_perms!(perm_cache

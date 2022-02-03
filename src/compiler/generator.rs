@@ -127,7 +127,10 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
             Command::Create(Creatable::Role { role }) => {
                 instructions.push(Instruction::CreateRole { role })
             }
-            Command::Show(Showable::Role) => instructions.push(Instruction::ShowRoles),
+            Command::Show(Showable::Role { name }) => instructions.push(match name {
+                Some(role) => Instruction::ShowRole { role },
+                None => Instruction::ShowRoles,
+            }),
             Command::Drop(Droppable::Role(role)) => {
                 instructions.push(Instruction::DropRole { role })
             }
@@ -138,7 +141,10 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                     buffer: database.serialize(),
                 })
             }
-            Command::Show(Showable::Database) => instructions.push(Instruction::ShowDatabases),
+            Command::Show(Showable::Database { name: db_opt }) => instructions.push(match db_opt {
+                Some(database) => Instruction::ShowDatabase { database },
+                None => Instruction::ShowDatabases,
+            }),
             Command::Drop(Droppable::Database(database)) => {
                 instructions.push(Instruction::DropDatabase { database })
             }
@@ -149,7 +155,15 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                     buffer: table.serialize(),
                 });
             }
-            Command::Show(Showable::Table) => instructions.push(Instruction::ShowTables),
+            Command::Show(Showable::Table {
+                database: db_name,
+                table: table_name,
+            }) => match (table_name, db_name) {
+                (None, _) => instructions.push(Instruction::ShowTables),
+                (Some(table), database) => {
+                    instructions.push(Instruction::ShowTable { database, table })
+                }
+            },
             Command::Drop(Droppable::Table(table)) => {
                 instructions.push(Instruction::DropTable { table })
             }

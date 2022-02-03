@@ -35,8 +35,11 @@ use self::{
     util::{expect_token, next_token},
 };
 use crate::compiler::parser::grant::parse_revoke;
-use crate::compiler::parser::util::{expect_reserved_token, expect_simple_identifier};
+use crate::compiler::parser::util::{
+    expect_identifier, expect_reserved_token, expect_simple_identifier,
+};
 use crate::compiler::{Reserved, Token};
+use crate::data::Identifier;
 use std::iter::Peekable;
 
 pub fn parse<T>(tokens: T) -> Result<Vec<Command>>
@@ -104,10 +107,35 @@ fn parse_show<T>(tokens: &mut Peekable<T>) -> Result<Command>
 where
     T: Iterator<Item = Token>,
 {
-    let command = match next_token(tokens)? {
-        Token::Reserved(Reserved::Database) => Command::Show(Showable::Database),
-        Token::Reserved(Reserved::Table) => Command::Show(Showable::Table),
-        Token::Reserved(Reserved::Role) => Command::Show(Showable::Role),
+    let command = match expect_reserved_token(tokens)? {
+        Reserved::Databases => Command::Show(Showable::Database { name: None }),
+        Reserved::Database => {
+            let db_name = expect_simple_identifier(tokens, "database name")?;
+            Command::Show(Showable::Database {
+                name: Some(db_name),
+            })
+        }
+        Reserved::Tables => Command::Show(Showable::Table {
+            database: None,
+            table: None,
+        }),
+        Reserved::Table => {
+            let (database_name, table_name) = match expect_identifier(tokens, "table name")? {
+                Identifier::Simple(table_name) => (None, table_name),
+                Identifier::Compound(db_name, table_name) => (Some(db_name), table_name),
+            };
+            Command::Show(Showable::Table {
+                database: database_name,
+                table: Some(table_name),
+            })
+        }
+        Reserved::Roles => Command::Show(Showable::Role { name: None }),
+        Reserved::Role => {
+            let role_name = expect_simple_identifier(tokens, "role name")?;
+            Command::Show(Showable::Role {
+                name: Some(role_name),
+            })
+        }
         token => {
             return Err(Error::InvalidToken(format!(
                 "expected a DATABASE, ROLE, or TABLE, but found {:?}",

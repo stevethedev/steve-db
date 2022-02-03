@@ -92,6 +92,7 @@ pub enum Instruction {
 
     ShowTables,
     ShowTable {
+        database: Option<String>,
         table: String,
     },
     CreateTable {

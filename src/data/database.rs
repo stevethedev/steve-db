@@ -1,3 +1,4 @@
+use crate::data::{DataType, DataValue, Field, PrimaryKey, Record};
 use crate::serdes::{create_buffer, BufBuilder, BufReader, Deserializable, Error, Serializable};
 
 #[derive(Debug, PartialEq)]
@@ -13,6 +14,35 @@ impl Database {
 
     pub fn name(&self) -> &str {
         self.name.as_str()
+    }
+}
+
+impl Database {
+    pub fn get_pseudo_table(&self) -> (Vec<Field>, Vec<(Option<PrimaryKey>, Record)>) {
+        let fields = vec![
+            Field::create("Field".to_string(), DataType::Char(250)),
+            Field::create("Value".to_string(), DataType::Char(250)),
+        ];
+
+        let records = vec![
+            (
+                None,
+                vec![
+                    DataValue::String("Name".to_string()),
+                    DataValue::String(self.name().to_string()),
+                ],
+            ),
+            (
+                None,
+                vec![DataValue::String("Created".to_string()), DataValue::Null],
+            ),
+            (
+                None,
+                vec![DataValue::String("Updated".to_string()), DataValue::Null],
+            ),
+        ];
+
+        (fields, records)
     }
 }
 
@@ -59,7 +89,7 @@ mod tests {
 
     #[test]
     fn test_serialization() {
-        let mut database = Database::create("test_db".to_string(), Some("some_guy".to_string()));
+        let database = Database::create("test_db".to_string(), Some("some_guy".to_string()));
 
         let serialized = database.serialize();
         let deserialized = Database::deserialize(&serialized);

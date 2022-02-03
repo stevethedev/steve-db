@@ -1,3 +1,4 @@
+use crate::data::{DataType, DataValue, Field, PrimaryKey, Record};
 use crate::serdes::{create_buffer, BufBuilder, BufReader, Deserializable, Error, Serializable};
 
 /// Represents a user within the database.
@@ -53,6 +54,42 @@ impl Role {
 
     pub fn set_is_superuser(&mut self, is_superuser: bool) {
         self.is_superuser = is_superuser;
+    }
+}
+
+impl Role {
+    pub fn get_pseudo_table(&self) -> (Vec<Field>, Vec<(Option<PrimaryKey>, Record)>) {
+        let fields = vec![
+            Field::create("Field".to_string(), DataType::Char(250)),
+            Field::create("Value".to_string(), DataType::Char(250)),
+        ];
+
+        let records = vec![
+            (
+                None,
+                vec![
+                    DataValue::String("Name".to_string()),
+                    DataValue::String(self.name().to_string()),
+                ],
+            ),
+            (
+                None,
+                vec![
+                    DataValue::String("Superuser".to_string()),
+                    DataValue::String(self.is_superuser().to_string()),
+                ],
+            ),
+            (
+                None,
+                vec![DataValue::String("Created".to_string()), DataValue::Null],
+            ),
+            (
+                None,
+                vec![DataValue::String("Updated".to_string()), DataValue::Null],
+            ),
+        ];
+
+        (fields, records)
     }
 }
 
