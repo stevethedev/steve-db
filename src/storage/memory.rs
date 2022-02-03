@@ -805,6 +805,18 @@ mod tests {
     use crate::storage::Error;
 
     #[test]
+    fn test_write_database() {
+        let database = Database::create("foo".to_string(), None);
+        let mut mgr = MemoryManager::default();
+        mgr.write_database_md("test_database", database.serialize())
+            .expect("Should create the test database");
+        assert_eq!(
+            mgr.read_database_md("test_database"),
+            Ok(database.serialize())
+        );
+    }
+
+    #[test]
     fn test_read_table_md_error() {
         let mut mgr = MemoryManager::default();
         assert_eq!(mgr.read_table_md("testing", "table_a"), Err(Error::Read));

@@ -26,6 +26,19 @@ mod tests {
         assert_eq!(
             compile(String::from("alter table foo rename to bar;")),
             Ok(vec![Instruction::RenameTable {
+                database: None,
+                table: String::from("foo"),
+                name: String::from("bar")
+            }])
+        );
+    }
+
+    #[test]
+    fn test_alter_table_rename_compound() {
+        assert_eq!(
+            compile(String::from("alter table super.foo rename to bar;")),
+            Ok(vec![Instruction::RenameTable {
+                database: Some("super".to_string()),
                 table: String::from("foo"),
                 name: String::from("bar")
             }])

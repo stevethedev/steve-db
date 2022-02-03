@@ -347,8 +347,8 @@ pub fn run(
                             database: database.clone(),
                         })
                         .recv(),
-                )?;
-                if let StorageResponse::Bytes(_) = response {
+                );
+                if response.is_ok() {
                     return Err(Error::Runtime(format!(
                         "Database {} already exists",
                         database
@@ -476,7 +476,12 @@ pub fn run(
 
                 proc = proc.put(SimpleRecordIterator::create(fields, records));
             }
-            Instruction::RenameTable { table, name } => {
+            Instruction::RenameTable {
+                database: db_name,
+                table,
+                name,
+            } => {
+                let database = db_name.unwrap_or_else(|| database.clone());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .update());

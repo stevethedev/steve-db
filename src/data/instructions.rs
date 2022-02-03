@@ -104,6 +104,7 @@ pub enum Instruction {
         table: String,
     },
     RenameTable {
+        database: Option<String>,
         table: String,
         name: String,
     },

@@ -413,9 +413,17 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                         instructions.push(Instruction::ChangeRolePassword { role, password })
                     }
                 },
-                Alterable::Table(table, alteration) => match alteration {
+                Alterable::Table {
+                    database,
+                    table,
+                    alteration,
+                } => match alteration {
                     TableAlteration::RenameTable { name } => {
-                        instructions.push(Instruction::RenameTable { table, name });
+                        instructions.push(Instruction::RenameTable {
+                            database,
+                            table,
+                            name,
+                        });
                     }
                     TableAlteration::SetPrimaryKey(pkey) => {
                         instructions.push(Instruction::SetTableKey { table, pkey });

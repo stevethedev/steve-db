@@ -73,7 +73,11 @@ pub enum Droppable {
 
 #[derive(Debug, PartialEq)]
 pub enum Alterable {
-    Table(String, TableAlteration),
+    Table {
+        database: Option<String>,
+        table: String,
+        alteration: TableAlteration,
+    },
     Role(String, RoleAlteration),
 }
 
