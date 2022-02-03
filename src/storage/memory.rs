@@ -813,7 +813,6 @@ mod tests {
     #[test]
     fn test_write_table_md_operations() {
         let table_md = TableMetadata::create(
-            String::from("table_a"),
             vec![
                 FieldMetadata::create(String::from("field_a"), DataType::Integer),
                 FieldMetadata::create(String::from("field_b"), DataType::Integer),
@@ -826,7 +825,7 @@ mod tests {
             Database::create("tester".to_string(), None).serialize(),
         )
         .expect("Write testing database metadata");
-        mgr.write_table_md("testing", table_md.name(), table_md.serialize())
+        mgr.write_table_md("testing", "table_a", table_md.serialize())
             .expect("Write table metadata");
 
         assert_eq!(
@@ -867,7 +866,6 @@ mod tests {
         let (stop, request) = start_workers(mgr);
 
         let table_md = TableMetadata::create(
-            String::from("table_a"),
             vec![
                 FieldMetadata::create(String::from("field_a"), DataType::Integer),
                 FieldMetadata::create(String::from("field_b"), DataType::Integer),

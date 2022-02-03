@@ -279,14 +279,39 @@ mod tests {
             Token::RightParen,
             Token::Semicolon,
         ];
-        let expected = Command::Create(
-            Table::create(
-                "table_name".into(),
+        let expected = Command::Create(Creatable::Table {
+            database: None,
+            table: "table_name".to_string(),
+            metadata: Table::create(
                 vec![Field::create("column_name".into(), DataType::Integer)],
                 vec![],
-            )
-            .into(),
-        );
+            ),
+        });
+        let actual = parse(tokens);
+
+        assert_eq!(actual, Ok(vec![expected]))
+    }
+
+    #[test]
+    fn create_table_compound_name() {
+        let tokens = vec![
+            Token::Reserved(Reserved::Create),
+            Token::Reserved(Reserved::Table),
+            Token::Identifier(Identifier::Compound("db_name".into(), "table_name".into())),
+            Token::LeftParen,
+            Token::Identifier(Identifier::Simple("column_name".into())),
+            Token::Reserved(Reserved::Integer),
+            Token::RightParen,
+            Token::Semicolon,
+        ];
+        let expected = Command::Create(Creatable::Table {
+            database: Some("db_name".to_string()),
+            table: "table_name".to_string(),
+            metadata: Table::create(
+                vec![Field::create("column_name".into(), DataType::Integer)],
+                vec![],
+            ),
+        });
         let actual = parse(tokens);
 
         assert_eq!(actual, Ok(vec![expected]))
@@ -310,17 +335,17 @@ mod tests {
             Token::RightParen,
             Token::Semicolon,
         ];
-        let expected = Command::Create(
-            Table::create(
-                "table_name".into(),
+        let expected = Command::Create(Creatable::Table {
+            database: None,
+            table: "table_name".to_string(),
+            metadata: Table::create(
                 vec![
                     Field::create("column_name".into(), DataType::Integer),
                     Field::create("colname_2".into(), DataType::Char(300)),
                 ],
                 vec![],
-            )
-            .into(),
-        );
+            ),
+        });
         let actual = parse(tokens);
 
         assert_eq!(actual, Ok(vec![expected]))
@@ -349,17 +374,17 @@ mod tests {
             Token::RightParen,
             Token::Semicolon,
         ];
-        let expected = Command::Create(
-            Table::create(
-                "table_name".into(),
+        let expected = Command::Create(Creatable::Table {
+            database: None,
+            table: "table_name".to_string(),
+            metadata: Table::create(
                 vec![
                     Field::create("column_name".into(), DataType::Integer),
                     Field::create("colname_2".into(), DataType::Integer),
                 ],
                 vec![0, 1],
-            )
-            .into(),
-        );
+            ),
+        });
         let actual = parse(tokens);
 
         assert_eq!(actual, Ok(vec![expected]))

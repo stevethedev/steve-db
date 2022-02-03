@@ -5,7 +5,6 @@ use crate::serdes::{self, BufBuilder, BufReader, Error};
 /// Table metadata tells the application how to interact with the table it is associated with.
 #[derive(Debug, PartialEq)]
 pub struct Table {
-    name: String,
     created_at: u64,
     updated_at: u64,
     /// References the index of the field in the `fields` vector.
@@ -14,19 +13,14 @@ pub struct Table {
 }
 
 impl Table {
-    pub fn create(name: String, fields: Vec<Field>, primary_key: Vec<u64>) -> Self {
+    pub fn create(fields: Vec<Field>, primary_key: Vec<u64>) -> Self {
         let now = get_timestamp();
         Self {
-            name,
             created_at: now,
             updated_at: now,
             primary_key,
             fields,
         }
-    }
-
-    pub fn name(&self) -> &str {
-        &self.name
     }
 
     pub fn fields(&self) -> &[Field] {
@@ -127,8 +121,7 @@ impl Table {
 
 impl serdes::Serializable for Table {
     fn serialize_len(&self) -> usize {
-        self.name.serialize_len()
-            + self.created_at.serialize_len()
+        self.created_at.serialize_len()
             + self.updated_at.serialize_len()
             + self.primary_key.serialize_len()
             + self.fields.serialize_len()
@@ -150,7 +143,6 @@ impl serdes::Serializable for Table {
 
         let mut builder = BufBuilder::using(target);
         builder
-            .put(&self.name)?
             .put(&self.created_at)?
             .put(&self.updated_at)?
             .put(&self.primary_key)?
@@ -165,7 +157,6 @@ impl serdes::Deserializable for Table {
         let mut reader = BufReader::using(buffer);
 
         Ok(Self {
-            name: reader.read()?,
             created_at: reader.read()?,
             updated_at: reader.read()?,
             primary_key: reader.read()?,
@@ -175,7 +166,6 @@ impl serdes::Deserializable for Table {
 
     fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
         BufReader::using(buffer)
-            .read_into(&mut self.name)?
             .read_into(&mut self.created_at)?
             .read_into(&mut self.updated_at)?
             .read_into(&mut self.primary_key)?
@@ -193,7 +183,6 @@ mod tests {
     #[test]
     fn test_serdes() {
         let md = Table {
-            name: String::from("Test table name"),
             created_at: 0xDEADBEEF,
             updated_at: 0xDEADBEEF00000000,
             primary_key: vec![0],

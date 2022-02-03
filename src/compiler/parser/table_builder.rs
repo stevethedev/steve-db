@@ -8,15 +8,13 @@ pub enum BuilderError {
 }
 
 pub struct Builder {
-    name: String,
     fields: Vec<Field>,
     primary_key: Option<Vec<String>>,
 }
 
 impl Builder {
-    pub fn start(name: String) -> Self {
+    pub fn start() -> Self {
         Self {
-            name,
             fields: vec![],
             primary_key: None,
         }
@@ -36,7 +34,6 @@ impl Builder {
     }
 
     pub fn build(self) -> Result<Table, BuilderError> {
-        let name = self.name;
         let fields = self.fields;
 
         let primary_key = match self.primary_key {
@@ -56,6 +53,6 @@ impl Builder {
                 .ok_or(BuilderError::PrimaryKey)?,
         };
 
-        Ok(Table::create(name, fields, primary_key))
+        Ok(Table::create(fields, primary_key))
     }
 }

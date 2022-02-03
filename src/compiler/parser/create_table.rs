@@ -3,16 +3,20 @@ use super::table_builder::{Builder as TableBuilder, BuilderError as TableBuilder
 use crate::compiler::parser::command::{Command, Creatable};
 use crate::compiler::parser::parse_field::parse_field;
 use crate::compiler::parser::parse_primary_key::parse_primary_key;
-use crate::compiler::parser::util::{expect_simple_identifier, expect_token, take_if_token};
+use crate::compiler::parser::util::{expect_identifier, expect_token, take_if_token};
 use crate::compiler::Token;
+use crate::data::Identifier;
 use std::iter::Peekable;
 
 pub fn parse_create_table<T>(tokens: &mut Peekable<T>) -> Result<Command>
 where
     T: Iterator<Item = Token>,
 {
-    let name = expect_simple_identifier(tokens, "a simple identifier for the table name")?;
-    let mut table_builder = TableBuilder::start(name);
+    let (database, table) = match expect_identifier(tokens, "table name")? {
+        Identifier::Simple(table) => (None, table),
+        Identifier::Compound(database, table) => (Some(database), table),
+    };
+    let mut table_builder = TableBuilder::start();
 
     // Table definition
     expect_token(tokens, Token::LeftParen)?;
@@ -38,7 +42,7 @@ where
     expect_token(tokens, Token::RightParen)?;
     expect_token(tokens, Token::Semicolon)?;
 
-    let create_table = table_builder.build().map_err(|err| {
+    let metadata = table_builder.build().map_err(|err| {
         Error::Validation(match err {
             TableBuilderError::Name => String::from("Invalid table name"),
             TableBuilderError::Fields => String::from("Invalid table fields"),
@@ -46,6 +50,8 @@ where
         })
     })?;
     Ok(Command::Create(Creatable::Table {
-        table: create_table,
+        database,
+        table,
+        metadata,
     }))
 }

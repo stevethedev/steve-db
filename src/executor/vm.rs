@@ -409,7 +409,12 @@ pub fn run(
             // --------------------------------------------------------------------------------------------------------
             // TABLE CRUD
             // --------------------------------------------------------------------------------------------------------
-            Instruction::CreateTable { table, buffer } => {
+            Instruction::CreateTable {
+                database: db_name,
+                table,
+                buffer,
+            } => {
+                let database = db_name.unwrap_or_else(|| database.clone());
                 ensure_perms!(perm_cache.get_db_table_permission(&database).create());
                 flatten_result(
                     storage

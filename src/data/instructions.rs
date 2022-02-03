@@ -96,6 +96,7 @@ pub enum Instruction {
         table: String,
     },
     CreateTable {
+        database: Option<String>,
         table: String,
         buffer: Vec<u8>,
     },

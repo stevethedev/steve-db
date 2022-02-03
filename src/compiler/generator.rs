@@ -149,10 +149,15 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                 instructions.push(Instruction::DropDatabase { database })
             }
 
-            Command::Create(Creatable::Table { table }) => {
+            Command::Create(Creatable::Table {
+                database,
+                table,
+                metadata,
+            }) => {
                 instructions.push(Instruction::CreateTable {
-                    table: table.name().to_string(),
-                    buffer: table.serialize(),
+                    database,
+                    table,
+                    buffer: metadata.serialize(),
                 });
             }
             Command::Show(Showable::Table {
