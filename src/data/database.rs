@@ -1,15 +1,27 @@
-use crate::data::{DataType, DataValue, Field, Identifier, PrimaryKey, QueryField, Record};
+use crate::data::timestamp::parse_timestamp;
+use crate::data::{
+    get_timestamp, DataType, DataValue, Field, Identifier, PrimaryKey, QueryField, Record,
+};
 use crate::serdes::{create_buffer, BufBuilder, BufReader, Deserializable, Error, Serializable};
 
 #[derive(Debug, PartialEq)]
 pub struct Database {
     name: String,
     owner: Option<String>,
+    created_at: u64,
+    updated_at: u64,
 }
 
 impl Database {
     pub fn create(name: String, owner: Option<String>) -> Self {
-        Self { name, owner }
+        let created_at = get_timestamp();
+        let updated_at = get_timestamp();
+        Self {
+            name,
+            owner,
+            created_at,
+            updated_at,
+        }
     }
 
     pub fn name(&self) -> &str {
@@ -34,11 +46,17 @@ impl Database {
             ),
             (
                 None,
-                vec![DataValue::String("Created".to_string()), DataValue::Null],
+                vec![
+                    DataValue::String("Created".to_string()),
+                    DataValue::String(format!("{:?}", parse_timestamp(self.created_at))),
+                ],
             ),
             (
                 None,
-                vec![DataValue::String("Updated".to_string()), DataValue::Null],
+                vec![
+                    DataValue::String("Updated".to_string()),
+                    DataValue::String(format!("{:?}", parse_timestamp(self.updated_at))),
+                ],
             ),
         ];
 
@@ -48,7 +66,10 @@ impl Database {
 
 impl Serializable for Database {
     fn serialize_len(&self) -> usize {
-        self.name.serialize_len() + self.owner.serialize_len()
+        self.name.serialize_len()
+            + self.owner.serialize_len()
+            + self.created_at.serialize_len()
+            + self.updated_at.serialize_len()
     }
 
     fn serialize(&self) -> Vec<u8> {
@@ -62,6 +83,8 @@ impl Serializable for Database {
         Ok(BufBuilder::using(target)
             .put(&self.name)?
             .put(&self.owner)?
+            .put(&self.created_at)?
+            .put(&self.updated_at)?
             .cursor())
     }
 }
@@ -72,13 +95,17 @@ impl Deserializable for Database {
         Ok(Self {
             name: reader.read()?,
             owner: reader.read()?,
+            created_at: reader.read()?,
+            updated_at: reader.read()?,
         })
     }
 
     fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
         BufReader::using(buffer)
             .read_into(&mut self.name)?
-            .read_into(&mut self.owner)?;
+            .read_into(&mut self.owner)?
+            .read_into(&mut self.created_at)?
+            .read_into(&mut self.updated_at)?;
         Ok(())
     }
 }
