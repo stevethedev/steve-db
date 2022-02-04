@@ -27,14 +27,14 @@ Progress:
     4. ☐ Field starting position.
     5. ☐ Whether the field is part of the file. 
     6. ☐ Alter field type.
-5. ☐ The database supports manipulation (DDL).
+5. ☑ The database supports manipulation (DDL).
     1. ☑ Insert tuples.
     2. ☑ Delete tuples.
     3. ☑ Update tuples.
     4. ☑ Read tuples.
     5. ☑ Enforce keys.
     6. ☑ Retrieve tuples
-    7. ☐ Refer to columns with table-name ("table.column").
+    7. ☑ Refer to columns with table-name ("table.column").
     8. ☑ Relational Algebra: Select.
     9. ☑ Relational Algebra: Project.
     10. ☑ Relational Algebra: Union.

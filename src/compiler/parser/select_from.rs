@@ -18,7 +18,7 @@ where
     } else {
         let mut columns = vec![];
         loop {
-            columns.push(expect_simple_identifier(tokens, "column name")?);
+            columns.push(expect_identifier(tokens, "column name")?);
             if !take_if_token(tokens, Token::Comma) {
                 break;
             }
@@ -79,6 +79,9 @@ where
     };
 
     expect_token(tokens, Token::Semicolon)?;
+
+    // TODO: Include the database on this stack.
+    let columns = columns.map(|cols| cols.into_iter().map(|col_name| col_name).collect());
 
     Ok(Command::Select {
         database,

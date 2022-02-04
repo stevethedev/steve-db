@@ -1,5 +1,5 @@
 use super::RecordIterator;
-use crate::data::{deserialize_field_values, Field, PrimaryKey, Record};
+use crate::data::{deserialize_field_values, Field, PrimaryKey, QueryField, Record};
 use crate::executor::iterators::UniversalRecordIterator;
 use crate::storage::StorageRequest::{ReadFirstRecord, ReadRecord};
 use crate::storage::{StorageReceiver, StorageRequest, StorageResponse, StorageWorkerSender};
@@ -14,7 +14,7 @@ pub struct ReadRecordIterator {
     receiver: StorageReceiver,
     database: String,
     table: String,
-    fields: Vec<Field>,
+    fields: Vec<QueryField>,
     cur_key: Option<PrimaryKey>,
 }
 
@@ -65,7 +65,7 @@ impl ReadRecordIterator {
         requester: StorageWorkerSender,
         database: String,
         table: String,
-        fields: Vec<Field>,
+        fields: Vec<QueryField>,
     ) -> Self {
         // Prepare to start receiving records.
         let receiver = requester.send(StorageRequest::ReadFirstRecord {
@@ -112,7 +112,7 @@ impl Iterator for ReadRecordIterator {
 }
 
 impl RecordIterator for ReadRecordIterator {
-    fn fields(&self) -> &[Field] {
+    fn fields(&self) -> &[QueryField] {
         self.fields.as_slice()
     }
 

@@ -1,4 +1,4 @@
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Identifier {
     Simple(String),
     Compound(String, String),

@@ -1,6 +1,6 @@
 use super::RecordIterator;
 use super::UniversalRecordIterator;
-use crate::data::{Expression, Field, PrimaryKey, Record};
+use crate::data::{Expression, Field, PrimaryKey, QueryField, Record};
 use crate::executor::algebra::check_filters;
 
 /// The `AntijoinRecordIterator` takes all of the `left` records at the intersection
@@ -62,7 +62,7 @@ impl Iterator for AntijoinRecordIterator {
 }
 
 impl RecordIterator for AntijoinRecordIterator {
-    fn fields(&self) -> &[Field] {
+    fn fields(&self) -> &[QueryField] {
         self.left.fields()
     }
 
@@ -75,13 +75,16 @@ impl RecordIterator for AntijoinRecordIterator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::{DataType, DataValue, Operand, SimpleExpression};
+    use crate::data::{DataType, DataValue, Identifier, Operand, SimpleExpression};
     use crate::executor::iterators::SimpleRecordIterator;
 
     #[test]
     fn test_select_operations() {
         let left = SimpleRecordIterator::create(
-            vec![Field::create("left".to_string(), DataType::Integer)],
+            vec![QueryField::new(
+                Identifier::Simple("left".to_string()),
+                DataType::Integer,
+            )],
             vec![
                 (Some(vec![0]), vec![DataValue::Integer(0)]),
                 (Some(vec![1]), vec![DataValue::Integer(1)]),
@@ -89,7 +92,10 @@ mod tests {
             ],
         );
         let right = SimpleRecordIterator::create(
-            vec![Field::create("right".to_string(), DataType::Integer)],
+            vec![QueryField::new(
+                Identifier::Simple("right".to_string()),
+                DataType::Integer,
+            )],
             vec![
                 (Some(vec![3]), vec![DataValue::Integer(0)]),
                 (Some(vec![4]), vec![DataValue::Integer(2)]),
@@ -101,8 +107,8 @@ mod tests {
             left,
             right,
             Expression::SimpleExpression(SimpleExpression::EqualTo(
-                Operand::Identifier("left".to_string()),
-                Operand::Identifier("right".to_string()),
+                Operand::Identifier(Identifier::Simple("left".to_string())),
+                Operand::Identifier(Identifier::Simple("right".to_string())),
             )),
         );
 

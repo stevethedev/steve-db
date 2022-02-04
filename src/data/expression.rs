@@ -1,8 +1,8 @@
-use crate::data::DataValue;
+use crate::data::{DataValue, Identifier};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Operand {
-    Identifier(String),
+    Identifier(Identifier),
     DataValue(DataValue),
 }
 

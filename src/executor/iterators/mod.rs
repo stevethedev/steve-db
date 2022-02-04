@@ -22,12 +22,12 @@ pub use select::SelectRecordIterator;
 pub use simple::SimpleRecordIterator;
 pub use union::UnionRecordIterator;
 
-use crate::data::{Field, PrimaryKey, Record};
+use crate::data::{Field, PrimaryKey, QueryField, Record};
 
 /// The `RecordIterator` trait provides the interface for retrieving records
 /// from some table.
 pub trait RecordIterator: Clone + Iterator<Item = (Option<PrimaryKey>, Record)> {
-    fn fields(&self) -> &[Field];
+    fn fields(&self) -> &[QueryField];
 
     fn restart(&mut self);
 }
@@ -66,7 +66,7 @@ impl std::fmt::Debug for UniversalRecordIterator {
 }
 
 impl RecordIterator for UniversalRecordIterator {
-    fn fields(&self) -> &[Field] {
+    fn fields(&self) -> &[QueryField] {
         match self {
             Self::Cartesian(c) => c.fields(),
             Self::Difference(d) => d.fields(),

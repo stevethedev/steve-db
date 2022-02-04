@@ -1,5 +1,5 @@
 use super::RecordIterator;
-use crate::data::{Field, PrimaryKey, Record};
+use crate::data::{Field, PrimaryKey, QueryField, Record};
 use crate::executor::iterators::UniversalRecordIterator;
 
 /// The `UnionRecordIterator` combines two iterators in serial, so that
@@ -8,7 +8,7 @@ use crate::executor::iterators::UniversalRecordIterator;
 /// element is returned from the last iterator.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UnionRecordIterator {
-    fields: Vec<Field>,
+    fields: Vec<QueryField>,
     first: Box<UniversalRecordIterator>,
     last: Box<UniversalRecordIterator>,
 }
@@ -64,7 +64,7 @@ impl Iterator for UnionRecordIterator {
 }
 
 impl RecordIterator for UnionRecordIterator {
-    fn fields(&self) -> &[Field] {
+    fn fields(&self) -> &[QueryField] {
         self.fields.as_slice()
     }
 
@@ -77,20 +77,26 @@ impl RecordIterator for UnionRecordIterator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::{DataType, DataValue};
+    use crate::data::{DataType, DataValue, Identifier};
     use crate::executor::iterators::SimpleRecordIterator;
 
     #[test]
     fn test_union_operations() {
         let first = SimpleRecordIterator::create(
-            vec![Field::create("same_field".to_string(), DataType::Integer)],
+            vec![QueryField::new(
+                Identifier::Simple("same_field".to_string()),
+                DataType::Integer,
+            )],
             vec![
                 (Some(vec![0]), vec![DataValue::Integer(0)]),
                 (Some(vec![1]), vec![DataValue::Integer(1)]),
             ],
         );
         let last = SimpleRecordIterator::create(
-            vec![Field::create("same_field".to_string(), DataType::Integer)],
+            vec![QueryField::new(
+                Identifier::Simple("same_field".to_string()),
+                DataType::Integer,
+            )],
             vec![
                 (Some(vec![2]), vec![DataValue::Integer(2)]),
                 (Some(vec![3]), vec![DataValue::Integer(3)]),
@@ -115,14 +121,20 @@ mod tests {
     #[test]
     fn test_union_fails_if_fields_differ() {
         let first = SimpleRecordIterator::create(
-            vec![Field::create("same_field".to_string(), DataType::Integer)],
+            vec![QueryField::new(
+                Identifier::Simple("same_field".to_string()),
+                DataType::Integer,
+            )],
             vec![
                 (Some(vec![0]), vec![DataValue::Integer(0)]),
                 (Some(vec![1]), vec![DataValue::Integer(1)]),
             ],
         );
         let last = SimpleRecordIterator::create(
-            vec![Field::create("diff_field".to_string(), DataType::Integer)],
+            vec![QueryField::new(
+                Identifier::Simple("diff_field".to_string()),
+                DataType::Integer,
+            )],
             vec![
                 (Some(vec![3]), vec![DataValue::Integer(2)]),
                 (Some(vec![4]), vec![DataValue::Integer(3)]),

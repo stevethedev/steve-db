@@ -1,4 +1,4 @@
-use crate::data::{DataType, DataValue};
+use crate::data::{DataType, DataValue, QueryField};
 use crate::serdes::{create_buffer, BufBuilder, BufReader, Deserializable, Error, Serializable};
 
 pub fn serialize_field_values(fields: &[Field], values: &[DataValue]) -> Option<Vec<u8>> {
@@ -28,7 +28,7 @@ pub fn serialize_field_values(fields: &[Field], values: &[DataValue]) -> Option<
 /// any blank values with `DataValue::Null` to account for new columns being added to the
 /// tuples. This avoids us having to process the entire data-set whenever new columns
 /// are added to the relation.
-pub fn deserialize_field_values(fields: &[Field], values: &[u8]) -> Option<Vec<DataValue>> {
+pub fn deserialize_field_values(fields: &[QueryField], values: &[u8]) -> Option<Vec<DataValue>> {
     fields
         .iter()
         .fold(Some((vec![], 0usize)), |acc, field| match acc {

@@ -1,6 +1,8 @@
-use crate::data::{ComplexExpression, DataValue, Expression, Field, Operand, SimpleExpression};
+use crate::data::{
+    ComplexExpression, DataValue, Expression, Field, Operand, QueryField, SimpleExpression,
+};
 
-pub fn check_filters(fields: &[Field], target: &[DataValue], expr: &Expression) -> bool {
+pub fn check_filters(fields: &[QueryField], target: &[DataValue], expr: &Expression) -> bool {
     match expr {
         Expression::SimpleExpression(simple) => check_simple_expression(fields, target, simple),
         Expression::ComplexExpression(complex) => check_complex_expression(fields, target, complex),
@@ -8,7 +10,7 @@ pub fn check_filters(fields: &[Field], target: &[DataValue], expr: &Expression) 
 }
 
 fn check_complex_expression(
-    fields: &[Field],
+    fields: &[QueryField],
     target: &[DataValue],
     expr: &ComplexExpression,
 ) -> bool {
@@ -23,7 +25,7 @@ fn check_complex_expression(
 }
 
 fn check_simple_expression(
-    fields: &[Field],
+    fields: &[QueryField],
     target: &[DataValue],
     expr: &SimpleExpression,
 ) -> bool {
@@ -50,13 +52,17 @@ fn check_simple_expression(
 }
 
 fn replace_operand<'a>(
-    fields: &[Field],
+    fields: &[QueryField],
     target: &'a [DataValue],
     operand: &'a Operand,
 ) -> Option<&'a DataValue> {
     match operand {
         Operand::Identifier(ident) => {
-            let index = fields.iter().enumerate().find(|f| f.1.name() == ident)?.0;
+            let index = fields
+                .iter()
+                .enumerate()
+                .find(|f| f.1.identifier() == ident)?
+                .0;
             target.get(index)
         }
         Operand::DataValue(dv) => Some(dv),

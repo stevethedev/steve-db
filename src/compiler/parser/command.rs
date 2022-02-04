@@ -23,7 +23,7 @@ pub enum Command {
     Select {
         database: Option<String>,
         table: String,
-        columns: Option<Vec<String>>,
+        columns: Option<Vec<Identifier>>,
         join: Option<Joinable>,
         filter: Option<Expression>,
     },

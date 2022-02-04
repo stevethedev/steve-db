@@ -1,12 +1,12 @@
 use super::RecordIterator;
-use crate::data::{Field, PrimaryKey, Record};
+use crate::data::{Field, PrimaryKey, QueryField, Record};
 use crate::executor::iterators::UniversalRecordIterator;
 
 /// The `DifferenceRecordIterator` combines two so that only the records
 /// that appear in one or the other is returned.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DifferenceRecordIterator {
-    fields: Vec<Field>,
+    fields: Vec<QueryField>,
     left: Box<UniversalRecordIterator>,
     right: Box<UniversalRecordIterator>,
 }
@@ -75,7 +75,7 @@ impl Iterator for DifferenceRecordIterator {
 }
 
 impl RecordIterator for DifferenceRecordIterator {
-    fn fields(&self) -> &[Field] {
+    fn fields(&self) -> &[QueryField] {
         self.fields.as_slice()
     }
 
@@ -88,13 +88,16 @@ impl RecordIterator for DifferenceRecordIterator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::{DataType, DataValue};
+    use crate::data::{DataType, DataValue, Identifier};
     use crate::executor::iterators::SimpleRecordIterator;
 
     #[test]
     fn test_difference_operations() {
         let left = SimpleRecordIterator::create(
-            vec![Field::create("same_field".to_string(), DataType::Integer)],
+            vec![QueryField::new(
+                Identifier::Simple("same_field".to_string()),
+                DataType::Integer,
+            )],
             vec![
                 (Some(vec![0]), vec![DataValue::Integer(0)]),
                 (Some(vec![1]), vec![DataValue::Integer(1)]),
@@ -102,7 +105,10 @@ mod tests {
             ],
         );
         let right = SimpleRecordIterator::create(
-            vec![Field::create("same_field".to_string(), DataType::Integer)],
+            vec![QueryField::new(
+                Identifier::Simple("same_field".to_string()),
+                DataType::Integer,
+            )],
             vec![
                 (Some(vec![3]), vec![DataValue::Integer(3)]),
                 (Some(vec![4]), vec![DataValue::Integer(2)]),

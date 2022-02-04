@@ -1,5 +1,5 @@
 use super::RecordIterator;
-use crate::data::{Field, PrimaryKey, Record};
+use crate::data::{Field, PrimaryKey, QueryField, Record};
 use crate::executor::iterators::UniversalRecordIterator;
 use crate::storage::{StorageRequest, StorageWorkerSender};
 use std::fmt::{Debug, Formatter};
@@ -79,7 +79,7 @@ impl Iterator for DeleteRecordIterator {
 }
 
 impl RecordIterator for DeleteRecordIterator {
-    fn fields(&self) -> &[Field] {
+    fn fields(&self) -> &[QueryField] {
         self.source.fields()
     }
 

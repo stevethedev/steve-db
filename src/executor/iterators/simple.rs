@@ -1,5 +1,5 @@
 use super::RecordIterator;
-use crate::data::{Field, PrimaryKey, Record};
+use crate::data::{Field, PrimaryKey, QueryField, Record};
 use crate::executor::iterators::UniversalRecordIterator;
 
 /// The `UnionRecordIterator` combines two iterators in serial, so that
@@ -9,7 +9,7 @@ use crate::executor::iterators::UniversalRecordIterator;
 #[derive(Clone, Debug, PartialEq)]
 pub struct SimpleRecordIterator {
     cursor: usize,
-    fields: Vec<Field>,
+    fields: Vec<QueryField>,
     records: Vec<(Option<PrimaryKey>, Record)>,
 }
 
@@ -20,7 +20,7 @@ impl From<SimpleRecordIterator> for UniversalRecordIterator {
 }
 
 impl SimpleRecordIterator {
-    pub fn create(fields: Vec<Field>, records: Vec<(Option<PrimaryKey>, Record)>) -> Self {
+    pub fn create(fields: Vec<QueryField>, records: Vec<(Option<PrimaryKey>, Record)>) -> Self {
         Self {
             cursor: 0,
             fields,
@@ -42,7 +42,7 @@ impl Iterator for SimpleRecordIterator {
 }
 
 impl RecordIterator for SimpleRecordIterator {
-    fn fields(&self) -> &[Field] {
+    fn fields(&self) -> &[QueryField] {
         self.fields.as_slice()
     }
 
@@ -54,12 +54,15 @@ impl RecordIterator for SimpleRecordIterator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::{DataType, DataValue};
+    use crate::data::{DataType, DataValue, Identifier};
 
     #[test]
     fn test_iteration() {
         let simple = SimpleRecordIterator::create(
-            vec![Field::create("same_field".to_string(), DataType::Integer)],
+            vec![QueryField::new(
+                Identifier::Simple("same_field".to_string()),
+                DataType::Integer,
+            )],
             vec![
                 (Some(vec![0]), vec![DataValue::Integer(0)]),
                 (Some(vec![1]), vec![DataValue::Integer(1)]),

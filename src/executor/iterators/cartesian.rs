@@ -1,11 +1,11 @@
 use super::{RecordIterator, UniversalRecordIterator};
-use crate::data::{Field, PrimaryKey, Record};
+use crate::data::{Field, PrimaryKey, QueryField, Record};
 
 /// Converts two `RecordIterators` into a single iterator, which performs the
 /// Cartesian Product (Cross-Join) on two iterators.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CartesianRecordIterator {
-    fields: Vec<Field>,
+    fields: Vec<QueryField>,
     left: Box<UniversalRecordIterator>,
     right: Box<UniversalRecordIterator>,
     cur_lhs: Option<Record>,
@@ -60,7 +60,7 @@ impl Iterator for CartesianRecordIterator {
 }
 
 impl RecordIterator for CartesianRecordIterator {
-    fn fields(&self) -> &[Field] {
+    fn fields(&self) -> &[QueryField] {
         self.fields.as_slice()
     }
 
@@ -74,20 +74,26 @@ impl RecordIterator for CartesianRecordIterator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::{DataType, DataValue};
+    use crate::data::{DataType, DataValue, Identifier};
     use crate::executor::iterators::SimpleRecordIterator;
 
     #[test]
     fn test_cartesian_products() {
         let left = SimpleRecordIterator::create(
-            vec![Field::create("left_field".to_string(), DataType::Integer)],
+            vec![QueryField::new(
+                Identifier::Simple("left_field".to_string()),
+                DataType::Integer,
+            )],
             vec![
                 (Some(vec![0]), vec![DataValue::Integer(0)]),
                 (Some(vec![1]), vec![DataValue::Integer(1)]),
             ],
         );
         let right = SimpleRecordIterator::create(
-            vec![Field::create("right_field".to_string(), DataType::Integer)],
+            vec![QueryField::new(
+                Identifier::Simple("right_field".to_string()),
+                DataType::Integer,
+            )],
             vec![
                 (Some(vec![0]), vec![DataValue::Integer(5)]),
                 (Some(vec![1]), vec![DataValue::Integer(6)]),
@@ -99,8 +105,14 @@ mod tests {
         assert_eq!(
             cartesian.fields(),
             &vec![
-                Field::create("left_field".to_string(), DataType::Integer),
-                Field::create("right_field".to_string(), DataType::Integer)
+                QueryField::new(
+                    Identifier::Simple("left_field".to_string()),
+                    DataType::Integer
+                ),
+                QueryField::new(
+                    Identifier::Simple("right_field".to_string()),
+                    DataType::Integer
+                )
             ]
         );
 
@@ -133,14 +145,20 @@ mod tests {
     fn test_combining_cartesian_products() {
         let left = CartesianRecordIterator::create(
             SimpleRecordIterator::create(
-                vec![Field::create("llf".to_string(), DataType::Integer)],
+                vec![QueryField::new(
+                    Identifier::Simple("llf".to_string()),
+                    DataType::Integer,
+                )],
                 vec![
                     (Some(vec![0]), vec![DataValue::Integer(0)]),
                     (Some(vec![1]), vec![DataValue::Integer(1)]),
                 ],
             ),
             SimpleRecordIterator::create(
-                vec![Field::create("lrf".to_string(), DataType::Integer)],
+                vec![QueryField::new(
+                    Identifier::Simple("lrf".to_string()),
+                    DataType::Integer,
+                )],
                 vec![
                     (Some(vec![2]), vec![DataValue::Integer(2)]),
                     (Some(vec![3]), vec![DataValue::Integer(3)]),
@@ -149,14 +167,20 @@ mod tests {
         );
         let right = CartesianRecordIterator::create(
             SimpleRecordIterator::create(
-                vec![Field::create("rlf".to_string(), DataType::Integer)],
+                vec![QueryField::new(
+                    Identifier::Simple("rlf".to_string()),
+                    DataType::Integer,
+                )],
                 vec![
                     (Some(vec![4]), vec![DataValue::Integer(4)]),
                     (Some(vec![5]), vec![DataValue::Integer(5)]),
                 ],
             ),
             SimpleRecordIterator::create(
-                vec![Field::create("rrf".to_string(), DataType::Integer)],
+                vec![QueryField::new(
+                    Identifier::Simple("rrf".to_string()),
+                    DataType::Integer,
+                )],
                 vec![
                     (Some(vec![6]), vec![DataValue::Integer(6)]),
                     (Some(vec![7]), vec![DataValue::Integer(7)]),
@@ -169,10 +193,10 @@ mod tests {
         assert_eq!(
             cartesian.fields(),
             &vec![
-                Field::create("llf".to_string(), DataType::Integer),
-                Field::create("lrf".to_string(), DataType::Integer),
-                Field::create("rlf".to_string(), DataType::Integer),
-                Field::create("rrf".to_string(), DataType::Integer),
+                QueryField::new(Identifier::Simple("llf".to_string()), DataType::Integer),
+                QueryField::new(Identifier::Simple("lrf".to_string()), DataType::Integer),
+                QueryField::new(Identifier::Simple("rlf".to_string()), DataType::Integer),
+                QueryField::new(Identifier::Simple("rrf".to_string()), DataType::Integer),
             ]
         );
 

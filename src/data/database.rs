@@ -1,4 +1,4 @@
-use crate::data::{DataType, DataValue, Field, PrimaryKey, Record};
+use crate::data::{DataType, DataValue, Field, Identifier, PrimaryKey, QueryField, Record};
 use crate::serdes::{create_buffer, BufBuilder, BufReader, Deserializable, Error, Serializable};
 
 #[derive(Debug, PartialEq)]
@@ -18,10 +18,10 @@ impl Database {
 }
 
 impl Database {
-    pub fn get_pseudo_table(&self) -> (Vec<Field>, Vec<(Option<PrimaryKey>, Record)>) {
+    pub fn get_pseudo_table(&self) -> (Vec<QueryField>, Vec<(Option<PrimaryKey>, Record)>) {
         let fields = vec![
-            Field::create("Field".to_string(), DataType::Char(250)),
-            Field::create("Value".to_string(), DataType::Char(250)),
+            QueryField::new(Identifier::Simple("Field".to_string()), DataType::Char(250)),
+            QueryField::new(Identifier::Simple("Value".to_string()), DataType::Char(250)),
         ];
 
         let records = vec![

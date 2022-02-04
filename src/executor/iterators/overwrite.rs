@@ -1,6 +1,6 @@
 use super::RecordIterator;
 use super::UniversalRecordIterator;
-use crate::data::{DataValue, Field, PrimaryKey, Record};
+use crate::data::{DataValue, Field, Identifier, PrimaryKey, QueryField, Record};
 
 /// The `OverwriteRecordIterator` changes the provided values in all of the
 /// upstream records.
@@ -13,7 +13,7 @@ pub struct OverwriteRecordIterator {
 impl OverwriteRecordIterator {
     pub fn create(
         source: impl Into<UniversalRecordIterator>,
-        field_names: Vec<String>,
+        field_names: Vec<Identifier>,
         values: Vec<DataValue>,
     ) -> Option<Self> {
         let source = source.into();
@@ -24,7 +24,7 @@ impl OverwriteRecordIterator {
             .iter()
             .map(|field| {
                 field_names.iter().enumerate().find_map(|(index, name)| {
-                    if field.name() == name {
+                    if field.identifier() == name {
                         values.get(index).map(Clone::clone)
                     } else {
                         None
@@ -70,7 +70,7 @@ impl Iterator for OverwriteRecordIterator {
 }
 
 impl RecordIterator for OverwriteRecordIterator {
-    fn fields(&self) -> &[Field] {
+    fn fields(&self) -> &[QueryField] {
         self.source.fields()
     }
 
@@ -82,13 +82,16 @@ impl RecordIterator for OverwriteRecordIterator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::{DataType, DataValue};
+    use crate::data::{DataType, DataValue, Identifier};
     use crate::executor::iterators::SimpleRecordIterator;
 
     #[test]
     fn test_overwrite_opreations() {
         let first = SimpleRecordIterator::create(
-            vec![Field::create("change_field".to_string(), DataType::Integer)],
+            vec![QueryField::new(
+                Identifier::Simple("change_field".to_string()),
+                DataType::Integer,
+            )],
             vec![
                 (Some(vec![0]), vec![DataValue::Integer(0)]),
                 (Some(vec![1]), vec![DataValue::Integer(1)]),
@@ -98,7 +101,7 @@ mod tests {
 
         let select = OverwriteRecordIterator::create(
             first,
-            vec!["change_field".to_string()],
+            vec![Identifier::Simple("change_field".to_string())],
             vec![DataValue::Integer(5)],
         )
         .expect("Overwrite columns should open");

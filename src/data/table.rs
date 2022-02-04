@@ -1,5 +1,5 @@
-use crate::data::Field;
 use crate::data::{get_timestamp, DataType, DataValue, PrimaryKey, Record};
+use crate::data::{Field, Identifier, QueryField};
 use crate::serdes::{self, BufBuilder, BufReader, Error};
 
 /// Table metadata tells the application how to interact with the table it is associated with.
@@ -55,11 +55,11 @@ impl Table {
 }
 
 impl Table {
-    pub fn get_pseudo_table(&self) -> (Vec<Field>, Vec<(Option<PrimaryKey>, Record)>) {
+    pub fn get_pseudo_table(&self) -> (Vec<QueryField>, Vec<(Option<PrimaryKey>, Record)>) {
         let fields = vec![
-            Field::create("Type".to_string(), DataType::Char(250)),
-            Field::create("Field".to_string(), DataType::Char(250)),
-            Field::create("Value".to_string(), DataType::Char(250)),
+            QueryField::new(Identifier::Simple("Type".to_string()), DataType::Char(250)),
+            QueryField::new(Identifier::Simple("Field".to_string()), DataType::Char(250)),
+            QueryField::new(Identifier::Simple("Value".to_string()), DataType::Char(250)),
         ];
 
         let mut records = vec![

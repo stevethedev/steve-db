@@ -1,13 +1,13 @@
 use super::RecordIterator;
 use super::UniversalRecordIterator;
-use crate::data::{DataType, DataValue, Field, PrimaryKey, Record};
+use crate::data::{DataType, DataValue, Field, Identifier, PrimaryKey, QueryField, Record};
 
 /// The `ProjectRecordIterator` accepts a record iterator and a list of fields,
 /// and includes only the provided fields. If a provided field does not exist
 /// in the underlying data, then those values are added as "null" values.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectRecordIterator {
-    fields: Vec<Field>,
+    fields: Vec<QueryField>,
     reorder: Vec<Option<usize>>,
     source: Box<UniversalRecordIterator>,
 }
@@ -19,7 +19,10 @@ impl From<ProjectRecordIterator> for UniversalRecordIterator {
 }
 
 impl ProjectRecordIterator {
-    pub fn create(source: impl Into<UniversalRecordIterator>, field_names: Vec<String>) -> Self {
+    pub fn create(
+        source: impl Into<UniversalRecordIterator>,
+        field_names: Vec<Identifier>,
+    ) -> Self {
         let source = source.into();
 
         let source_fields = source.fields();
@@ -29,14 +32,14 @@ impl ProjectRecordIterator {
                 match source_fields
                     .iter()
                     .enumerate()
-                    .find(|&(_, field)| field.name() == field_name.as_str())
+                    .find(|&(_, field)| field.identifier() == &field_name)
                 {
                     Some((order, field)) => {
                         fields.push(field.clone());
                         reorder.push(Some(order));
                     }
                     None => {
-                        fields.push(Field::create(field_name, DataType::Null));
+                        fields.push(QueryField::new(field_name, DataType::Null));
                         reorder.push(None);
                     }
                 }
@@ -73,7 +76,7 @@ impl Iterator for ProjectRecordIterator {
 }
 
 impl RecordIterator for ProjectRecordIterator {
-    fn fields(&self) -> &[Field] {
+    fn fields(&self) -> &[QueryField] {
         self.fields.as_slice()
     }
 
@@ -85,13 +88,16 @@ impl RecordIterator for ProjectRecordIterator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::{DataType, DataValue};
+    use crate::data::{DataType, DataValue, Identifier};
     use crate::executor::iterators::SimpleRecordIterator;
 
     #[test]
     fn test_project_operations() {
         let source = SimpleRecordIterator::create(
-            vec![Field::create("exists".to_string(), DataType::Integer)],
+            vec![QueryField::new(
+                Identifier::Simple("exists".to_string()),
+                DataType::Integer,
+            )],
             vec![
                 (Some(vec![0]), vec![DataValue::Integer(0)]),
                 (Some(vec![1]), vec![DataValue::Integer(1)]),
@@ -102,9 +108,9 @@ mod tests {
         let project = ProjectRecordIterator::create(
             source,
             vec![
-                "before".to_string(),
-                "exists".to_string(),
-                "after".to_string(),
+                Identifier::Simple("before".to_string()),
+                Identifier::Simple("exists".to_string()),
+                Identifier::Simple("after".to_string()),
             ],
         );
 

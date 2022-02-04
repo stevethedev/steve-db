@@ -31,7 +31,7 @@ where
         Some(expr)
     } else {
         let left = match next_token(tokens)? {
-            Token::Identifier(Identifier::Simple(ident)) => Operand::Identifier(ident),
+            Token::Identifier(ident) => Operand::Identifier(ident),
             Token::Literal(Literal::String(str)) => Operand::DataValue(DataValue::String(str)),
             Token::Literal(Literal::Integer(int)) => Operand::DataValue(DataValue::Integer(int)),
             _ => {
@@ -54,7 +54,7 @@ where
         };
 
         let right = match next_token(tokens)? {
-            Token::Identifier(Identifier::Simple(ident)) => Operand::Identifier(ident),
+            Token::Identifier(ident) => Operand::Identifier(ident),
             Token::Literal(Literal::String(str)) => Operand::DataValue(DataValue::String(str)),
             Token::Literal(Literal::Integer(int)) => Operand::DataValue(DataValue::Integer(int)),
             _ => {

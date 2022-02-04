@@ -1,4 +1,4 @@
-use crate::data::{DataValue, Expression, Field, Permission, Role};
+use crate::data::{DataValue, Expression, Field, Identifier, Permission, Role};
 
 #[derive(Debug, PartialEq)]
 pub enum Instruction {
@@ -161,7 +161,7 @@ pub enum Instruction {
         expression: Expression,
     },
     Project {
-        columns: Vec<String>,
+        columns: Vec<Identifier>,
     },
 
     Put {

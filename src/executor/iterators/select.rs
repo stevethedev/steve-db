@@ -1,6 +1,6 @@
 use super::RecordIterator;
 use super::UniversalRecordIterator;
-use crate::data::{Expression, Field, PrimaryKey, Record};
+use crate::data::{Expression, Field, PrimaryKey, QueryField, Record};
 use crate::executor::algebra::check_filters;
 
 /// The `IntersectRecordIterator` combines two so that only the records
@@ -47,7 +47,7 @@ impl Iterator for SelectRecordIterator {
 }
 
 impl RecordIterator for SelectRecordIterator {
-    fn fields(&self) -> &[Field] {
+    fn fields(&self) -> &[QueryField] {
         self.target.fields()
     }
 
@@ -59,13 +59,16 @@ impl RecordIterator for SelectRecordIterator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::{DataType, DataValue, Operand, SimpleExpression};
+    use crate::data::{DataType, DataValue, Identifier, Operand, SimpleExpression};
     use crate::executor::iterators::SimpleRecordIterator;
 
     #[test]
     fn test_select_opreations() {
         let first = SimpleRecordIterator::create(
-            vec![Field::create("same_field".to_string(), DataType::Integer)],
+            vec![QueryField::new(
+                Identifier::Simple("same_field".to_string()),
+                DataType::Integer,
+            )],
             vec![
                 (Some(vec![0]), vec![DataValue::Integer(0)]),
                 (Some(vec![1]), vec![DataValue::Integer(1)]),
@@ -76,7 +79,7 @@ mod tests {
         let select = SelectRecordIterator::create(
             first,
             Expression::SimpleExpression(SimpleExpression::EqualTo(
-                Operand::Identifier("same_field".to_string()),
+                Operand::Identifier(Identifier::Simple("same_field".to_string())),
                 Operand::DataValue(DataValue::Integer(2)),
             )),
         )

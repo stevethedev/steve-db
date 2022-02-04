@@ -1,6 +1,6 @@
 use crate::data::{
-    serialize_field_values, DataType, DataValue, Database, Field, Instruction, Permission,
-    PrimaryKey, Record, Role, Table,
+    serialize_field_values, DataType, DataValue, Database, Field, Identifier, Instruction,
+    Permission, PrimaryKey, QueryField, Record, Role, Table,
 };
 use crate::executor::iterators::{
     AntijoinRecordIterator, CartesianRecordIterator, DeleteRecordIterator,
@@ -18,6 +18,20 @@ macro_rules! ensure_perms {
         if !($e) {
             return Err(Error::AccessDenied);
         }
+    };
+}
+
+macro_rules! to_query_fields {
+    ($fields:expr, $table:expr) => {
+        $fields
+            .iter()
+            .map(|field| {
+                QueryField::new(
+                    Identifier::Compound($table, field.name().to_string()),
+                    field.data_type(),
+                )
+            })
+            .collect()
     };
 }
 
@@ -292,7 +306,10 @@ pub fn run(
                     .into_iter()
                     .map(|role| (None, vec![DataValue::String(role)]))
                     .collect();
-                let fields = vec![Field::create("Role".to_string(), DataType::Char(250))];
+                let fields = vec![QueryField::new(
+                    Identifier::Simple("Role".to_string()),
+                    DataType::Char(250),
+                )];
 
                 proc = proc.put(SimpleRecordIterator::create(fields, roles));
             }
@@ -374,7 +391,10 @@ pub fn run(
                     .into_iter()
                     .map(|name| (None, vec![DataValue::String(name)]))
                     .collect();
-                let fields = vec![Field::create("Database".to_string(), DataType::Char(250))];
+                let fields = vec![QueryField::new(
+                    Identifier::Simple("Database".to_string()),
+                    DataType::Char(250),
+                )];
 
                 proc = proc.put(SimpleRecordIterator::create(fields, names));
             }
@@ -444,7 +464,10 @@ pub fn run(
                     .into_iter()
                     .map(|name| (None, vec![DataValue::String(name)]))
                     .collect();
-                let fields = vec![Field::create("Table".to_string(), DataType::Char(250))];
+                let fields = vec![QueryField::new(
+                    Identifier::Simple("Table".to_string()),
+                    DataType::Char(250),
+                )];
 
                 proc = proc.put(SimpleRecordIterator::create(fields, names));
             }
@@ -596,12 +619,13 @@ pub fn run(
 
                 let is_empty = pkey.is_empty();
                 *table_md.primary_key_mut() = pkey;
+                let fields = to_query_fields!(table_md.fields(), table.clone());
 
                 let keymap = ReadRecordIterator::create(
                     storage.clone(),
                     database.clone(),
                     table.clone(),
-                    table_md.fields().to_vec(),
+                    fields,
                 )
                 .enumerate()
                 .map(|(index, (key, record))| {
@@ -655,7 +679,9 @@ pub fn run(
                     .fields()
                     .iter()
                     .filter_map(|field| {
-                        if field.name() != column {
+                        if field.identifier()
+                            != &Identifier::Compound(table.clone(), column.clone())
+                        {
                             Some(field.clone())
                         } else {
                             None
@@ -667,7 +693,7 @@ pub fn run(
                     acc,
                     fields
                         .iter()
-                        .map(|field| field.name().to_string())
+                        .map(|field| field.identifier().clone())
                         .collect(),
                 ));
 
@@ -680,7 +706,18 @@ pub fn run(
                     )));
                 }
 
-                *table_md.fields_mut() = fields;
+                *table_md.fields_mut() = fields
+                    .iter()
+                    .map(|query_field| {
+                        Field::create(
+                            match query_field.identifier() {
+                                Identifier::Simple(x) => x.clone(),
+                                Identifier::Compound(_, x) => x.clone(),
+                            },
+                            query_field.data_type(),
+                        )
+                    })
+                    .collect();
                 let buffer = table_md.serialize();
                 flatten_result(
                     storage
@@ -799,11 +836,13 @@ pub fn run(
                     Error::Invalid(format!("Could not decode table metadata: {:?}", err))
                 })?;
 
+                let fields = to_query_fields!(metadata.fields(), table.clone());
+
                 proc = proc.put(ReadRecordIterator::create(
                     storage.clone(),
                     database.clone(),
                     table,
-                    metadata.fields().to_vec(),
+                    fields,
                 ));
             }
 
@@ -838,8 +877,8 @@ pub fn run(
                 values,
             } => {
                 let database = db_name.unwrap_or_else(|| database.clone());
-                let metadata = retrieve_metadata(&storage, database.clone(), table)?;
-                let fields = metadata.fields().to_vec();
+                let metadata = retrieve_metadata(&storage, database.clone(), table.clone())?;
+                let fields = to_query_fields!(metadata.fields(), table.clone());
                 proc = proc.put(SimpleRecordIterator::create(fields, vec![(None, values)]));
             }
             Instruction::Push => {
@@ -940,7 +979,7 @@ pub fn run(
                 let fields = copy_from
                     .fields()
                     .iter()
-                    .map(|field| field.name().to_string())
+                    .map(|field| field.identifier().clone())
                     .collect();
 
                 let copy_over = ProjectRecordIterator::create(copy_into, fields);
@@ -1012,6 +1051,10 @@ pub fn run(
                 );
             }
             Instruction::Overwrite { fields, values } => {
+                let fields = fields
+                    .into_iter()
+                    .map(|field_name| Identifier::Simple(field_name))
+                    .collect();
                 let mut acc = None;
                 proc = proc.take(&mut acc);
                 let acc =
@@ -1029,7 +1072,12 @@ pub fn run(
     proc.take(&mut acc);
 
     Ok(acc.map(|acc| {
-        let fields = acc.fields().to_vec();
+        // TODO: Use the least-specific field-name possible.
+        let fields = acc
+            .fields()
+            .iter()
+            .map(|field| Field::create(format!("{}", field.identifier()), field.data_type()))
+            .collect();
         let values = acc.map(|(_, record)| record).collect::<Vec<_>>();
         (fields, values)
     }))
