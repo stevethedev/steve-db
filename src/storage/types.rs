@@ -5,10 +5,10 @@ use crate::serdes::{Deserializable, Serializable};
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Error {
-    Index,
-    Write,
-    Read,
-    Delete,
+    Index(String),
+    Write(String),
+    Read(String),
+    Delete(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -164,7 +164,10 @@ pub trait RoleManager {
         let mut role_mgr = self.get_role_mgr();
 
         if self.get_role(name).is_some() {
-            return Err(Error::Index);
+            return Err(Error::Index(format!(
+                "Could not rename role {} to {} because the name is already taken",
+                current_name, name
+            )));
         }
 
         let (idx, role) = match self.get_role(current_name) {
@@ -202,7 +205,10 @@ pub trait RoleManager {
         let mut role_mgr = self.get_role_mgr();
 
         if self.get_role(role.name()).is_some() {
-            return Err(Error::Index);
+            return Err(Error::Index(format!(
+                "Role named {} already exists",
+                role.name()
+            )));
         }
 
         role_mgr.set(self.generate_role_rid(), role.serialize());

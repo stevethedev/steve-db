@@ -53,7 +53,7 @@ impl MemoryManager {
     fn open_pseudo_file(&self, filename: String) -> Result<Vec<u8>> {
         self.storage
             .get(&filename)
-            .ok_or(Error::Read)
+            .ok_or_else(|| Error::Read(format!("Could not read file {}", filename)))
             .map(|data| data.to_vec())
     }
 
@@ -344,7 +344,9 @@ impl DatabaseManager for MemoryManager {
             None => return Ok(false),
         };
 
-        let (role_id, role) = self.get_role(role).ok_or(Error::Index)?;
+        let (role_id, role) = self
+            .get_role(role)
+            .ok_or_else(|| Error::Index(format!("Could not get role {}", role)))?;
         Ok(
             role.is_superuser() || self.get_global_db_permissions(role_id)?.read() || {
                 let lperms = self.get_db_permissions(role_id, db_id)?;
@@ -354,7 +356,9 @@ impl DatabaseManager for MemoryManager {
     }
 
     fn read_database_md(&mut self, database: &str) -> Result<Vec<u8>> {
-        let db_id = self.get_database_id(database).ok_or(Error::Read)?;
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
         self.open_pseudo_file(format!("<root>/{}/meta", db_id))
     }
 
@@ -401,7 +405,9 @@ impl TableManager for MemoryManager {
     }
 
     fn get_table_mgr(&self, database: &str) -> Result<Self::TableIndex> {
-        let database_id = self.get_database_id(database).ok_or(Error::Index)?;
+        let database_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Index(format!("Could not get database {}", database)))?;
         let table_file = self
             .open_pseudo_file(format!("<root>/{}/index", database_id))
             .unwrap_or_default();
@@ -409,7 +415,9 @@ impl TableManager for MemoryManager {
     }
 
     fn save_table_mgr(&mut self, database: &str, table_mgr: Self::TableIndex) -> Result<()> {
-        let database_id = self.get_database_id(database).ok_or(Error::Index)?;
+        let database_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Index(format!("Could not get database {}", database)))?;
         self.write_pseudo_file(
             &format!("<root>/{}/index", database_id),
             table_mgr.serialize(),
@@ -423,16 +431,24 @@ impl TableManager for MemoryManager {
             table_mgr.set(table.to_string(), self.generate_table_id(database)?);
             self.save_table_mgr(database, table_mgr)?;
         }
-        let db_id = self.get_database_id(database).ok_or(Error::Read)?;
-        let table_id = self.get_table_id(database, table).expect("Get table ID");
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
         // .unwrap_or_else(|| self.generate_table_id(database).expect("Generated"));
         self.write_pseudo_file(&format!("<root>/{}/{}/meta", db_id, table_id), buffer)?;
         Ok(())
     }
 
     fn read_table_md(&mut self, database: &str, table: &str) -> Result<Vec<u8>> {
-        let db_id = self.get_database_id(database).ok_or(Error::Read)?;
-        let table_id = self.get_table_id(database, table).ok_or(Error::Read)?;
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
         self.open_pseudo_file(format!("<root>/{}/{}/meta", db_id, table_id))
     }
 
@@ -443,8 +459,12 @@ impl TableManager for MemoryManager {
     }
 
     fn drop_table(&mut self, database: &str, table: &str) -> Result<()> {
-        let db_id = self.get_database_id(database).ok_or(Error::Read)?;
-        let table_id = self.get_table_id(database, table).ok_or(Error::Read)?;
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
 
         self.delete_pseudo_file(&format!("<root>/{}/{}/index", db_id, table_id))?;
         self.delete_pseudo_file(&format!("<root>/{}/{}/data", db_id, table_id))?;
@@ -455,7 +475,10 @@ impl TableManager for MemoryManager {
 
     fn move_table(&mut self, database: &str, table: &str, to: &str) -> Result<()> {
         if self.get_table_id(database, to).is_some() {
-            return Err(Error::Index);
+            return Err(Error::Index(format!(
+                "Could not get table ID for {}.{}",
+                database, table
+            )));
         }
 
         let mut mgr = self.get_table_mgr(database)?;
@@ -476,14 +499,24 @@ impl MemoryManager {
         read_location: usize,
         read_len: usize,
     ) -> Result<Option<Vec<u8>>> {
-        let db_id = self.get_database_id(database).ok_or(Error::Read)?;
-        let table_id = self.get_table_id(database, table).ok_or(Error::Read)?;
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database ID for {}", database)))?;
+        let table_id = self.get_table_id(database, table).ok_or_else(|| {
+            Error::Read(format!("Could not get table ID for {}.{}", database, table))
+        })?;
 
-        let file = self.open_pseudo_file(format!("<root>/{}/{}/data", db_id, table_id))?;
+        let filename = format!("<root>/{}/{}/data", db_id, table_id);
+        let file = self.open_pseudo_file(filename.clone())?;
 
         match file.get(read_location..read_location + read_len) {
             Some(value) => Ok(Some(value.to_vec())),
-            None => Err(Error::Read),
+            None => Err(Error::Read(format!(
+                "Could not read {}..{} from {}",
+                read_location,
+                read_location + read_len,
+                filename
+            ))),
         }
     }
 }
@@ -513,8 +546,12 @@ impl RecordManager for MemoryManager {
         table: &str,
         index_mgr: Self::IndexManager,
     ) -> Result<()> {
-        let db_id = self.get_database_id(database).ok_or(Error::Read)?;
-        let table_id = self.get_table_id(database, table).ok_or(Error::Read)?;
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
 
         self.write_pseudo_file(
             &format!("<root>/{}/{}/index", db_id, table_id),
@@ -533,11 +570,21 @@ impl RecordManager for MemoryManager {
         let mut new_index_mgr = Self::IndexManager::default();
 
         for (old_pkey, new_pkey) in reset {
-            let value = old_index_mgr.get(&old_pkey).ok_or(Error::Index)?;
+            let value = old_index_mgr.get(&old_pkey).ok_or_else(|| {
+                Error::Index(format!(
+                    "Could not get record key {:?} from {}.{}",
+                    old_pkey, database, table
+                ))
+            })?;
             if new_index_mgr.has(&new_pkey) {
-                return Err(Error::Index);
+                return Err(Error::Index(format!(
+                    "Could not rekey record {:?} to conflicting key {:?}",
+                    old_pkey, new_pkey
+                )));
             }
-            new_index_mgr.set(new_pkey, value).ok_or(Error::Index)?;
+            new_index_mgr
+                .set(new_pkey.clone(), value)
+                .ok_or_else(|| Error::Index(format!("Could not insert index {:?}", new_pkey)))?;
         }
 
         self.save_index_mgr(database, table, new_index_mgr)
@@ -550,11 +597,13 @@ impl RecordManager for MemoryManager {
         pkey: Option<Vec<u8>>,
         buffer: Vec<u8>,
     ) -> Result<()> {
-        let filename = format!(
-            "<root>/{}/{}/data",
-            self.get_database_id(database).ok_or(Error::Read)?,
-            self.get_table_id(database, table).ok_or(Error::Read)?
-        );
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
+        let filename = format!("<root>/{}/{}/data", db_id, table_id);
         // File format:
         // [u8; 16] stores the current index count, followed by all of the records in serial
         // without any delimiters.
@@ -567,7 +616,8 @@ impl RecordManager for MemoryManager {
 
         // The number of records in the file
         let counter = u128::deserialize(&file).unwrap_or(0);
-        u128::serialize_into(&(counter + 1), &mut file).map_err(|_| Error::Write)?;
+        u128::serialize_into(&(counter + 1), &mut file)
+            .map_err(|err| Error::Write("Could not serialize record counter".to_string()))?;
 
         let pkey = pkey.unwrap_or_else(|| counter.serialize());
 
@@ -580,7 +630,10 @@ impl RecordManager for MemoryManager {
         // The counter is used as an index, here
         let mut index_mgr = self.get_index_mgr(database, table);
         if index_mgr.has(&pkey) {
-            return Err(Error::Index);
+            return Err(Error::Index(format!(
+                "Could not insert duplicate index {:?}",
+                pkey
+            )));
         }
         index_mgr.set(pkey, (insert_location, insert_size));
         self.save_index_mgr(database, table, index_mgr)?;
@@ -626,7 +679,12 @@ impl RecordManager for MemoryManager {
         let index_mgr = self.get_index_mgr(database, table);
 
         let (read_location, read_len) = match index_mgr.get(key) {
-            None => return Err(Error::Read),
+            None => {
+                return Err(Error::Read(format!(
+                    "Could not read record key {:?} from {}.{}",
+                    key, database, table
+                )))
+            }
             Some(s) => s,
         };
 
@@ -641,11 +699,13 @@ impl RecordManager for MemoryManager {
         new_key: Option<PrimaryKey>,
         buffer: Vec<u8>,
     ) -> Result<()> {
-        let filename = format!(
-            "<root>/{}/{}/data",
-            self.get_database_id(database).ok_or(Error::Read)?,
-            self.get_table_id(database, table).ok_or(Error::Read)?
-        );
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
+        let filename = format!("<root>/{}/{}/data", db_id, table_id);
         let new_key = new_key.unwrap_or_else(|| old_key.clone());
         // File format:
         // [u8; 16] stores the current index count, followed by all of the records in serial
@@ -663,7 +723,10 @@ impl RecordManager for MemoryManager {
         // The counter is used as an index, here
         let mut index_mgr = self.get_index_mgr(database, table);
         if old_key != new_key && index_mgr.has(&new_key) {
-            return Err(Error::Index);
+            return Err(Error::Index(format!(
+                "Could not rekey {:?} to pre-existing {:?}",
+                old_key, new_key
+            )));
         }
 
         index_mgr.rekey(&old_key, new_key.clone());
@@ -705,7 +768,10 @@ mod tests {
     #[test]
     fn test_read_table_md_error() {
         let mut mgr = MemoryManager::default();
-        assert_eq!(mgr.read_table_md("testing", "table_a"), Err(Error::Read));
+        assert_eq!(
+            mgr.read_table_md("testing", "table_a"),
+            Err(Error::Read(format!("Could not get database {}", "testing")))
+        );
     }
 
     #[test]
@@ -750,7 +816,10 @@ mod tests {
 
         stop().expect("Should have stopped");
 
-        assert_eq!(response, Err(Error::Read));
+        assert_eq!(
+            response,
+            Err(Error::Read(format!("Could not get database {}", "testing")))
+        );
     }
 
     #[test]
@@ -797,7 +866,7 @@ mod tests {
             .expect("Should have received the third response")
             .and_then(|x| match x {
                 StorageResponse::Bytes(bytes) => Ok(TableMetadata::deserialize(&bytes)),
-                _ => Err(Error::Read),
+                _ => Err(Error::Read(format!("bla bla"))),
             });
 
         stop().expect("Should have stopped");

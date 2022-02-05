@@ -17,6 +17,7 @@ const DATABASE_INDEX_FILE: &str = "index";
 const DATABASE_META_FILE: &str = "meta";
 const TABLE_INDEX_FILE: &str = "table";
 const TABLE_META_FILE: &str = "meta";
+const TABLE_DATA_FILE: &str = "data";
 
 fn get_data_root() -> PathBuf {
     std::env::var("DB_DATA_ROOT")
@@ -65,13 +66,32 @@ impl Persistent {
 
 impl Persistent {
     fn ensure_dir(&self, path: &Path) -> Result<()> {
-        std::fs::create_dir_all(self.data_root.join(path)).map_err(|_| Error::Write)
+        let path = self.data_root.join(path);
+        std::fs::create_dir_all(&path).map_err(|err| {
+            Error::Write(format!(
+                "Could not ensure directory {} exists - {}",
+                path.to_string_lossy(),
+                err.to_string()
+            ))
+        })
     }
 
     fn ensure_file(&self, path: impl AsRef<Path>, default: impl Fn() -> Vec<u8>) -> Result<()> {
-        let file =
-            std::fs::File::create(&self.data_root.join(path.as_ref())).map_err(|e| Error::Read)?;
-        let file_md = file.metadata().map_err(|_| Error::Read)?;
+        let path = self.data_root.join(path.as_ref());
+        let file = std::fs::File::create(&path).map_err(|err| {
+            Error::Read(format!(
+                "Could not open file {} for creation - {}",
+                path.to_string_lossy(),
+                err.to_string()
+            ))
+        })?;
+        let file_md = file.metadata().map_err(|err| {
+            Error::Read(format!(
+                "Could not read file metadata for {} - {}",
+                path.to_string_lossy(),
+                err.to_string()
+            ))
+        })?;
 
         if file_md.is_file() {
             self.write_file(path, default().as_ref())?;
@@ -90,10 +110,22 @@ impl Persistent {
             .write(true)
             .create(true)
             .truncate(true)
-            .open(file_path)
-            .map_err(|_| Error::Write)?
+            .open(&file_path)
+            .map_err(|err| {
+                Error::Write(format!(
+                    "Could not open file {} for overwrite - {}",
+                    file_path.to_string_lossy(),
+                    err.to_string()
+                ))
+            })?
             .write(bytes)
-            .map_err(|_| Error::Write)?;
+            .map_err(|err| {
+                Error::Write(format!(
+                    "Could not write file {} - {}",
+                    file_path.to_string_lossy(),
+                    err.to_string()
+                ))
+            })?;
         Ok(())
     }
 
@@ -102,21 +134,84 @@ impl Persistent {
 
         let mut file = OpenOptions::new()
             .write(true)
-            .open(file_path)
-            .map_err(|_| Error::Write)?;
+            .open(&file_path)
+            .map_err(|err| {
+                Error::Write(format!(
+                    "Could not open file {} for write-at - {}",
+                    file_path.to_string_lossy(),
+                    err.to_string()
+                ))
+            })?;
 
-        let offset: u64 = file
-            .seek(SeekFrom::Start(index as u64))
-            .map_err(|_| Error::Read)?;
+        let offset: u64 = file.seek(SeekFrom::Start(index as u64)).map_err(|err| {
+            Error::Read(format!(
+                "Could not seek to {} in file {} - {}",
+                index,
+                file_path.to_string_lossy(),
+                err.to_string()
+            ))
+        })?;
 
         if (offset as usize) < index {
             file.write(&vec![0; index - (offset as usize)])
-                .map_err(|_| Error::Write)?;
+                .map_err(|err| {
+                    Error::Write(format!(
+                        "Could not extend file {} at {} - {}",
+                        file_path.to_string_lossy(),
+                        index,
+                        err.to_string()
+                    ))
+                })?;
+
+            file.seek(SeekFrom::Start(index as u64)).map_err(|err| {
+                Error::Read(format!(
+                    "Could not seek to {} in file {} - {}",
+                    index,
+                    file_path.to_string_lossy(),
+                    err.to_string()
+                ))
+            })?;
         }
 
-        file.write(bytes).map_err(|_| Error::Write)?;
+        file.write(bytes).map_err(|err| {
+            Error::Write(format!(
+                "Could not write bytes to {} in file {} - {}",
+                index,
+                file_path.to_string_lossy(),
+                err.to_string()
+            ))
+        })?;
 
         Ok(())
+    }
+
+    fn append_file(&self, path: impl AsRef<Path>, bytes: &[u8]) -> Result<(usize, usize)> {
+        let path = self.data_root.join(path.as_ref());
+        let mut file = OpenOptions::new().append(true).open(&path).map_err(|err| {
+            Error::Write(format!(
+                "Could not open file {} for append - {}",
+                path.to_string_lossy(),
+                err.to_string()
+            ))
+        })?;
+        let start = file
+            .metadata()
+            .map_err(|err| {
+                Error::Read(format!(
+                    "Could not read file metadata for {} - {}",
+                    path.to_string_lossy(),
+                    err.to_string()
+                ))
+            })?
+            .len() as usize;
+        let count = file.write(bytes).map_err(|err| {
+            Error::Write(format!(
+                "Could not write to file {} - {}",
+                path.to_string_lossy(),
+                err.to_string()
+            ))
+        })?;
+        Ok((start, count))
     }
 
     fn read_file(&self, path: impl AsRef<Path>) -> Result<Vec<u8>> {
@@ -126,10 +221,22 @@ impl Persistent {
 
         OpenOptions::new()
             .read(true)
-            .open(file_path)
-            .map_err(|_| Error::Read)?
+            .open(&file_path)
+            .map_err(|err| {
+                Error::Read(format!(
+                    "Could not open file {} for reading - {}",
+                    file_path.to_string_lossy(),
+                    err.to_string()
+                ))
+            })?
             .read_to_end(&mut buffer)
-            .map_err(|_| Error::Read)?;
+            .map_err(|err| {
+                Error::Read(format!(
+                    "Could not read file {} - {}",
+                    file_path.to_string_lossy(),
+                    err.to_string()
+                ))
+            })?;
 
         Ok(buffer)
     }
@@ -140,23 +247,53 @@ impl Persistent {
 
         let mut file = OpenOptions::new()
             .read(true)
-            .open(file_path)
-            .map_err(|_| Error::Read)?;
+            .open(&file_path)
+            .map_err(|err| {
+                Error::Read(format!(
+                    "Could not open file {} for read-at - {}",
+                    file_path.to_string_lossy(),
+                    err.to_string()
+                ))
+            })?;
 
         let _offset: u64 = file
             .seek(SeekFrom::Start(range.start as u64))
-            .map_err(|_| Error::Read)?;
-        let bytes_read = file.read(&mut buffer).map_err(|_| Error::Read)?;
+            .map_err(|err| {
+                Error::Read(format!(
+                    "Could not seek to {} in file {} - {}",
+                    range.start,
+                    file_path.to_string_lossy(),
+                    err.to_string()
+                ))
+            })?;
+        let bytes_read = file.read(&mut buffer).map_err(|err| {
+            Error::Read(format!(
+                "Could not read buffer from file {} - {}",
+                file_path.to_string_lossy(),
+                err.to_string()
+            ))
+        })?;
 
         if bytes_read != buffer.len() {
-            return Err(Error::Read);
+            return Err(Error::Read(format!(
+                "Could not read {} bytes from {}",
+                buffer.len(),
+                file_path.to_string_lossy()
+            )));
         }
 
         Ok(buffer)
     }
 
     fn remove_dir(&self, path: &Path) -> Result<()> {
-        std::fs::remove_dir_all(self.data_root.join(path)).map_err(|_| Error::Delete)
+        let path = self.data_root.join(path);
+        std::fs::remove_dir_all(&path).map_err(|err| {
+            Error::Delete(format!(
+                "Could not remove dir {} - {}",
+                path.to_string_lossy(),
+                err.to_string()
+            ))
+        })
     }
 }
 
@@ -227,9 +364,31 @@ impl Persistent {
         let file_path = file_path.join(path.as_ref());
         self.write_file_at(file_path, index, bytes)
     }
+
+    fn append_db_file(
+        &self,
+        db_id: u128,
+        path: impl AsRef<Path>,
+        bytes: &[u8],
+    ) -> Result<(usize, usize)> {
+        self.append_file(&PathBuf::from(format!("{}", db_id)).join(path), bytes)
+    }
 }
 
 impl Persistent {
+    fn ensure_table_file(
+        &self,
+        db_id: u128,
+        table: u128,
+        path: impl AsRef<Path>,
+        default: impl Fn() -> Vec<u8>,
+    ) -> Result<()> {
+        let file_path = PathBuf::from(format!("{}", table));
+        self.ensure_db_dir(db_id, Some(&file_path));
+        let file_path = file_path.join(path.as_ref());
+        self.ensure_db_file(db_id, file_path, default)
+    }
+
     fn write_table_file(
         &self,
         db_id: u128,
@@ -285,11 +444,31 @@ impl Persistent {
         let file_path = PathBuf::from(format!("{}", table)).join(path.as_ref());
         self.write_db_file_at(db_id, file_path, index, bytes)
     }
+
+    fn append_table_file(
+        &self,
+        db_id: u128,
+        table: u128,
+        path: impl AsRef<Path>,
+        bytes: &[u8],
+    ) -> Result<(usize, usize)> {
+        self.append_db_file(
+            db_id,
+            &PathBuf::from(format!("{}", table)).join(path),
+            bytes,
+        )
+    }
 }
 
 impl Persistent {
     fn initialize(&mut self) -> Result<()> {
-        std::fs::create_dir_all(&self.data_root).map_err(|_| Error::Write)?;
+        std::fs::create_dir_all(&self.data_root).map_err(|err| {
+            Error::Write(format!(
+                "Could not ensure directory {} exists - {}",
+                self.data_root.to_string_lossy(),
+                err.to_string()
+            ))
+        })?;
 
         // Ensure the role index file exists.
         self.ensure_file(ROLE_INDEX_FILE, || {
@@ -532,7 +711,9 @@ impl DatabaseManager for Persistent {
     }
 
     fn read_database_md(&mut self, database: &str) -> Result<Vec<u8>> {
-        let db_id = self.get_database_id(database).ok_or(Error::Read)?;
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not read database {}", database)))?;
         self.read_db_file(db_id, DATABASE_META_FILE)
     }
 
@@ -569,7 +750,9 @@ impl TableManager for Persistent {
     type TableIndex = SerialIndex<String, u128>;
 
     fn generate_table_id(&mut self, database: &str) -> Result<u128> {
-        let db_id = self.get_database_id(database).ok_or(Error::Read)?;
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not read database {}", database)))?;
         let index_size = 0u128.serialize_len();
         let buffer = self
             .read_db_file_at(db_id, &PathBuf::from(TABLE_INDEX_FILE), 0..index_size)
@@ -591,16 +774,25 @@ impl TableManager for Persistent {
     }
 
     fn get_table_mgr(&self, database: &str) -> Result<Self::TableIndex> {
-        let db_id = self.get_database_id(database).ok_or(Error::Index)?;
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not read database {}", database)))?;
         let tbl_file = self
             .read_db_file(db_id, TABLE_INDEX_FILE)
             .expect("Table index file is missing");
 
-        Self::TableIndex::deserialize(&tbl_file[0u128.serialize_len()..]).map_err(|_| Error::Read)
+        Self::TableIndex::deserialize(&tbl_file[0u128.serialize_len()..]).map_err(|_| {
+            Error::Read(format!(
+                "Could not deserialize table index counter for {}",
+                database
+            ))
+        })
     }
 
     fn save_table_mgr(&mut self, database: &str, table_mgr: Self::TableIndex) -> Result<()> {
-        let db_id = self.get_database_id(database).ok_or(Error::Index)?;
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not read database {}", database)))?;
         self.write_db_file_at(
             db_id,
             TABLE_INDEX_FILE,
@@ -615,15 +807,25 @@ impl TableManager for Persistent {
             table_mgr.set(table.to_string(), self.generate_table_id(database)?);
             self.save_table_mgr(database, table_mgr)?;
         }
-        let db_id = self.get_database_id(database).ok_or(Error::Read)?;
-        let table_id = self.get_table_id(database, table).expect("Get table ID");
-        let x = self.write_table_file(db_id, table_id, TABLE_META_FILE, &buffer)?;
-        Ok(x)
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not read database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not read table {}.{}", database, table)))?;
+        self.write_table_file(db_id, table_id, TABLE_META_FILE, &buffer)?;
+        self.ensure_table_file(db_id, table_id, TABLE_DATA_FILE, || 0u128.serialize());
+
+        Ok(())
     }
 
     fn read_table_md(&mut self, database: &str, table: &str) -> Result<Vec<u8>> {
-        let db_id = self.get_database_id(database).ok_or(Error::Read)?;
-        let table_id = self.get_table_id(database, table).ok_or(Error::Read)?;
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not read database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not read table {}.{}", database, table)))?;
         self.read_table_file(db_id, table_id, TABLE_META_FILE)
     }
 
@@ -634,8 +836,12 @@ impl TableManager for Persistent {
     }
 
     fn drop_table(&mut self, database: &str, table: &str) -> Result<()> {
-        let db_id = self.get_database_id(database).ok_or(Error::Read)?;
-        let table_id = self.get_table_id(database, table).ok_or(Error::Read)?;
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not read database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not read table {}.{}", database, table)))?;
 
         let mut tbl_mgr = self.get_table_mgr(database)?;
         tbl_mgr.delete(&table.to_string());
@@ -646,7 +852,10 @@ impl TableManager for Persistent {
 
     fn move_table(&mut self, database: &str, table: &str, to: &str) -> Result<()> {
         if self.get_table_id(database, to).is_some() {
-            return Err(Error::Index);
+            return Err(Error::Read(format!(
+                "Could not read table {}.{}",
+                database, table
+            )));
         }
 
         let mut mgr = self.get_table_mgr(database)?;
@@ -657,70 +866,260 @@ impl TableManager for Persistent {
     }
 }
 
-// impl RecordManager for Persistent {
-//     /// Index<$PrimaryKey, ($TupleStart, $TupleSize)>
-//     type IndexManager = SerialIndex<PrimaryKey, (usize, usize)>;
-//
-//     fn get_index_mgr(&mut self, database: &str, table: &str) -> Self::IndexManager;
-//
-//     fn save_index_mgr(
-//         &mut self,
-//         database: &str,
-//         table: &str,
-//         index_mgr: Self::IndexManager,
-//     ) -> Result<()>;
-//
-//     fn rekey(
-//         &mut self,
-//         database: &str,
-//         table: &str,
-//         reset: Vec<(PrimaryKey, PrimaryKey)>,
-//     ) -> Result<()>;
-//
-//     fn add_record(
-//         &mut self,
-//         database: &str,
-//         table: &str,
-//         pkey: Option<PrimaryKey>,
-//         buffer: Vec<u8>,
-//     ) -> Result<()>;
-//
-//     fn read_first_record(
-//         &mut self,
-//         database: &str,
-//         table: &str,
-//     ) -> Result<Option<(PrimaryKey, Vec<u8>)>>;
-//     fn read_next_record(
-//         &mut self,
-//         database: &str,
-//         table: &str,
-//         key: &PrimaryKey,
-//     ) -> Result<Option<(PrimaryKey, Vec<u8>)>>;
-//
-//     fn read_record(
-//         &mut self,
-//         database: &str,
-//         table: &str,
-//         key: &PrimaryKey,
-//     ) -> Result<Option<Vec<u8>>>;
-//
-//     fn update_record(
-//         &mut self,
-//         database: &str,
-//         table: &str,
-//         old_key: PrimaryKey,
-//         new_key: Option<PrimaryKey>,
-//         buffer: Vec<u8>,
-//     ) -> Result<()>;
-//
-//     fn delete_record(&mut self, database: &str, table: &str, key: &PrimaryKey) -> Result<()>;
-// }
+impl RecordManager for Persistent {
+    type IndexManager = SerialIndex<PrimaryKey, (usize, usize)>;
+
+    fn get_index_mgr(&mut self, database: &str, table: &str) -> Self::IndexManager {
+        let db_id = match self.get_database_id(database) {
+            Some(x) => x,
+            None => return Self::IndexManager::default(),
+        };
+        let table_id = match self.get_table_id(database, table) {
+            Some(x) => x,
+            None => return Self::IndexManager::default(),
+        };
+
+        let index_file = self
+            .read_table_file(db_id, table_id, TABLE_INDEX_FILE)
+            .unwrap_or_default();
+        SerialIndex::deserialize(&index_file).unwrap_or_else(|_| Self::IndexManager::default())
+    }
+
+    fn save_index_mgr(
+        &mut self,
+        database: &str,
+        table: &str,
+        index_mgr: Self::IndexManager,
+    ) -> Result<()> {
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not read database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not read table {}.{}", database, table)))?;
+
+        self.write_table_file(db_id, table_id, TABLE_INDEX_FILE, &index_mgr.serialize())?;
+        Ok(())
+    }
+
+    fn rekey(
+        &mut self,
+        database: &str,
+        table: &str,
+        reset: Vec<(PrimaryKey, PrimaryKey)>,
+    ) -> Result<()> {
+        let old_index_mgr = self.get_index_mgr(database, table);
+        let mut new_index_mgr = Self::IndexManager::default();
+
+        for (old_pkey, new_pkey) in reset {
+            let value = old_index_mgr.get(&old_pkey).ok_or_else(|| {
+                Error::Index(format!(
+                    "Could not get record key {:?} from {}.{}",
+                    old_pkey, database, table
+                ))
+            })?;
+            if new_index_mgr.has(&new_pkey) {
+                return Err(Error::Index(format!(
+                    "Could not rekey record {:?} to conflicting key {:?}",
+                    old_pkey, new_pkey
+                )));
+            }
+            new_index_mgr
+                .set(new_pkey.clone(), value)
+                .ok_or_else(|| Error::Index(format!("Could not insert index {:?}", new_pkey)))?;
+        }
+
+        self.save_index_mgr(database, table, new_index_mgr)
+    }
+
+    fn add_record(
+        &mut self,
+        database: &str,
+        table: &str,
+        pkey: Option<PrimaryKey>,
+        buffer: Vec<u8>,
+    ) -> Result<()> {
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not read database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not read table {}.{}", database, table)))?;
+
+        // File format:
+        // [u8; 16] stores the current index count, followed by all of the records in serial
+        // without any delimiters.
+        self.ensure_table_file(db_id, table_id, TABLE_DATA_FILE, || 0u128.serialize())?;
+
+        // The number of records in the file
+        let counter = u128::deserialize(&self.read_table_file_at(
+            db_id,
+            table_id,
+            TABLE_DATA_FILE,
+            0..0u128.serialize_len(),
+        )?)
+        .map_err(|_| {
+            Error::Index(format!(
+                "Could not deserialize record counter for table {}.{}",
+                database, table
+            ))
+        })?;
+
+        // The location where the record starts
+        let (insert_location, insert_size) =
+            self.append_table_file(db_id, table_id, TABLE_DATA_FILE, &buffer)?;
+
+        self.write_table_file_at(
+            db_id,
+            table_id,
+            TABLE_DATA_FILE,
+            0,
+            &(counter + 1).serialize(),
+        )?;
+
+        let pkey = pkey.unwrap_or_else(|| counter.serialize());
+
+        // The counter is used as an index, here
+        let mut index_mgr = self.get_index_mgr(database, table);
+        if index_mgr.has(&pkey) {
+            return Err(Error::Index(format!(
+                "Could not insert duplicate index {:?}",
+                pkey
+            )));
+        }
+        index_mgr.set(pkey, (insert_location, insert_size));
+        self.save_index_mgr(database, table, index_mgr)?;
+        Ok(())
+    }
+
+    fn read_first_record(
+        &mut self,
+        database: &str,
+        table: &str,
+    ) -> Result<Option<(PrimaryKey, Vec<u8>)>> {
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not read database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not read table {}.{}", database, table)))?;
+
+        let (key, (start, size)) = match self.get_index_mgr(database, table).get_first() {
+            Some(value) => value,
+            None => return Ok(None),
+        };
+
+        Ok(Some((
+            key,
+            self.read_table_file_at(db_id, table_id, TABLE_DATA_FILE, start..start + size)?,
+        )))
+    }
+
+    fn read_next_record(
+        &mut self,
+        database: &str,
+        table: &str,
+        key: &PrimaryKey,
+    ) -> Result<Option<(PrimaryKey, Vec<u8>)>> {
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not read database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not read table {}.{}", database, table)))?;
+
+        let (key, (start, size)) = match self.get_index_mgr(database, table).get_next(key) {
+            Some(value) => value,
+            None => return Ok(None),
+        };
+
+        Ok(Some((
+            key,
+            self.read_table_file_at(db_id, table_id, TABLE_DATA_FILE, start..start + size)?,
+        )))
+    }
+
+    fn read_record(
+        &mut self,
+        database: &str,
+        table: &str,
+        key: &PrimaryKey,
+    ) -> Result<Option<Vec<u8>>> {
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not read database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not read table {}.{}", database, table)))?;
+        let index_mgr = self.get_index_mgr(database, table);
+
+        let (read_location, read_len) = match index_mgr.get(key) {
+            None => {
+                return Err(Error::Read(format!(
+                    "Could not read record key {:?} from {}.{}",
+                    key, database, table
+                )))
+            }
+            Some(s) => s,
+        };
+
+        Ok(Some(self.read_table_file_at(
+            db_id,
+            table_id,
+            TABLE_DATA_FILE,
+            read_location..read_location + read_len,
+        )?))
+    }
+
+    fn update_record(
+        &mut self,
+        database: &str,
+        table: &str,
+        old_key: PrimaryKey,
+        new_key: Option<PrimaryKey>,
+        buffer: Vec<u8>,
+    ) -> Result<()> {
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
+
+        let new_key = new_key.unwrap_or_else(|| old_key.clone());
+        let (insert_location, insert_size) =
+            self.append_table_file(db_id, table_id, TABLE_DATA_FILE, &buffer)?;
+
+        // The counter is used as an index, here
+        let mut index_mgr = self.get_index_mgr(database, table);
+        if old_key != new_key && index_mgr.has(&new_key) {
+            return Err(Error::Index(format!(
+                "Could not rekey {:?} to pre-existing {:?}",
+                old_key, new_key
+            )));
+        }
+
+        index_mgr.rekey(&old_key, new_key.clone());
+        index_mgr.set(new_key, (insert_location, insert_size));
+
+        self.save_index_mgr(database, table, index_mgr)?;
+
+        Ok(())
+    }
+
+    fn delete_record(&mut self, database: &str, table: &str, key: &PrimaryKey) -> Result<()> {
+        let mut index_mgr = self.get_index_mgr(database, table);
+        index_mgr.delete(key);
+        self.save_index_mgr(database, table, index_mgr)?;
+        Ok(())
+    }
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::crypto::password_hash;
-    use crate::data::{DataType, Database, Field, Table};
+    use crate::data::{DataType, DataValue, Database, Field, Table};
 
     fn get_dbs() -> (PathBuf, Persistent) {
         // Generate a random-ish number for the temp directory.
@@ -749,10 +1148,10 @@ mod tests {
         let (_, dbs) = get_dbs();
 
         assert_eq!(
-            dbs.get_role("dbuser"),
+            dbs.get_role(DEFAULT_USER),
             Some((
                 0,
-                Role::create_superuser("dbuser".to_string(), password_hash("dbpass"))
+                Role::create_superuser(DEFAULT_USER.to_string(), password_hash("dbpass"))
             ))
         );
     }
@@ -823,7 +1222,10 @@ mod tests {
         assert_eq!(dbs.change_role_name(DEFAULT_USER, "newname"), Ok(()));
         assert_eq!(
             dbs.change_role_name(DEFAULT_USER, "newname"),
-            Err(Error::Index)
+            Err(Error::Index(format!(
+                "Could not rename role {} to {} because the name is already taken",
+                DEFAULT_USER, "newname"
+            )))
         );
         assert_eq!(dbs.change_role_name("newname", DEFAULT_USER), Ok(()));
 
@@ -835,7 +1237,10 @@ mod tests {
 
         assert_eq!(
             dbs.change_role_name("newname", DEFAULT_USER),
-            Err(Error::Index)
+            Err(Error::Index(format!(
+                "Could not rename role {} to {} because the name is already taken",
+                "newname", DEFAULT_USER
+            )))
         );
     }
 
@@ -1161,5 +1566,340 @@ mod tests {
         assert!(dbs.read_table_md(DEFAULT_DB, "tablename").is_err());
         assert!(dbs.read_table_md(DEFAULT_DB, "newname").is_ok());
         assert_eq!(dbs.get_table_id(DEFAULT_DB, "tablename"), None);
+    }
+
+    #[test]
+    fn test_get_index_mgr() {
+        let (_, mut dbs) = get_dbs();
+        let table_md = Table::create(
+            vec![
+                Field::create(String::from("field_a"), DataType::Integer),
+                Field::create(String::from("field_b"), DataType::Integer),
+            ],
+            vec![],
+        );
+        dbs.write_table_md(DEFAULT_DB, "tablename", table_md.serialize())
+            .expect("Table written");
+
+        assert_eq!(
+            dbs.get_index_mgr(DEFAULT_DB, "tablename"),
+            <Persistent as RecordManager>::IndexManager::default()
+        );
+    }
+
+    #[test]
+    fn test_save_index_mgr() {
+        let (_, mut dbs) = get_dbs();
+        let table_md = Table::create(
+            vec![
+                Field::create(String::from("field_a"), DataType::Integer),
+                Field::create(String::from("field_b"), DataType::Integer),
+            ],
+            vec![],
+        );
+        dbs.write_table_md(DEFAULT_DB, "tablename", table_md.serialize())
+            .expect("Table written");
+
+        let mut idxmgr = <Persistent as RecordManager>::IndexManager::default();
+        idxmgr.set(vec![1, 2, 3, 4], (123, 456));
+
+        dbs.save_index_mgr(
+            DEFAULT_DB,
+            "tablename",
+            <Persistent as RecordManager>::IndexManager::deserialize(&idxmgr.serialize())
+                .expect("deserialization"),
+        );
+
+        assert_eq!(dbs.get_index_mgr(DEFAULT_DB, "tablename"), idxmgr);
+    }
+
+    #[test]
+    fn test_rekey() {
+        let (_, mut dbs) = get_dbs();
+        let table_md = Table::create(
+            vec![Field::create(String::from("field_a"), DataType::Integer)],
+            vec![],
+        );
+        dbs.write_table_md(DEFAULT_DB, "tablename", table_md.serialize())
+            .expect("Table written");
+
+        dbs.add_record(
+            DEFAULT_DB,
+            "tablename",
+            Some(vec![1, 2, 3, 4]),
+            vec![DataType::Integer
+                .serialize_value(&DataValue::Integer(1))
+                .expect("Serialization")]
+            .serialize(),
+        )
+        .expect("Add record");
+
+        assert!(dbs
+            .read_record(DEFAULT_DB, "tablename", &vec![1, 2, 3, 4])
+            .is_ok());
+        assert!(dbs
+            .read_record(DEFAULT_DB, "tablename", &vec![4, 3, 2, 1])
+            .is_err());
+
+        dbs.rekey(
+            DEFAULT_DB,
+            "tablename",
+            vec![(vec![1, 2, 3, 4], vec![4, 3, 2, 1])],
+        );
+
+        assert!(dbs
+            .read_record(DEFAULT_DB, "tablename", &vec![1, 2, 3, 4])
+            .is_err());
+        assert!(dbs
+            .read_record(DEFAULT_DB, "tablename", &vec![4, 3, 2, 1])
+            .is_ok());
+    }
+
+    #[test]
+    fn test_add_record() {
+        let (_, mut dbs) = get_dbs();
+        let table_md = Table::create(
+            vec![Field::create(String::from("field_a"), DataType::Integer)],
+            vec![],
+        );
+        dbs.write_table_md(DEFAULT_DB, "tablename", table_md.serialize())
+            .expect("Table written");
+
+        dbs.add_record(
+            DEFAULT_DB,
+            "tablename",
+            Some(vec![1, 2, 3, 4]),
+            vec![DataType::Integer
+                .serialize_value(&DataValue::Integer(1))
+                .expect("Serialization")]
+            .serialize(),
+        )
+        .expect("Add record");
+
+        assert!(dbs
+            .add_record(
+                DEFAULT_DB,
+                "tablename",
+                Some(vec![1, 2, 3, 4]),
+                vec![DataType::Integer
+                    .serialize_value(&DataValue::Integer(2))
+                    .expect("Serialization")]
+                .serialize(),
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn test_read_first_record() {
+        let (_, mut dbs) = get_dbs();
+        let table_md = Table::create(
+            vec![Field::create(String::from("field_a"), DataType::Integer)],
+            vec![],
+        );
+        dbs.write_table_md(DEFAULT_DB, "tablename", table_md.serialize())
+            .expect("Table written");
+
+        dbs.add_record(
+            DEFAULT_DB,
+            "tablename",
+            Some(vec![1, 2, 3, 4]),
+            vec![DataType::Integer
+                .serialize_value(&DataValue::Integer(1))
+                .expect("Serialization")]
+            .serialize(),
+        )
+        .expect("Add record");
+        dbs.add_record(
+            DEFAULT_DB,
+            "tablename",
+            Some(vec![2, 2, 3, 4]),
+            vec![DataType::Integer
+                .serialize_value(&DataValue::Integer(1))
+                .expect("Serialization")]
+            .serialize(),
+        )
+        .expect("Add record");
+
+        assert_eq!(
+            dbs.read_first_record(DEFAULT_DB, "tablename"),
+            Ok(Some((
+                vec![1, 2, 3, 4],
+                vec![DataType::Integer
+                    .serialize_value(&DataValue::Integer(1))
+                    .expect("Serialization")]
+                .serialize(),
+            )))
+        );
+    }
+
+    #[test]
+    fn test_read_next_record() {
+        let (_, mut dbs) = get_dbs();
+        let table_md = Table::create(
+            vec![Field::create(String::from("field_a"), DataType::Integer)],
+            vec![],
+        );
+        dbs.write_table_md(DEFAULT_DB, "tablename", table_md.serialize())
+            .expect("Table written");
+
+        dbs.add_record(
+            DEFAULT_DB,
+            "tablename",
+            Some(vec![1, 2, 3, 4]),
+            vec![DataType::Integer
+                .serialize_value(&DataValue::Integer(1))
+                .expect("Serialization")]
+            .serialize(),
+        )
+        .expect("Add record");
+        dbs.add_record(
+            DEFAULT_DB,
+            "tablename",
+            Some(vec![2, 2, 3, 4]),
+            vec![DataType::Integer
+                .serialize_value(&DataValue::Integer(1))
+                .expect("Serialization")]
+            .serialize(),
+        )
+        .expect("Add record");
+
+        assert_eq!(
+            dbs.read_next_record(DEFAULT_DB, "tablename", &vec![1, 2, 3, 4]),
+            Ok(Some((
+                vec![2, 2, 3, 4],
+                vec![DataType::Integer
+                    .serialize_value(&DataValue::Integer(1))
+                    .expect("Serialization")]
+                .serialize(),
+            )))
+        );
+    }
+
+    #[test]
+    fn test_read_record() {
+        let (_, mut dbs) = get_dbs();
+        let table_md = Table::create(
+            vec![Field::create(String::from("field_a"), DataType::Integer)],
+            vec![],
+        );
+        dbs.write_table_md(DEFAULT_DB, "tablename", table_md.serialize())
+            .expect("Table written");
+
+        dbs.add_record(
+            DEFAULT_DB,
+            "tablename",
+            Some(vec![1, 2, 3, 4]),
+            vec![DataType::Integer
+                .serialize_value(&DataValue::Integer(1))
+                .expect("Serialization")]
+            .serialize(),
+        )
+        .expect("Add record");
+
+        assert_eq!(
+            dbs.read_record(DEFAULT_DB, "tablename", &vec![1, 2, 3, 4]),
+            Ok(Some(
+                vec![DataType::Integer
+                    .serialize_value(&DataValue::Integer(1))
+                    .expect("Serialization")]
+                .serialize()
+            ))
+        );
+        assert!(dbs
+            .read_record(DEFAULT_DB, "tablename", &vec![4, 3, 2, 1])
+            .is_err());
+    }
+
+    #[test]
+    fn test_update_record() {
+        let (_, mut dbs) = get_dbs();
+        let table_md = Table::create(
+            vec![Field::create(String::from("field_a"), DataType::Integer)],
+            vec![],
+        );
+        dbs.write_table_md(DEFAULT_DB, "tablename", table_md.serialize())
+            .expect("Table written");
+
+        dbs.add_record(
+            DEFAULT_DB,
+            "tablename",
+            Some(vec![1, 2, 3, 4]),
+            vec![DataType::Integer
+                .serialize_value(&DataValue::Integer(1))
+                .expect("Serialization")]
+            .serialize(),
+        )
+        .expect("Add record");
+
+        assert_eq!(
+            dbs.read_record(DEFAULT_DB, "tablename", &vec![1, 2, 3, 4]),
+            Ok(Some(
+                vec![DataType::Integer
+                    .serialize_value(&DataValue::Integer(1))
+                    .expect("Serialization")]
+                .serialize()
+            ))
+        );
+
+        dbs.update_record(
+            DEFAULT_DB,
+            "tablename",
+            vec![1, 2, 3, 4],
+            Some(vec![2, 2, 3, 4]),
+            vec![DataType::Integer
+                .serialize_value(&DataValue::Integer(2))
+                .expect("Serialization")]
+            .serialize(),
+        )
+        .expect("Update");
+
+        assert_eq!(
+            dbs.read_record(DEFAULT_DB, "tablename", &vec![2, 2, 3, 4]),
+            Ok(Some(
+                vec![DataType::Integer
+                    .serialize_value(&DataValue::Integer(2))
+                    .expect("Serialization")]
+                .serialize()
+            ))
+        );
+    }
+
+    #[test]
+    fn test_delete_record() {
+        let (_, mut dbs) = get_dbs();
+        let table_md = Table::create(
+            vec![Field::create(String::from("field_a"), DataType::Integer)],
+            vec![],
+        );
+        dbs.write_table_md(DEFAULT_DB, "tablename", table_md.serialize())
+            .expect("Table written");
+
+        dbs.add_record(
+            DEFAULT_DB,
+            "tablename",
+            Some(vec![1, 2, 3, 4]),
+            vec![DataType::Integer
+                .serialize_value(&DataValue::Integer(1))
+                .expect("Serialization")]
+            .serialize(),
+        )
+        .expect("Add record");
+
+        assert_eq!(
+            dbs.read_record(DEFAULT_DB, "tablename", &vec![1, 2, 3, 4]),
+            Ok(Some(
+                vec![DataType::Integer
+                    .serialize_value(&DataValue::Integer(1))
+                    .expect("Serialization")]
+                .serialize()
+            ))
+        );
+
+        dbs.delete_record(DEFAULT_DB, "tablename", &vec![1, 2, 3, 4])
+            .expect("Update");
+
+        assert!(dbs
+            .read_record(DEFAULT_DB, "tablename", &vec![1, 2, 3, 4])
+            .is_err());
     }
 }

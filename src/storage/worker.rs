@@ -235,7 +235,11 @@ pub fn start_workers(
     manage(move |request| {
         let mut sm = match storage_manager.write() {
             Ok(x) => x,
-            Err(_) => return Err(Error::Write),
+            Err(_) => {
+                return Err(Error::Write(
+                    "Storage manager could not be acquired for write-access".to_string(),
+                ))
+            }
         };
 
         match request {
@@ -244,7 +248,12 @@ pub fn start_workers(
                 Ok(StorageResponse::Empty)
             }
             StorageRequest::SetGlobalRolePermission { role, permission } => {
-                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Write)?;
+                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or_else(|| {
+                    Error::Read(format!(
+                        "Could not set global role permissions for {}",
+                        role
+                    ))
+                })?;
                 sm.set_role_permissions(role_id, permission)?;
                 Ok(StorageResponse::Empty)
             }
@@ -253,23 +262,45 @@ pub fn start_workers(
                 database,
                 permission,
             } => {
-                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Write)?;
-                let db_id = sm.get_database_id(&database).ok_or(Error::Write)?;
+                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or_else(|| {
+                    Error::Read(format!(
+                        "Could not set local database permissions on {} for {}",
+                        database, role
+                    ))
+                })?;
+                let db_id = sm.get_database_id(&database).ok_or_else(|| {
+                    Error::Read(format!("Could not get database ID for {}", database))
+                })?;
                 sm.set_db_permissions(role_id, db_id, permission)?;
                 Ok(StorageResponse::Empty)
             }
             StorageRequest::SetGlobalDatabasePermission { role, permission } => {
-                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Write)?;
+                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or_else(|| {
+                    Error::Read(format!(
+                        "Could not set global database permissions for {}",
+                        role
+                    ))
+                })?;
                 sm.set_global_db_permissions(role_id, permission)?;
                 Ok(StorageResponse::Empty)
             }
             StorageRequest::SetGlobalTablePermission { role, permission } => {
-                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Write)?;
+                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or_else(|| {
+                    Error::Read(format!(
+                        "Could not set global table permissions for {}",
+                        role
+                    ))
+                })?;
                 sm.set_global_table_permissions(role_id, permission)?;
                 Ok(StorageResponse::Empty)
             }
             StorageRequest::SetGlobalRecordPermission { role, permission } => {
-                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Write)?;
+                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or_else(|| {
+                    Error::Read(format!(
+                        "Could not set global record permissions for {}",
+                        role
+                    ))
+                })?;
                 sm.set_global_record_permissions(role_id, permission)?;
                 Ok(StorageResponse::Empty)
             }
@@ -278,8 +309,13 @@ pub fn start_workers(
                 database,
                 permission,
             } => {
-                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Write)?;
-                let db_id = sm.get_database_id(&database).ok_or(Error::Write)?;
+                let role_id = sm
+                    .get_role(&role)
+                    .map(|(id, _)| id)
+                    .ok_or_else(|| Error::Read(format!("Could not get role ID for {}", role)))?;
+                let db_id = sm.get_database_id(&database).ok_or_else(|| {
+                    Error::Read(format!("Could not get database ID for {}", database))
+                })?;
                 sm.set_db_table_permissions(role_id, db_id, permission)?;
                 Ok(StorageResponse::Empty)
             }
@@ -288,8 +324,13 @@ pub fn start_workers(
                 database,
                 permission,
             } => {
-                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Write)?;
-                let db_id = sm.get_database_id(&database).ok_or(Error::Write)?;
+                let role_id = sm
+                    .get_role(&role)
+                    .map(|(id, _)| id)
+                    .ok_or_else(|| Error::Read(format!("Could not get role ID for {}", role)))?;
+                let db_id = sm.get_database_id(&database).ok_or_else(|| {
+                    Error::Read(format!("Could not get database ID for {}", database))
+                })?;
                 sm.set_db_record_permissions(role_id, db_id, permission)?;
                 Ok(StorageResponse::Empty)
             }
@@ -299,9 +340,16 @@ pub fn start_workers(
                 table,
                 permission,
             } => {
-                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Write)?;
-                let db_id = sm.get_database_id(&database).ok_or(Error::Write)?;
-                let table_id = sm.get_table_id(&database, &table).ok_or(Error::Write)?;
+                let role_id = sm
+                    .get_role(&role)
+                    .map(|(id, _)| id)
+                    .ok_or_else(|| Error::Read(format!("Could not get role ID for {}", role)))?;
+                let db_id = sm.get_database_id(&database).ok_or_else(|| {
+                    Error::Read(format!("Could not get database ID for {}", database))
+                })?;
+                let table_id = sm.get_table_id(&database, &table).ok_or_else(|| {
+                    Error::Read(format!("Could not get table ID for {}.{}", database, table))
+                })?;
                 sm.set_db_table_record_permissions(role_id, db_id, table_id, permission)?;
                 Ok(StorageResponse::Empty)
             }
@@ -311,9 +359,16 @@ pub fn start_workers(
                 table,
                 permission,
             } => {
-                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Write)?;
-                let db_id = sm.get_database_id(&database).ok_or(Error::Write)?;
-                let table_id = sm.get_table_id(&database, &table).ok_or(Error::Write)?;
+                let role_id = sm
+                    .get_role(&role)
+                    .map(|(id, _)| id)
+                    .ok_or_else(|| Error::Read(format!("Could not get role ID for {}", role)))?;
+                let db_id = sm.get_database_id(&database).ok_or_else(|| {
+                    Error::Read(format!("Could not get database ID for {}", database))
+                })?;
+                let table_id = sm.get_table_id(&database, &table).ok_or_else(|| {
+                    Error::Read(format!("Could not get table ID for {}.{}", database, table))
+                })?;
                 sm.set_local_table_permissions(role_id, db_id, table_id, permission)?;
                 Ok(StorageResponse::Empty)
             }
@@ -322,9 +377,16 @@ pub fn start_workers(
                 database,
                 table,
             } => {
-                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Read)?;
-                let db_id = sm.get_database_id(&database).ok_or(Error::Read)?;
-                let table_id = sm.get_table_id(&database, &table).ok_or(Error::Read)?;
+                let role_id = sm
+                    .get_role(&role)
+                    .map(|(id, _)| id)
+                    .ok_or_else(|| Error::Read(format!("Could not get role ID for {}", role)))?;
+                let db_id = sm.get_database_id(&database).ok_or_else(|| {
+                    Error::Read(format!("Could not get database ID for {}", database))
+                })?;
+                let table_id = sm.get_table_id(&database, &table).ok_or_else(|| {
+                    Error::Read(format!("Could not get table ID for {}.{}", database, table))
+                })?;
                 Ok(StorageResponse::Permissions {
                     permissions: sm.get_local_table_permissions(role_id, db_id, table_id)?,
                 })
@@ -332,59 +394,87 @@ pub fn start_workers(
 
             StorageRequest::GetRoleMetadata { role } => sm
                 .get_role(&role)
-                .ok_or(Error::Read)
+                .ok_or_else(|| Error::Read(format!("Could not get role {}", role)))
                 .map(|(_, role)| StorageResponse::Bytes(role.serialize())),
 
-            StorageRequest::GetRoleIsSuperuser { role } => {
-                sm.get_role(&role).ok_or(Error::Read).map(|(_, role)| {
+            StorageRequest::GetRoleIsSuperuser { role } => sm
+                .get_role(&role)
+                .ok_or_else(|| Error::Read(format!("Could not get role {}", role)))
+                .map(|(_, role)| {
                     if role.is_superuser() {
                         StorageResponse::Success
                     } else {
                         StorageResponse::Failure
                     }
-                })
-            }
+                }),
             StorageRequest::GetGlobalRolePermission { role } => {
-                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Read)?;
+                let role_id = sm
+                    .get_role(&role)
+                    .map(|(id, _)| id)
+                    .ok_or_else(|| Error::Read(format!("Could not get role {}", role)))?;
                 Ok(StorageResponse::Permissions {
                     permissions: sm.get_role_permissions(role_id)?,
                 })
             }
             StorageRequest::GetGlobalDatabasePermission { role } => {
-                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Read)?;
+                let role_id = sm
+                    .get_role(&role)
+                    .map(|(id, _)| id)
+                    .ok_or_else(|| Error::Read(format!("Could not get role {}", role)))?;
                 Ok(StorageResponse::Permissions {
                     permissions: sm.get_global_db_permissions(role_id)?,
                 })
             }
             StorageRequest::GetLocalDatabasePermission { role, database } => {
-                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Read)?;
-                let db_id = sm.get_database_id(&database).ok_or(Error::Read)?;
+                let role_id = sm
+                    .get_role(&role)
+                    .map(|(id, _)| id)
+                    .ok_or_else(|| Error::Read(format!("Could not get role {}", role)))?;
+                let db_id = sm
+                    .get_database_id(&database)
+                    .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
                 Ok(StorageResponse::Permissions {
                     permissions: sm.get_db_permissions(role_id, db_id)?,
                 })
             }
             StorageRequest::GetGlobalTablePermission { role } => {
-                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Read)?;
+                let role_id = sm
+                    .get_role(&role)
+                    .map(|(id, _)| id)
+                    .ok_or_else(|| Error::Read(format!("Could not get role {}", role)))?;
                 Ok(StorageResponse::Permissions {
                     permissions: sm.get_global_table_permissions(role_id)?,
                 })
             }
             StorageRequest::GetDbTablePermission { role, database } => {
-                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Read)?;
-                let db_id = sm.get_database_id(&database).ok_or(Error::Read)?;
+                let role_id = sm
+                    .get_role(&role)
+                    .map(|(id, _)| id)
+                    .ok_or_else(|| Error::Read(format!("Could not get role {}", role)))?;
+                let db_id = sm
+                    .get_database_id(&database)
+                    .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
                 Ok(StorageResponse::Permissions {
                     permissions: sm.get_db_table_permissions(role_id, db_id)?,
                 })
             }
             StorageRequest::GetGlobalRecordPermission { role } => {
-                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Read)?;
+                let role_id = sm
+                    .get_role(&role)
+                    .map(|(id, _)| id)
+                    .ok_or_else(|| Error::Read(format!("Could not get role {}", role)))?;
                 Ok(StorageResponse::Permissions {
                     permissions: sm.get_global_record_permissions(role_id)?,
                 })
             }
             StorageRequest::GetDbRecordPermission { role, database } => {
-                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Read)?;
-                let db_id = sm.get_database_id(&database).ok_or(Error::Read)?;
+                let role_id = sm
+                    .get_role(&role)
+                    .map(|(id, _)| id)
+                    .ok_or_else(|| Error::Read(format!("Could not get role {}", role)))?;
+                let db_id = sm
+                    .get_database_id(&database)
+                    .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
                 Ok(StorageResponse::Permissions {
                     permissions: sm.get_db_record_permissions(role_id, db_id)?,
                 })
@@ -394,9 +484,16 @@ pub fn start_workers(
                 database,
                 table,
             } => {
-                let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or(Error::Read)?;
-                let db_id = sm.get_database_id(&database).ok_or(Error::Read)?;
-                let table_id = sm.get_table_id(&database, &table).ok_or(Error::Read)?;
+                let role_id = sm
+                    .get_role(&role)
+                    .map(|(id, _)| id)
+                    .ok_or_else(|| Error::Read(format!("Could not get role {}", role)))?;
+                let db_id = sm
+                    .get_database_id(&database)
+                    .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+                let table_id = sm.get_table_id(&database, &table).ok_or_else(|| {
+                    Error::Read(format!("Could not get table {}.{}", database, table))
+                })?;
                 Ok(StorageResponse::Permissions {
                     permissions: sm.get_record_crud(role_id, db_id, table_id)?,
                 })
