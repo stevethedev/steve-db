@@ -389,11 +389,11 @@ impl TableManager for MemoryManager {
     type TableIndex = SerialIndex<String, u128>;
 
     /// Since these are unlikely to be generated rapid-fire, just use the system-time.
-    fn generate_table_id(&mut self) -> u128 {
-        SystemTime::now()
+    fn generate_table_id(&mut self, _: &str) -> Result<u128> {
+        Ok(SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .expect("System time could not be generated")
-            .as_millis()
+            .as_millis())
     }
 
     fn get_table_id(&self, database: &str, table: &str) -> Option<u128> {
@@ -420,13 +420,12 @@ impl TableManager for MemoryManager {
     fn write_table_md(&mut self, database: &str, table: &str, buffer: Vec<u8>) -> Result<()> {
         let mut table_mgr = self.get_table_mgr(database)?;
         if !table_mgr.has(&table.to_string()) {
-            table_mgr.set(table.to_string(), self.generate_table_id());
+            table_mgr.set(table.to_string(), self.generate_table_id(database)?);
             self.save_table_mgr(database, table_mgr)?;
         }
         let db_id = self.get_database_id(database).ok_or(Error::Read)?;
-        let table_id = self
-            .get_table_id(database, table)
-            .unwrap_or_else(|| self.generate_table_id());
+        let table_id = self.get_table_id(database, table).expect("Get table ID");
+        // .unwrap_or_else(|| self.generate_table_id(database).expect("Generated"));
         self.write_pseudo_file(&format!("<root>/{}/{}/meta", db_id, table_id), buffer)?;
         Ok(())
     }

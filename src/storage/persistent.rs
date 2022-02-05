@@ -15,6 +15,8 @@ const DEFAULT_DB: &str = "default";
 const ROLE_INDEX_FILE: &str = "roles";
 const DATABASE_INDEX_FILE: &str = "index";
 const DATABASE_META_FILE: &str = "meta";
+const TABLE_INDEX_FILE: &str = "table";
+const TABLE_META_FILE: &str = "meta";
 
 fn get_data_root() -> PathBuf {
     std::env::var("DB_DATA_ROOT")
@@ -154,41 +156,134 @@ impl Persistent {
     }
 
     fn remove_dir(&self, path: &Path) -> Result<()> {
-        println!("DELETE - {:?}", path);
-        std::fs::remove_dir_all(path).map_err(|_| Error::Delete)
+        std::fs::remove_dir_all(self.data_root.join(path)).map_err(|_| Error::Delete)
     }
 }
 
 impl Persistent {
+    fn ensure_db_file(
+        &self,
+        db_id: u128,
+        path: impl AsRef<Path>,
+        default: impl Fn() -> Vec<u8>,
+    ) -> Result<()> {
+        self.ensure_db_dir(db_id, None);
+        let mut file_path = PathBuf::from(format!("{}", db_id));
+        let file_path = file_path.join(path.as_ref());
+        self.ensure_file(file_path, default)
+    }
+
+    fn ensure_db_dir(&self, db_id: u128, path: Option<&Path>) -> Result<()> {
+        let file_path = PathBuf::from(format!("{}", db_id));
+        let file_path = match path {
+            None => file_path,
+            Some(p) => file_path.join(p),
+        };
+        self.ensure_dir(&file_path)
+    }
+
     fn write_db_file(&self, db_id: u128, path: impl AsRef<Path>, bytes: &[u8]) -> Result<()> {
-        let mut file_path = self.data_root.join(format!("{}", db_id));
-        self.ensure_dir(&file_path);
+        let mut file_path = PathBuf::from(format!("{}", db_id));
+        self.ensure_db_dir(db_id, None);
         let file_path = file_path.join(path.as_ref());
         self.write_file(file_path, bytes)?;
         Ok(())
     }
 
     fn read_db_file(&self, db_id: u128, path: impl AsRef<Path>) -> Result<Vec<u8>> {
-        let file_path = self
-            .data_root
-            .join(format!("{}", db_id))
-            .join(path.as_ref());
+        let file_path = PathBuf::from(format!("{}", db_id)).join(path.as_ref());
 
         self.read_file(file_path)
     }
 
-    fn read_db_file_at(&self, db_id: u128, path: impl AsRef<Path>) -> Result<Vec<u8>> {
-        let file_path = self
-            .data_root
-            .join(format!("{}", db_id))
-            .join(path.as_ref());
-
-        self.read_file(file_path)
+    fn read_db_file_at(
+        &self,
+        db_id: u128,
+        path: impl AsRef<Path>,
+        range: std::ops::Range<usize>,
+    ) -> Result<Vec<u8>> {
+        let file_path = PathBuf::from(format!("{}", db_id)).join(path.as_ref());
+        self.read_file_at(&file_path, range)
     }
 
-    fn remove_db_file(&self, db_id: u128) -> Result<()> {
-        let file_path = self.data_root.join(format!("{}", db_id));
+    fn remove_db_path(&self, db_id: u128, path: Option<&Path>) -> Result<()> {
+        let file_path = PathBuf::from(format!("{}", db_id));
+        let file_path = match path {
+            None => file_path,
+            Some(p) => file_path.join(p),
+        };
         self.remove_dir(&file_path)
+    }
+
+    fn write_db_file_at(
+        &self,
+        db_id: u128,
+        path: impl AsRef<Path>,
+        index: usize,
+        bytes: &[u8],
+    ) -> Result<()> {
+        let file_path = PathBuf::from(format!("{}", db_id));
+        self.ensure_db_dir(db_id, Some(&file_path));
+        let file_path = file_path.join(path.as_ref());
+        self.write_file_at(file_path, index, bytes)
+    }
+}
+
+impl Persistent {
+    fn write_table_file(
+        &self,
+        db_id: u128,
+        table: u128,
+        path: impl AsRef<Path>,
+        bytes: &[u8],
+    ) -> Result<()> {
+        self.write_db_file(
+            db_id,
+            PathBuf::from(format!("{}", table)).join(path.as_ref()),
+            bytes,
+        )
+    }
+
+    fn read_table_file(&self, db_id: u128, table: u128, path: impl AsRef<Path>) -> Result<Vec<u8>> {
+        self.read_db_file(
+            db_id,
+            PathBuf::from(format!("{}", table)).join(path.as_ref()),
+        )
+    }
+
+    fn read_table_file_at(
+        &self,
+        db_id: u128,
+        table: u128,
+        path: impl AsRef<Path>,
+        range: std::ops::Range<usize>,
+    ) -> Result<Vec<u8>> {
+        self.read_db_file_at(
+            db_id,
+            PathBuf::from(format!("{}", table)).join(path.as_ref()),
+            range,
+        )
+    }
+
+    fn remove_table_file(&self, db_id: u128, table: u128, path: Option<&Path>) -> Result<()> {
+        let file_path = PathBuf::from(format!("{}", table));
+        let file_path = match path {
+            None => file_path,
+            Some(p) => file_path.join(p),
+        };
+        self.remove_db_path(db_id, Some(&file_path))
+    }
+
+    fn write_table_file_at(
+        &self,
+        db_id: u128,
+        table: u128,
+        path: impl AsRef<Path>,
+        index: usize,
+        bytes: &[u8],
+    ) -> Result<()> {
+        let file_path = PathBuf::from(format!("{}", table)).join(path.as_ref());
+        self.write_db_file_at(db_id, file_path, index, bytes)
     }
 }
 
@@ -220,7 +315,16 @@ impl Persistent {
                 0,
                 DATABASE_META_FILE,
                 &Database::create(DEFAULT_DB.to_string(), None).serialize(),
-            );
+            )
+            .expect("Ensure the default database exists");
+
+            // Ensure the table-index file exists.
+            self.ensure_db_file(0, TABLE_INDEX_FILE, || {
+                let mut buffer = 0u128.serialize();
+                buffer.append(&mut <Self as TableManager>::TableIndex::default().serialize());
+                buffer
+            })
+            .expect("Ensure the table-index file exists.");
 
             let mut bytes = 1u128.serialize();
             bytes.append(&mut db_mgr.serialize());
@@ -412,6 +516,14 @@ impl DatabaseManager for Persistent {
         db_mgr.set(database.to_string(), db_id);
         self.save_db_mgr(db_mgr)?;
         self.write_db_file(db_id, DATABASE_META_FILE, &buffer)?;
+
+        // Initialize the table-index
+        self.ensure_db_file(db_id, TABLE_INDEX_FILE, || {
+            let mut buffer = 0u128.serialize();
+            buffer.append(&mut <Self as TableManager>::TableIndex::default().serialize());
+            buffer
+        })?;
+
         Ok(())
     }
 
@@ -428,10 +540,12 @@ impl DatabaseManager for Persistent {
         let db_mgr = self.get_db_mgr();
 
         let mut names = vec![];
-        let (key, _) = db_mgr.get_first().unwrap();
+        let (key, _) = db_mgr.get_first().expect("Get first database from list");
         names.push(key);
 
-        while let Some((key, _)) = db_mgr.get_next(names.last().unwrap()) {
+        while let Some((key, _)) =
+            db_mgr.get_next(names.last().expect("Get next database from list"))
+        {
             names.push(key);
         }
 
@@ -442,7 +556,7 @@ impl DatabaseManager for Persistent {
         let database = database.to_string();
         let mut db_mgr = self.get_db_mgr();
         if let Some(db_id) = db_mgr.get(&database) {
-            self.remove_db_file(db_id)?;
+            self.remove_db_path(db_id, None)?;
         }
         db_mgr.delete(&database);
         self.save_db_mgr(db_mgr)?;
@@ -450,30 +564,99 @@ impl DatabaseManager for Persistent {
     }
 }
 
-// /// The `TableManager` trait defines the interface for managing tables in storage.
-// impl TableManager for Persistent {
-//     type TableIndex = SerialIndex<String, u128>;
-//
-//     fn generate_table_id(&mut self) -> u128;
-//     fn get_table_id(&self, database: &str, table: &str) -> Option<u128>;
-//     fn get_table_mgr(&self, database: &str) -> Result<Self::TableIndex>;
-//     fn save_table_mgr(&mut self, database: &str, table_mgr: Self::TableIndex) -> Result<()>;
-//
-//     /// Writes table metadata into the table's metadata storage.
-//     fn write_table_md(&mut self, database: &str, table: &str, buffer: Vec<u8>) -> Result<()>;
-//
-//     /// Reads table metadata from storage. If such storage does not exist, then
-//     /// returns `Error::ReadError`.
-//     fn read_table_md(&mut self, database: &str, table: &str) -> Result<Vec<u8>>;
-//
-//     fn list_table_names(&mut self, database: &str) -> Result<Vec<String>>;
-//
-//     /// Drops a table and all of its data.
-//     fn drop_table(&mut self, database: &str, table: &str) -> Result<()>;
-//
-//     fn move_table(&mut self, database: &str, table: &str, to: &str) -> Result<()>;
-// }
-//
+/// The `TableManager` trait defines the interface for managing tables in storage.
+impl TableManager for Persistent {
+    type TableIndex = SerialIndex<String, u128>;
+
+    fn generate_table_id(&mut self, database: &str) -> Result<u128> {
+        let db_id = self.get_database_id(database).ok_or(Error::Read)?;
+        let index_size = 0u128.serialize_len();
+        let buffer = self
+            .read_db_file_at(db_id, &PathBuf::from(TABLE_INDEX_FILE), 0..index_size)
+            .expect("Could not read the Database ID counter");
+        let cid =
+            u128::deserialize(&buffer).expect("Could not deserialize the Database ID counter");
+        self.write_db_file_at(
+            db_id,
+            &PathBuf::from(TABLE_INDEX_FILE),
+            0,
+            &(cid + 1).serialize(),
+        );
+
+        Ok(cid)
+    }
+
+    fn get_table_id(&self, database: &str, table: &str) -> Option<u128> {
+        self.get_table_mgr(database).ok()?.get(&table.to_string())
+    }
+
+    fn get_table_mgr(&self, database: &str) -> Result<Self::TableIndex> {
+        let db_id = self.get_database_id(database).ok_or(Error::Index)?;
+        let tbl_file = self
+            .read_db_file(db_id, TABLE_INDEX_FILE)
+            .expect("Table index file is missing");
+
+        Self::TableIndex::deserialize(&tbl_file[0u128.serialize_len()..]).map_err(|_| Error::Read)
+    }
+
+    fn save_table_mgr(&mut self, database: &str, table_mgr: Self::TableIndex) -> Result<()> {
+        let db_id = self.get_database_id(database).ok_or(Error::Index)?;
+        self.write_db_file_at(
+            db_id,
+            TABLE_INDEX_FILE,
+            0u128.serialize_len(),
+            &table_mgr.serialize(),
+        )
+    }
+
+    fn write_table_md(&mut self, database: &str, table: &str, buffer: Vec<u8>) -> Result<()> {
+        let mut table_mgr = self.get_table_mgr(database)?;
+        if !table_mgr.has(&table.to_string()) {
+            table_mgr.set(table.to_string(), self.generate_table_id(database)?);
+            self.save_table_mgr(database, table_mgr)?;
+        }
+        let db_id = self.get_database_id(database).ok_or(Error::Read)?;
+        let table_id = self.get_table_id(database, table).expect("Get table ID");
+        let x = self.write_table_file(db_id, table_id, TABLE_META_FILE, &buffer)?;
+        Ok(x)
+    }
+
+    fn read_table_md(&mut self, database: &str, table: &str) -> Result<Vec<u8>> {
+        let db_id = self.get_database_id(database).ok_or(Error::Read)?;
+        let table_id = self.get_table_id(database, table).ok_or(Error::Read)?;
+        self.read_table_file(db_id, table_id, TABLE_META_FILE)
+    }
+
+    fn list_table_names(&mut self, database: &str) -> Result<Vec<String>> {
+        let table_mgr = self.get_table_mgr(database)?;
+        let result = table_mgr.map(|(key, _)| key.to_string());
+        Ok(result)
+    }
+
+    fn drop_table(&mut self, database: &str, table: &str) -> Result<()> {
+        let db_id = self.get_database_id(database).ok_or(Error::Read)?;
+        let table_id = self.get_table_id(database, table).ok_or(Error::Read)?;
+
+        let mut tbl_mgr = self.get_table_mgr(database)?;
+        tbl_mgr.delete(&table.to_string());
+        self.save_table_mgr(database, tbl_mgr)?;
+
+        self.remove_table_file(db_id, table_id, None)
+    }
+
+    fn move_table(&mut self, database: &str, table: &str, to: &str) -> Result<()> {
+        if self.get_table_id(database, to).is_some() {
+            return Err(Error::Index);
+        }
+
+        let mut mgr = self.get_table_mgr(database)?;
+        mgr.rekey(&table.to_string(), to.to_string());
+        self.save_table_mgr(database, mgr)?;
+
+        Ok(())
+    }
+}
+
 // impl RecordManager for Persistent {
 //     /// Index<$PrimaryKey, ($TupleStart, $TupleSize)>
 //     type IndexManager = SerialIndex<PrimaryKey, (usize, usize)>;
@@ -537,7 +720,7 @@ impl DatabaseManager for Persistent {
 mod tests {
     use super::*;
     use crate::crypto::password_hash;
-    use crate::data::Database;
+    use crate::data::{DataType, Database, Field, Table};
 
     fn get_dbs() -> (PathBuf, Persistent) {
         // Generate a random-ish number for the temp directory.
@@ -844,5 +1027,139 @@ mod tests {
 
         assert_eq!(dbs.list_database_names(), Ok(vec![DEFAULT_DB.to_string()]));
         assert!(dbs.read_database_md("foo").is_err());
+    }
+
+    #[test]
+    fn test_generate_table_id() {
+        let (_, mut dbs) = get_dbs();
+        assert_ne!(
+            dbs.generate_table_id(DEFAULT_DB),
+            dbs.generate_table_id(DEFAULT_DB)
+        );
+    }
+
+    #[test]
+    fn test_get_table_id() {
+        let (_, mut dbs) = get_dbs();
+
+        assert_eq!(dbs.get_table_id(DEFAULT_DB, "tablename"), None);
+
+        let mut table_mgr = dbs.get_table_mgr(DEFAULT_DB).expect("Table manager");
+        table_mgr.set("tablename".to_string(), 1);
+        dbs.save_table_mgr(DEFAULT_DB, table_mgr).expect("Save");
+
+        assert_eq!(dbs.get_table_id(DEFAULT_DB, "tablename"), Some(1));
+    }
+
+    #[test]
+    fn test_get_table_mgr() {
+        let (_, mut dbs) = get_dbs();
+        dbs.get_table_mgr(DEFAULT_DB).expect("Table manager");
+        assert!(dbs.get_table_mgr("foo").is_err())
+    }
+
+    #[test]
+    fn test_save_table_mgr() {
+        let (_, mut dbs) = get_dbs();
+        let mut table_mgr = dbs.get_table_mgr(DEFAULT_DB).expect("Table manager");
+        table_mgr.set("tablename".to_string(), 1);
+        let table_mgr_two =
+            <Persistent as TableManager>::TableIndex::deserialize(&table_mgr.serialize())
+                .expect("Clone table manager");
+        dbs.save_table_mgr(DEFAULT_DB, table_mgr).expect("Save");
+
+        assert_eq!(dbs.get_table_mgr(DEFAULT_DB), Ok(table_mgr_two));
+    }
+
+    #[test]
+    fn test_write_table_md() {
+        let (_, mut dbs) = get_dbs();
+        let table = Table::create(
+            vec![Field::create("testname".to_string(), DataType::Null)],
+            vec![],
+        );
+        dbs.write_table_md(DEFAULT_DB, "tablename", table.serialize())
+            .expect("Write table");
+
+        assert_eq!(
+            dbs.read_table_md(DEFAULT_DB, "tablename"),
+            Ok(table.serialize())
+        );
+    }
+
+    #[test]
+    fn test_read_table_md() {
+        let (_, mut dbs) = get_dbs();
+        let table = Table::create(
+            vec![Field::create("testname".to_string(), DataType::Null)],
+            vec![],
+        );
+
+        assert!(dbs.read_table_md(DEFAULT_DB, "tablename").is_err());
+        dbs.write_table_md(DEFAULT_DB, "tablename", table.serialize())
+            .expect("Write table");
+        assert_eq!(
+            dbs.read_table_md(DEFAULT_DB, "tablename"),
+            Ok(table.serialize())
+        );
+    }
+
+    #[test]
+    fn test_list_table_names() {
+        let (_, mut dbs) = get_dbs();
+        let table = Table::create(
+            vec![Field::create("tablename".to_string(), DataType::Null)],
+            vec![],
+        );
+        assert_eq!(dbs.list_table_names(DEFAULT_DB), Ok(vec![]));
+
+        dbs.write_table_md(DEFAULT_DB, "tablename", table.serialize())
+            .expect("Write table");
+
+        assert_eq!(
+            dbs.list_table_names(DEFAULT_DB),
+            Ok(vec!["tablename".to_string()])
+        );
+        assert!(dbs.list_table_names("foo").is_err());
+    }
+
+    #[test]
+    fn test_drop_table() {
+        let (_, mut dbs) = get_dbs();
+        let table = Table::create(
+            vec![Field::create("testname".to_string(), DataType::Null)],
+            vec![],
+        );
+        dbs.write_table_md(DEFAULT_DB, "tablename", table.serialize())
+            .expect("Write table");
+
+        dbs.drop_table(DEFAULT_DB, "tablename")
+            .expect("Dropped the table");
+
+        assert_eq!(dbs.list_table_names(DEFAULT_DB), Ok(vec![]));
+        assert!(dbs.read_table_md(DEFAULT_DB, "tablename").is_err());
+        assert_eq!(dbs.get_table_id(DEFAULT_DB, "tablename"), None);
+    }
+
+    #[test]
+    fn test_move_table() {
+        let (_, mut dbs) = get_dbs();
+        let table = Table::create(
+            vec![Field::create("testname".to_string(), DataType::Null)],
+            vec![],
+        );
+        dbs.write_table_md(DEFAULT_DB, "tablename", table.serialize())
+            .expect("Write table");
+
+        dbs.move_table(DEFAULT_DB, "tablename", "newname")
+            .expect("Moved the table");
+
+        assert_eq!(
+            dbs.list_table_names(DEFAULT_DB),
+            Ok(vec!["newname".to_string()])
+        );
+        assert!(dbs.read_table_md(DEFAULT_DB, "tablename").is_err());
+        assert!(dbs.read_table_md(DEFAULT_DB, "newname").is_ok());
+        assert_eq!(dbs.get_table_id(DEFAULT_DB, "tablename"), None);
     }
 }

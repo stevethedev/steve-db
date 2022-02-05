@@ -258,7 +258,7 @@ pub trait DatabaseManager {
 pub trait TableManager {
     type TableIndex: Index<String, u128>;
 
-    fn generate_table_id(&mut self) -> u128;
+    fn generate_table_id(&mut self, database: &str) -> Result<u128>;
     fn get_table_id(&self, database: &str, table: &str) -> Option<u128>;
     fn get_table_mgr(&self, database: &str) -> Result<Self::TableIndex>;
     fn save_table_mgr(&mut self, database: &str, table_mgr: Self::TableIndex) -> Result<()>;
