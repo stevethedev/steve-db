@@ -1,6 +1,6 @@
 use super::RecordIterator;
 use super::UniversalRecordIterator;
-use crate::data::{Field, PrimaryKey, QueryField, Record};
+use crate::data::{PrimaryKey, QueryField, Record};
 
 /// The `IntersectRecordIterator` combines two so that only the records
 /// that appear in both iterators are returned.

@@ -1051,10 +1051,7 @@ pub fn run(
                 );
             }
             Instruction::Overwrite { fields, values } => {
-                let fields = fields
-                    .into_iter()
-                    .map(|field_name| Identifier::Simple(field_name))
-                    .collect();
+                let fields = fields.into_iter().map(Identifier::Simple).collect();
                 let mut acc = None;
                 proc = proc.take(&mut acc);
                 let acc =

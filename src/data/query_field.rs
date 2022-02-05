@@ -1,11 +1,9 @@
 use crate::data::{DataType, Identifier};
-use std::process::id;
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct QueryField {
     identifier: Identifier,
     data_type: DataType,
-    alias: Option<String>,
 }
 
 impl QueryField {
@@ -13,7 +11,6 @@ impl QueryField {
         Self {
             identifier,
             data_type,
-            alias: None,
         }
     }
 
@@ -27,13 +24,5 @@ impl QueryField {
 
     pub fn data_type(&self) -> DataType {
         self.data_type
-    }
-
-    pub fn alias(&self) -> Option<&str> {
-        self.alias.as_deref()
-    }
-
-    pub fn set_alias(&mut self, alias: Option<String>) {
-        self.set_alias(alias);
     }
 }

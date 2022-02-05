@@ -1,5 +1,5 @@
 use super::{Result, TableManager};
-use crate::crypto::{check_password, password_hash};
+use crate::crypto::password_hash;
 use crate::data::{Database, Permission, PrimaryKey, Role};
 use crate::index::{Index, SerialIndex};
 use crate::serdes::{Deserializable, Serializable};
@@ -616,8 +616,12 @@ impl RecordManager for MemoryManager {
 
         // The number of records in the file
         let counter = u128::deserialize(&file).unwrap_or(0);
-        u128::serialize_into(&(counter + 1), &mut file)
-            .map_err(|err| Error::Write("Could not serialize record counter".to_string()))?;
+        u128::serialize_into(&(counter + 1), &mut file).map_err(|err| {
+            Error::Write(format!(
+                "Could not serialize record counter: {}",
+                err.to_string()
+            ))
+        })?;
 
         let pkey = pkey.unwrap_or_else(|| counter.serialize());
 
@@ -866,7 +870,9 @@ mod tests {
             .expect("Should have received the third response")
             .and_then(|x| match x {
                 StorageResponse::Bytes(bytes) => Ok(TableMetadata::deserialize(&bytes)),
-                _ => Err(Error::Read(format!("bla bla"))),
+                _ => Err(Error::Read(
+                    "Should have deserialized the table's metadata".to_string(),
+                )),
             });
 
         stop().expect("Should have stopped");

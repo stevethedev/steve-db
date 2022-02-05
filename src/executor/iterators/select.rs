@@ -1,6 +1,6 @@
 use super::RecordIterator;
 use super::UniversalRecordIterator;
-use crate::data::{Expression, Field, PrimaryKey, QueryField, Record};
+use crate::data::{Expression, PrimaryKey, QueryField, Record};
 use crate::executor::algebra::check_filters;
 
 /// The `IntersectRecordIterator` combines two so that only the records

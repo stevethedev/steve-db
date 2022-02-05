@@ -1,4 +1,4 @@
-use crate::data::{DataType, DataValue, Field, Identifier, PrimaryKey, QueryField, Record};
+use crate::data::{DataType, DataValue, Identifier, PrimaryKey, QueryField, Record};
 use crate::serdes::{create_buffer, BufBuilder, BufReader, Deserializable, Error, Serializable};
 
 /// Represents a user within the database.

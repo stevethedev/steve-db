@@ -22,7 +22,7 @@ pub use select::SelectRecordIterator;
 pub use simple::SimpleRecordIterator;
 pub use union::UnionRecordIterator;
 
-use crate::data::{Field, PrimaryKey, QueryField, Record};
+use crate::data::{PrimaryKey, QueryField, Record};
 
 /// The `RecordIterator` trait provides the interface for retrieving records
 /// from some table.

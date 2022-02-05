@@ -1,7 +1,5 @@
 use crate::data::timestamp::parse_timestamp;
-use crate::data::{
-    get_timestamp, DataType, DataValue, Field, Identifier, PrimaryKey, QueryField, Record,
-};
+use crate::data::{get_timestamp, DataType, DataValue, Identifier, PrimaryKey, QueryField, Record};
 use crate::serdes::{create_buffer, BufBuilder, BufReader, Deserializable, Error, Serializable};
 
 #[derive(Debug, PartialEq)]

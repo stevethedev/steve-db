@@ -1,5 +1,5 @@
 use super::RecordIterator;
-use crate::data::{Field, PrimaryKey, QueryField, Record};
+use crate::data::{PrimaryKey, QueryField, Record};
 use crate::executor::iterators::UniversalRecordIterator;
 
 /// The `UnionRecordIterator` combines two iterators in serial, so that

@@ -27,7 +27,7 @@ const RECORD_PERMS_FILE: &str = "record.perm";
 
 fn get_data_root() -> PathBuf {
     std::env::var("DB_DATA_ROOT")
-        .map(|env_var| PathBuf::from(env_var))
+        .map(PathBuf::from)
         .unwrap_or_else(|_| {
             PathBuf::from(&std::env::current_dir().expect("Insufficient permissions"))
                 .join(Path::new("data"))
@@ -77,7 +77,7 @@ impl Persistent {
             Error::Write(format!(
                 "Could not ensure directory {} exists - {}",
                 path.to_string_lossy(),
-                err.to_string()
+                err
             ))
         })
     }
@@ -94,10 +94,6 @@ impl Persistent {
         Ok(())
     }
 
-    fn file_exists(&self, path: impl AsRef<Path>) -> Result<bool> {
-        Ok(path.as_ref().exists())
-    }
-
     fn write_file(&self, path: impl AsRef<Path>, bytes: &[u8]) -> Result<()> {
         let file_path = self.data_root.join(path.as_ref());
         OpenOptions::new()
@@ -109,7 +105,7 @@ impl Persistent {
                 Error::Write(format!(
                     "Could not open file {} for overwrite - {}",
                     file_path.to_string_lossy(),
-                    err.to_string()
+                    err
                 ))
             })?
             .write(bytes)
@@ -117,7 +113,7 @@ impl Persistent {
                 Error::Write(format!(
                     "Could not write file {} - {}",
                     file_path.to_string_lossy(),
-                    err.to_string()
+                    err
                 ))
             })?;
         Ok(())
@@ -133,7 +129,7 @@ impl Persistent {
                 Error::Write(format!(
                     "Could not open file {} for write-at - {}",
                     file_path.to_string_lossy(),
-                    err.to_string()
+                    err
                 ))
             })?;
 
@@ -142,7 +138,7 @@ impl Persistent {
                 "Could not seek to {} in file {} - {}",
                 index,
                 file_path.to_string_lossy(),
-                err.to_string()
+                err
             ))
         })?;
 
@@ -153,7 +149,7 @@ impl Persistent {
                         "Could not extend file {} at {} - {}",
                         file_path.to_string_lossy(),
                         index,
-                        err.to_string()
+                        err
                     ))
                 })?;
 
@@ -162,7 +158,7 @@ impl Persistent {
                     "Could not seek to {} in file {} - {}",
                     index,
                     file_path.to_string_lossy(),
-                    err.to_string()
+                    err
                 ))
             })?;
         }
@@ -172,7 +168,7 @@ impl Persistent {
                 "Could not write bytes to {} in file {} - {}",
                 index,
                 file_path.to_string_lossy(),
-                err.to_string()
+                err
             ))
         })?;
 
@@ -185,7 +181,7 @@ impl Persistent {
             Error::Write(format!(
                 "Could not open file {} for append - {}",
                 path.to_string_lossy(),
-                err.to_string()
+                err
             ))
         })?;
         let start = file
@@ -194,7 +190,7 @@ impl Persistent {
                 Error::Read(format!(
                     "Could not read file metadata for {} - {}",
                     path.to_string_lossy(),
-                    err.to_string()
+                    err
                 ))
             })?
             .len() as usize;
@@ -202,7 +198,7 @@ impl Persistent {
             Error::Write(format!(
                 "Could not write to file {} - {}",
                 path.to_string_lossy(),
-                err.to_string()
+                err
             ))
         })?;
         Ok((start, count))
@@ -220,7 +216,7 @@ impl Persistent {
                 Error::Read(format!(
                     "Could not open file {} for reading - {}",
                     file_path.to_string_lossy(),
-                    err.to_string()
+                    err
                 ))
             })?
             .read_to_end(&mut buffer)
@@ -228,7 +224,7 @@ impl Persistent {
                 Error::Read(format!(
                     "Could not read file {} - {}",
                     file_path.to_string_lossy(),
-                    err.to_string()
+                    err
                 ))
             })?;
 
@@ -246,7 +242,7 @@ impl Persistent {
                 Error::Read(format!(
                     "Could not open file {} for read-at - {}",
                     file_path.to_string_lossy(),
-                    err.to_string()
+                    err
                 ))
             })?;
 
@@ -257,14 +253,14 @@ impl Persistent {
                     "Could not seek to {} in file {} - {}",
                     range.start,
                     file_path.to_string_lossy(),
-                    err.to_string()
+                    err
                 ))
             })?;
         let bytes_read = file.read(&mut buffer).map_err(|err| {
             Error::Read(format!(
                 "Could not read buffer from file {} - {}",
                 file_path.to_string_lossy(),
-                err.to_string()
+                err
             ))
         })?;
 
@@ -285,7 +281,7 @@ impl Persistent {
             Error::Delete(format!(
                 "Could not remove dir {} - {}",
                 path.to_string_lossy(),
-                err.to_string()
+                err
             ))
         })
     }
@@ -298,9 +294,8 @@ impl Persistent {
         path: impl AsRef<Path>,
         default: impl Fn() -> Vec<u8>,
     ) -> Result<()> {
-        self.ensure_db_dir(db_id, None);
-        let mut file_path = PathBuf::from(format!("{}", db_id));
-        let file_path = file_path.join(path.as_ref());
+        self.ensure_db_dir(db_id, None)?;
+        let file_path = PathBuf::from(format!("{}", db_id)).join(path.as_ref());
         self.ensure_file(file_path, default)
     }
 
@@ -314,8 +309,8 @@ impl Persistent {
     }
 
     fn write_db_file(&self, db_id: u128, path: impl AsRef<Path>, bytes: &[u8]) -> Result<()> {
-        let mut file_path = PathBuf::from(format!("{}", db_id));
-        self.ensure_db_dir(db_id, None);
+        let file_path = PathBuf::from(format!("{}", db_id));
+        self.ensure_db_dir(db_id, None)?;
         let file_path = file_path.join(path.as_ref());
         self.write_file(file_path, bytes)?;
         Ok(())
@@ -354,7 +349,7 @@ impl Persistent {
         bytes: &[u8],
     ) -> Result<()> {
         let file_path = PathBuf::from(format!("{}", db_id));
-        self.ensure_db_dir(db_id, Some(&file_path));
+        self.ensure_db_dir(db_id, Some(&file_path))?;
         let file_path = file_path.join(path.as_ref());
         self.write_file_at(file_path, index, bytes)
     }
@@ -378,7 +373,7 @@ impl Persistent {
         default: impl Fn() -> Vec<u8>,
     ) -> Result<()> {
         let file_path = PathBuf::from(format!("{}", table));
-        self.ensure_db_dir(db_id, Some(&file_path));
+        self.ensure_db_dir(db_id, Some(&file_path))?;
         let file_path = file_path.join(path.as_ref());
         self.ensure_db_file(db_id, file_path, default)
     }
@@ -469,7 +464,7 @@ impl Persistent {
             Error::Write(format!(
                 "Could not ensure directory {} exists - {}",
                 self.data_root.to_string_lossy(),
-                err.to_string()
+                err
             ))
         })?;
 
@@ -722,7 +717,8 @@ impl RoleManager for Persistent {
             .read_file_at(ROLE_INDEX_FILE.as_ref(), 0..index_size)
             .expect("Could not read the Role ID counter");
         let cid = u128::deserialize(&buffer).expect("Could not deserialize the Role ID counter");
-        self.write_file_at(ROLE_INDEX_FILE, 0, &(cid + 1).serialize());
+        self.write_file_at(ROLE_INDEX_FILE, 0, &(cid + 1).serialize())
+            .expect("Could not write the role index file.");
 
         cid
     }
@@ -732,7 +728,8 @@ impl RoleManager for Persistent {
             .read_file(ROLE_INDEX_FILE)
             .expect("Role manager is missing");
 
-        Self::RoleIndex::deserialize(&role_file[0u128.serialize_len()..]).unwrap()
+        Self::RoleIndex::deserialize(&role_file[0u128.serialize_len()..])
+            .expect("Could not deserialize role-index")
     }
 
     fn save_role_mgr(&mut self, role_mgr: Self::RoleIndex) -> Result<()> {
@@ -755,7 +752,8 @@ impl DatabaseManager for Persistent {
             .expect("Could not read the Database ID counter");
         let cid =
             u128::deserialize(&buffer).expect("Could not deserialize the Database ID counter");
-        self.write_file_at(DATABASE_INDEX_FILE, 0, &(cid + 1).serialize());
+        self.write_file_at(DATABASE_INDEX_FILE, 0, &(cid + 1).serialize())
+            .expect("Could not write to database index file.");
 
         cid
     }
@@ -795,7 +793,7 @@ impl DatabaseManager for Persistent {
             buffer
         })?;
 
-        self.ensure_db_file(db_id, DATABASE_PERMS_FILE, || vec![])?;
+        self.ensure_db_file(db_id, DATABASE_PERMS_FILE, Vec::new)?;
 
         Ok(())
     }
@@ -871,7 +869,7 @@ impl TableManager for Persistent {
             &PathBuf::from(TABLE_INDEX_FILE),
             0,
             &(cid + 1).serialize(),
-        );
+        )?;
 
         Ok(cid)
     }
@@ -1234,7 +1232,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("db-{}", ptr));
 
         if dir.exists() {
-            std::fs::remove_dir_all(&dir);
+            std::fs::remove_dir_all(&dir).ok();
         }
 
         let dbs = Persistent::new(dir.clone());
@@ -1295,7 +1293,8 @@ mod tests {
             1,
             Role::create("foo".to_string(), password_hash("bar")).serialize(),
         );
-        dbs.save_role_mgr(role_mgr);
+        dbs.save_role_mgr(role_mgr)
+            .expect("Save the database role manager");
 
         let file_data_two = dbs
             .read_file(&dir.join(ROLE_INDEX_FILE))
@@ -1306,7 +1305,7 @@ mod tests {
 
     #[test]
     fn test_check_role_password() {
-        let (dir, dbs) = get_dbs();
+        let (_, dbs) = get_dbs();
 
         assert_eq!(
             dbs.check_role_password(DEFAULT_USER, DEFAULT_PASS),
@@ -1317,7 +1316,7 @@ mod tests {
 
     #[test]
     fn test_change_role_password() {
-        let (dir, mut dbs) = get_dbs();
+        let (_, mut dbs) = get_dbs();
 
         assert_eq!(dbs.change_role_password(DEFAULT_USER, "foo_bar"), Ok(()));
         assert_eq!(dbs.check_role_password(DEFAULT_USER, "foo_bar"), Ok(true));
@@ -1329,7 +1328,7 @@ mod tests {
 
     #[test]
     fn test_change_role_name() {
-        let (dir, mut dbs) = get_dbs();
+        let (_, mut dbs) = get_dbs();
 
         assert_eq!(dbs.change_role_name(DEFAULT_USER, "newname"), Ok(()));
         assert_eq!(
@@ -1358,7 +1357,7 @@ mod tests {
 
     #[test]
     fn test_set_superuser() {
-        let (dir, mut dbs) = get_dbs();
+        let (_, mut dbs) = get_dbs();
 
         dbs.create_role(Role::create(
             "newname".to_string(),
@@ -1376,7 +1375,7 @@ mod tests {
 
     #[test]
     fn test_create_role() {
-        let (dir, mut dbs) = get_dbs();
+        let (_, mut dbs) = get_dbs();
 
         let role = Role::create("newname".to_string(), password_hash("testpass"));
         dbs.create_role(role.clone())
@@ -1387,7 +1386,7 @@ mod tests {
 
     #[test]
     fn test_list_roles() {
-        let (dir, mut dbs) = get_dbs();
+        let (_, mut dbs) = get_dbs();
 
         let role = Role::create("newname".to_string(), password_hash("testpass"));
         dbs.create_role(role).expect("Could not create new role");
@@ -1400,7 +1399,7 @@ mod tests {
 
     #[test]
     fn test_drop_role() {
-        let (dir, mut dbs) = get_dbs();
+        let (_, mut dbs) = get_dbs();
 
         let role = Role::create("newname".to_string(), password_hash("testpass"));
         dbs.create_role(role.clone())
@@ -1408,7 +1407,7 @@ mod tests {
 
         assert_eq!(dbs.get_role("newname"), Some((1, role)));
 
-        dbs.drop_role("newname");
+        dbs.drop_role("newname").expect("Drop the role");
 
         assert_eq!(dbs.get_role("newname"), None);
         assert_eq!(dbs.list_roles(), Ok(vec![DEFAULT_USER.to_string()]));
@@ -1447,7 +1446,7 @@ mod tests {
 
     #[test]
     fn test_get_db_mgr() {
-        let (_, mut dbs) = get_dbs();
+        let (_, dbs) = get_dbs();
 
         let mut db_mgr = <Persistent as DatabaseManager>::DbIndex::default();
         db_mgr.set(DEFAULT_DB.to_string(), 0);
@@ -1461,7 +1460,7 @@ mod tests {
 
         let mut db_mgr = dbs.get_db_mgr();
         db_mgr.set("foo".to_string(), 1);
-        dbs.save_db_mgr(db_mgr);
+        dbs.save_db_mgr(db_mgr).expect("Save the DB Manager");
 
         let mut db_mgr = <Persistent as DatabaseManager>::DbIndex::default();
         db_mgr.set(DEFAULT_DB.to_string(), 0);
@@ -1538,7 +1537,7 @@ mod tests {
             Ok(vec![DEFAULT_DB.to_string(), "newdb".to_string()])
         );
 
-        dbs.drop_database("newdb");
+        dbs.drop_database("newdb").expect("Drop the database");
 
         assert_eq!(dbs.list_database_names(), Ok(vec![DEFAULT_DB.to_string()]));
         assert!(dbs.read_database_md("foo").is_err());
@@ -1568,7 +1567,7 @@ mod tests {
 
     #[test]
     fn test_get_table_mgr() {
-        let (_, mut dbs) = get_dbs();
+        let (_, dbs) = get_dbs();
         dbs.get_table_mgr(DEFAULT_DB).expect("Table manager");
         assert!(dbs.get_table_mgr("foo").is_err())
     }
@@ -1718,7 +1717,8 @@ mod tests {
             "tablename",
             <Persistent as RecordManager>::IndexManager::deserialize(&idxmgr.serialize())
                 .expect("deserialization"),
-        );
+        )
+        .expect("Save the index manager");
 
         assert_eq!(dbs.get_index_mgr(DEFAULT_DB, "tablename"), idxmgr);
     }
@@ -1755,7 +1755,8 @@ mod tests {
             DEFAULT_DB,
             "tablename",
             vec![(vec![1, 2, 3, 4], vec![4, 3, 2, 1])],
-        );
+        )
+        .expect("Finish rekey");
 
         assert!(dbs
             .read_record(DEFAULT_DB, "tablename", &vec![1, 2, 3, 4])
@@ -2045,7 +2046,7 @@ mod tests {
 
     #[test]
     fn test_get_role_permissions() {
-        let (_, mut dbs) = get_dbs();
+        let (_, dbs) = get_dbs();
 
         assert_eq!(dbs.get_role_permissions(0), Ok(Permission::default()));
     }
@@ -2061,7 +2062,7 @@ mod tests {
 
     #[test]
     fn test_get_global_db_permissions() {
-        let (_, mut dbs) = get_dbs();
+        let (_, dbs) = get_dbs();
 
         assert_eq!(dbs.get_global_db_permissions(0), Ok(Permission::default()));
         assert_eq!(dbs.get_global_db_permissions(1), Ok(Permission::default()));
@@ -2078,7 +2079,7 @@ mod tests {
 
     #[test]
     fn test_get_db_permissions() {
-        let (_, mut dbs) = get_dbs();
+        let (_, dbs) = get_dbs();
 
         assert_eq!(dbs.get_db_permissions(0, 0), Ok(Permission::default()));
         assert_eq!(dbs.get_db_permissions(1, 0), Ok(Permission::default()));
@@ -2099,7 +2100,7 @@ mod tests {
 
     #[test]
     fn test_get_global_table_permissions() {
-        let (_, mut dbs) = get_dbs();
+        let (_, dbs) = get_dbs();
 
         assert_eq!(
             dbs.get_global_table_permissions(0),
@@ -2122,7 +2123,7 @@ mod tests {
 
     #[test]
     fn test_get_db_table_permissions() {
-        let (_, mut dbs) = get_dbs();
+        let (_, dbs) = get_dbs();
 
         assert_eq!(
             dbs.get_db_table_permissions(0, 0),
@@ -2145,7 +2146,7 @@ mod tests {
 
     #[test]
     fn test_get_global_record_permissions() {
-        let (_, mut dbs) = get_dbs();
+        let (_, dbs) = get_dbs();
 
         assert_eq!(
             dbs.get_global_record_permissions(0),
@@ -2168,7 +2169,7 @@ mod tests {
 
     #[test]
     fn test_get_db_record_permissions() {
-        let (_, mut dbs) = get_dbs();
+        let (_, dbs) = get_dbs();
 
         assert_eq!(
             dbs.get_db_record_permissions(0, 0),

@@ -1,5 +1,5 @@
 use super::RecordIterator;
-use crate::data::{deserialize_field_values, Field, PrimaryKey, QueryField, Record};
+use crate::data::{deserialize_field_values, PrimaryKey, QueryField, Record};
 use crate::executor::iterators::UniversalRecordIterator;
 use crate::storage::StorageRequest::{ReadFirstRecord, ReadRecord};
 use crate::storage::{StorageReceiver, StorageRequest, StorageResponse, StorageWorkerSender};

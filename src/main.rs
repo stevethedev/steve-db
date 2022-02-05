@@ -1,5 +1,5 @@
 use crate::data::{ReplRequest, ReplResponse};
-use crate::storage::{start_workers, MemoryManager, PersistentStorageManager};
+use crate::storage::{start_workers, PersistentStorageManager};
 use std::sync::mpsc::channel;
 
 mod compiler;

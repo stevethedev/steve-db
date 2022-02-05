@@ -1,9 +1,7 @@
 use super::error::Result;
 use crate::compiler::lexer::{Reserved, Token};
 use crate::compiler::parser::parse_expression::parse_expression;
-use crate::compiler::parser::util::{
-    expect_identifier, expect_simple_identifier, expect_token, take_if_token,
-};
+use crate::compiler::parser::util::{expect_identifier, expect_token, take_if_token};
 use crate::compiler::parser::Joinable;
 use crate::compiler::Command;
 use crate::data::{Expression, Identifier};
@@ -81,7 +79,7 @@ where
     expect_token(tokens, Token::Semicolon)?;
 
     // TODO: Include the database on this stack.
-    let columns = columns.map(|cols| cols.into_iter().map(|col_name| col_name).collect());
+    let columns = columns.clone();
 
     Ok(Command::Select {
         database,

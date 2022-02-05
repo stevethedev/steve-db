@@ -1,5 +1,5 @@
 use crate::data::{
-    ComplexExpression, DataValue, Expression, Field, Operand, QueryField, SimpleExpression,
+    ComplexExpression, DataValue, Expression, Operand, QueryField, SimpleExpression,
 };
 
 pub fn check_filters(fields: &[QueryField], target: &[DataValue], expr: &Expression) -> bool {

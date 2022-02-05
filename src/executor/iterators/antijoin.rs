@@ -1,6 +1,6 @@
 use super::RecordIterator;
 use super::UniversalRecordIterator;
-use crate::data::{Expression, Field, PrimaryKey, QueryField, Record};
+use crate::data::{Expression, PrimaryKey, QueryField, Record};
 use crate::executor::algebra::check_filters;
 
 /// The `AntijoinRecordIterator` takes all of the `left` records at the intersection

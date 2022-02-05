@@ -1,6 +1,6 @@
 use super::RecordIterator;
 use super::UniversalRecordIterator;
-use crate::data::{DataValue, Field, Identifier, PrimaryKey, QueryField, Record};
+use crate::data::{DataValue, Identifier, PrimaryKey, QueryField, Record};
 
 /// The `OverwriteRecordIterator` changes the provided values in all of the
 /// upstream records.
