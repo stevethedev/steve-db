@@ -1,5 +1,5 @@
 use crate::crypto::password_hash;
-use crate::data::{Permission, PrimaryKey, Role};
+use crate::data::{Database, Permission, PrimaryKey, Role};
 use crate::index::{Index, SerialIndex};
 use crate::serdes::{Deserializable, Serializable};
 use crate::storage::types::{DatabaseManager, PermissionManager, RecordManager, RoleManager};
@@ -10,8 +10,11 @@ use std::path::{Path, PathBuf};
 
 const DEFAULT_USER: &str = "dbuser";
 const DEFAULT_PASS: &str = "dbpass";
+const DEFAULT_DB: &str = "default";
 
-const ROLE_FILE: &str = "roles";
+const ROLE_INDEX_FILE: &str = "roles";
+const DATABASE_INDEX_FILE: &str = "index";
+const DATABASE_META_FILE: &str = "meta";
 
 fn get_data_root() -> PathBuf {
     std::env::var("DB_DATA_ROOT")
@@ -31,10 +34,12 @@ impl Default for Persistent {
         let data_root = get_data_root();
         let mut db = Self { data_root };
 
-        db.initialize().expect(&format!(
-            "Could not initialize database in {}",
-            db.data_root.to_str().unwrap_or("<INVALID>")
-        ));
+        db.initialize().unwrap_or_else(|_| {
+            panic!(
+                "Could not initialize database in {}",
+                db.data_root.to_str().unwrap_or("<INVALID>")
+            )
+        });
 
         db
     }
@@ -45,10 +50,12 @@ impl Persistent {
         let data_root = data_root.into();
         let mut db = Self { data_root };
 
-        db.initialize().expect(&format!(
-            "Could not initialize database in {}",
-            db.data_root.to_str().unwrap_or("<INVALID>")
-        ));
+        db.initialize().unwrap_or_else(|_| {
+            panic!(
+                "Could not initialize database in {}",
+                db.data_root.to_str().unwrap_or("<INVALID>")
+            )
+        });
 
         db
     }
@@ -145,13 +152,52 @@ impl Persistent {
 
         Ok(buffer)
     }
+
+    fn remove_dir(&self, path: &Path) -> Result<()> {
+        println!("DELETE - {:?}", path);
+        std::fs::remove_dir_all(path).map_err(|_| Error::Delete)
+    }
+}
+
+impl Persistent {
+    fn write_db_file(&self, db_id: u128, path: impl AsRef<Path>, bytes: &[u8]) -> Result<()> {
+        let mut file_path = self.data_root.join(format!("{}", db_id));
+        self.ensure_dir(&file_path);
+        let file_path = file_path.join(path.as_ref());
+        self.write_file(file_path, bytes)?;
+        Ok(())
+    }
+
+    fn read_db_file(&self, db_id: u128, path: impl AsRef<Path>) -> Result<Vec<u8>> {
+        let file_path = self
+            .data_root
+            .join(format!("{}", db_id))
+            .join(path.as_ref());
+
+        self.read_file(file_path)
+    }
+
+    fn read_db_file_at(&self, db_id: u128, path: impl AsRef<Path>) -> Result<Vec<u8>> {
+        let file_path = self
+            .data_root
+            .join(format!("{}", db_id))
+            .join(path.as_ref());
+
+        self.read_file(file_path)
+    }
+
+    fn remove_db_file(&self, db_id: u128) -> Result<()> {
+        let file_path = self.data_root.join(format!("{}", db_id));
+        self.remove_dir(&file_path)
+    }
 }
 
 impl Persistent {
     fn initialize(&mut self) -> Result<()> {
         std::fs::create_dir_all(&self.data_root).map_err(|_| Error::Write)?;
 
-        self.ensure_file(ROLE_FILE, || {
+        // Ensure the role index file exists.
+        self.ensure_file(ROLE_INDEX_FILE, || {
             let mut role_mgr = <Self as RoleManager>::RoleIndex::default();
             role_mgr.set(
                 0,
@@ -161,6 +207,23 @@ impl Persistent {
 
             let mut bytes = 1u128.serialize();
             bytes.append(&mut role_mgr.serialize());
+            bytes
+        })?;
+
+        // ensure the database index file exists.
+        self.ensure_file(DATABASE_INDEX_FILE, || {
+            let mut db_mgr = <Self as DatabaseManager>::DbIndex::default();
+            db_mgr.set(DEFAULT_DB.to_string(), 0);
+
+            // Ensure the default database exists.
+            self.write_db_file(
+                0,
+                DATABASE_META_FILE,
+                &Database::create(DEFAULT_DB.to_string(), None).serialize(),
+            );
+
+            let mut bytes = 1u128.serialize();
+            bytes.append(&mut db_mgr.serialize());
             bytes
         })?;
 
@@ -281,48 +344,112 @@ impl RoleManager for Persistent {
     fn generate_role_rid(&mut self) -> u128 {
         let index_size = 0u128.serialize_len();
         let buffer = self
-            .read_file_at(ROLE_FILE.as_ref(), 0..index_size)
+            .read_file_at(ROLE_INDEX_FILE.as_ref(), 0..index_size)
             .expect("Could not read the Role ID counter");
         let cid = u128::deserialize(&buffer).expect("Could not deserialize the Role ID counter");
-        self.write_file_at(ROLE_FILE, 0, &(cid + 1).serialize());
+        self.write_file_at(ROLE_INDEX_FILE, 0, &(cid + 1).serialize());
 
         cid
     }
 
     fn get_role_mgr(&self) -> Self::RoleIndex {
-        let role_file = self.read_file(ROLE_FILE).expect("Role manager is missing");
+        let role_file = self
+            .read_file(ROLE_INDEX_FILE)
+            .expect("Role manager is missing");
 
         Self::RoleIndex::deserialize(&role_file[0u128.serialize_len()..]).unwrap()
     }
 
     fn save_role_mgr(&mut self, role_mgr: Self::RoleIndex) -> Result<()> {
-        self.write_file_at(ROLE_FILE, 0u128.serialize_len(), &role_mgr.serialize())
+        self.write_file_at(
+            ROLE_INDEX_FILE,
+            0u128.serialize_len(),
+            &role_mgr.serialize(),
+        )
     }
 }
 
-// /// The `DatabaseManager` trait defines the interface for managing databases in storage.
-// impl DatabaseManager for Persistent {
-//     type DbIndex = SerialIndex<String, u128>;
-//
-//     fn generate_database_id(&mut self) -> u128;
-//     fn get_database_id(&self, database: &str) -> Option<u128>;
-//
-//     fn get_db_mgr(&self) -> Self::DbIndex;
-//     fn save_db_mgr(&mut self, db_mgr: Self::DbIndex) -> Result<()>;
-//
-//     /// Writes the given bytes to the database's metadata storage.
-//     fn write_database_md(&mut self, database: &str, buffer: Vec<u8>) -> Result<()>;
-//
-//     fn check_db_access(&mut self, database: &str, role: &str) -> Result<bool>;
-//
-//     /// Reads bytes from the database's metadata storage. If such storage does not exist,
-//     /// then returns `Error::ReadError`.
-//     fn read_database_md(&mut self, database: &str) -> Result<Vec<u8>>;
-//     fn list_database_names(&mut self) -> Result<Vec<String>>;
-//
-//     fn drop_database(&mut self, database: &str) -> Result<()>;
-// }
-//
+/// The `DatabaseManager` trait defines the interface for managing databases in storage.
+impl DatabaseManager for Persistent {
+    type DbIndex = SerialIndex<String, u128>;
+
+    fn generate_database_id(&mut self) -> u128 {
+        let index_size = 0u128.serialize_len();
+        let buffer = self
+            .read_file_at(DATABASE_INDEX_FILE.as_ref(), 0..index_size)
+            .expect("Could not read the Database ID counter");
+        let cid =
+            u128::deserialize(&buffer).expect("Could not deserialize the Database ID counter");
+        self.write_file_at(DATABASE_INDEX_FILE, 0, &(cid + 1).serialize());
+
+        cid
+    }
+
+    fn get_database_id(&self, database: &str) -> Option<u128> {
+        self.get_db_mgr().get(&database.to_string())
+    }
+
+    fn get_db_mgr(&self) -> Self::DbIndex {
+        let db_file = self
+            .read_file(DATABASE_INDEX_FILE)
+            .expect("Database index file is missing");
+
+        Self::DbIndex::deserialize(&db_file[0u128.serialize_len()..])
+            .expect("Could not deserialize database index")
+    }
+
+    fn save_db_mgr(&mut self, db_mgr: Self::DbIndex) -> Result<()> {
+        self.write_file_at(
+            DATABASE_INDEX_FILE,
+            0u128.serialize_len(),
+            &db_mgr.serialize(),
+        )
+    }
+
+    fn write_database_md(&mut self, database: &str, buffer: Vec<u8>) -> Result<()> {
+        let db_id = self.generate_database_id();
+        let mut db_mgr = self.get_db_mgr();
+        db_mgr.set(database.to_string(), db_id);
+        self.save_db_mgr(db_mgr)?;
+        self.write_db_file(db_id, DATABASE_META_FILE, &buffer)?;
+        Ok(())
+    }
+
+    fn check_db_access(&mut self, database: &str, role: &str) -> Result<bool> {
+        unimplemented!()
+    }
+
+    fn read_database_md(&mut self, database: &str) -> Result<Vec<u8>> {
+        let db_id = self.get_database_id(database).ok_or(Error::Read)?;
+        self.read_db_file(db_id, DATABASE_META_FILE)
+    }
+
+    fn list_database_names(&mut self) -> Result<Vec<String>> {
+        let db_mgr = self.get_db_mgr();
+
+        let mut names = vec![];
+        let (key, _) = db_mgr.get_first().unwrap();
+        names.push(key);
+
+        while let Some((key, _)) = db_mgr.get_next(names.last().unwrap()) {
+            names.push(key);
+        }
+
+        Ok(names)
+    }
+
+    fn drop_database(&mut self, database: &str) -> Result<()> {
+        let database = database.to_string();
+        let mut db_mgr = self.get_db_mgr();
+        if let Some(db_id) = db_mgr.get(&database) {
+            self.remove_db_file(db_id)?;
+        }
+        db_mgr.delete(&database);
+        self.save_db_mgr(db_mgr)?;
+        Ok(())
+    }
+}
+
 // /// The `TableManager` trait defines the interface for managing tables in storage.
 // impl TableManager for Persistent {
 //     type TableIndex = SerialIndex<String, u128>;
@@ -410,6 +537,7 @@ impl RoleManager for Persistent {
 mod tests {
     use super::*;
     use crate::crypto::password_hash;
+    use crate::data::Database;
 
     fn get_dbs() -> (PathBuf, Persistent) {
         // Generate a random-ish number for the temp directory.
@@ -465,7 +593,7 @@ mod tests {
         let (dir, mut dbs) = get_dbs();
 
         let file_data_one = dbs
-            .read_file(&dir.join(ROLE_FILE))
+            .read_file(&dir.join(ROLE_INDEX_FILE))
             .expect("Read file data one");
 
         let mut role_mgr = dbs.get_role_mgr();
@@ -476,7 +604,7 @@ mod tests {
         dbs.save_role_mgr(role_mgr);
 
         let file_data_two = dbs
-            .read_file(&dir.join(ROLE_FILE))
+            .read_file(&dir.join(ROLE_INDEX_FILE))
             .expect("Read file data two");
 
         assert_ne!(file_data_one, file_data_two);
@@ -584,5 +712,137 @@ mod tests {
 
         assert_eq!(dbs.get_role("newname"), None);
         assert_eq!(dbs.list_roles(), Ok(vec![DEFAULT_USER.to_string()]));
+    }
+
+    #[test]
+    fn test_generate_database_id() {
+        let (_, mut dbs) = get_dbs();
+        assert_ne!(dbs.generate_database_id(), dbs.generate_database_id());
+    }
+
+    #[test]
+    fn test_get_database_id() {
+        let (_, mut dbs) = get_dbs();
+        assert_eq!(dbs.get_database_id(DEFAULT_DB), Some(0));
+        assert!(dbs.get_database_id("newdb").is_none());
+
+        dbs.write_database_md(
+            "newdb",
+            Database::create("newdb".to_string(), None).serialize(),
+        )
+        .expect("Create the new database");
+
+        assert_eq!(dbs.get_database_id(DEFAULT_DB), Some(0));
+        assert!(dbs.get_database_id("newdb").is_some());
+        assert_ne!(
+            dbs.get_database_id(DEFAULT_DB),
+            dbs.get_database_id("newdb")
+        );
+
+        dbs.drop_database("newdb").expect("Drop the newdb database");
+
+        assert_eq!(dbs.get_database_id(DEFAULT_DB), Some(0));
+        assert!(dbs.get_database_id("newdb").is_none());
+    }
+
+    #[test]
+    fn test_get_db_mgr() {
+        let (_, mut dbs) = get_dbs();
+
+        let mut db_mgr = <Persistent as DatabaseManager>::DbIndex::default();
+        db_mgr.set(DEFAULT_DB.to_string(), 0);
+
+        assert_eq!(dbs.get_db_mgr(), db_mgr);
+    }
+
+    #[test]
+    fn test_save_db_mgr() {
+        let (_, mut dbs) = get_dbs();
+
+        let mut db_mgr = dbs.get_db_mgr();
+        db_mgr.set("foo".to_string(), 1);
+        dbs.save_db_mgr(db_mgr);
+
+        let mut db_mgr = <Persistent as DatabaseManager>::DbIndex::default();
+        db_mgr.set(DEFAULT_DB.to_string(), 0);
+        db_mgr.set("foo".to_string(), 1);
+
+        assert_eq!(dbs.get_db_mgr(), db_mgr);
+    }
+
+    #[test]
+    fn test_write_database_md() {
+        let (_, mut dbs) = get_dbs();
+
+        dbs.write_database_md(
+            "newdb",
+            Database::create("newdb".to_string(), None).serialize(),
+        )
+        .expect("Create the new database");
+
+        assert_ne!(
+            dbs.get_database_id(DEFAULT_DB),
+            dbs.get_database_id("newdb")
+        );
+        assert!(dbs.get_database_id("newdb").is_some());
+    }
+
+    #[test]
+    fn test_check_db_access() {
+        let (_, mut dbs) = get_dbs();
+        dbs.create_role(Role::create("foo".to_string(), password_hash("test")))
+            .expect("Create a new role");
+
+        assert_eq!(dbs.check_db_access(DEFAULT_DB, DEFAULT_USER), Ok(true));
+        assert_eq!(dbs.check_db_access(DEFAULT_DB, "foo"), Ok(false));
+        assert!(dbs.check_db_access(DEFAULT_DB, "bar").is_err());
+        assert!(dbs.check_db_access("bar", DEFAULT_USER).is_err());
+        assert!(dbs.check_db_access("bar", "bar").is_err());
+    }
+
+    #[test]
+    fn test_read_database_md() {
+        let (_, mut dbs) = get_dbs();
+        let db = Database::create(DEFAULT_DB.to_string(), None).serialize();
+
+        assert_eq!(dbs.read_database_md(DEFAULT_DB), Ok(db));
+        assert!(dbs.read_database_md("foo").is_err());
+    }
+
+    #[test]
+    fn test_list_database_names() {
+        let (_, mut dbs) = get_dbs();
+
+        dbs.write_database_md(
+            "newdb",
+            Database::create("newdb".to_string(), None).serialize(),
+        )
+        .expect("Create the new database");
+
+        assert_eq!(
+            dbs.list_database_names(),
+            Ok(vec![DEFAULT_DB.to_string(), "newdb".to_string()])
+        );
+    }
+
+    #[test]
+    fn test_drop_database() {
+        let (_, mut dbs) = get_dbs();
+
+        dbs.write_database_md(
+            "newdb",
+            Database::create("newdb".to_string(), None).serialize(),
+        )
+        .expect("Create the new database");
+
+        assert_eq!(
+            dbs.list_database_names(),
+            Ok(vec![DEFAULT_DB.to_string(), "newdb".to_string()])
+        );
+
+        dbs.drop_database("newdb");
+
+        assert_eq!(dbs.list_database_names(), Ok(vec![DEFAULT_DB.to_string()]));
+        assert!(dbs.read_database_md("foo").is_err());
     }
 }

@@ -8,6 +8,7 @@ pub enum Error {
     Index,
     Write,
     Read,
+    Delete,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

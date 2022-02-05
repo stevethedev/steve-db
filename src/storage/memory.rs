@@ -16,6 +16,7 @@ pub struct MemoryManager {
 
 const DEFAULT_USER: &str = "dbuser";
 const DEFAULT_PASS: &str = "dbpass";
+const DEFAULT_DB: &str = "default";
 
 impl Default for MemoryManager {
     fn default() -> Self {
@@ -40,8 +41,8 @@ impl Default for MemoryManager {
             .expect("Save the database manager");
 
         // Initialize the database metadata
-        let bytes = Database::create("default".to_string(), None).serialize();
-        db.write_database_md("default", bytes)
+        let bytes = Database::create(DEFAULT_DB.to_string(), None).serialize();
+        db.write_database_md(DEFAULT_DB, bytes)
             .expect("Default database should be written");
 
         db
@@ -316,9 +317,9 @@ impl DatabaseManager for MemoryManager {
         let db_file = self
             .open_pseudo_file(String::from("<root>/index"))
             .unwrap_or_default();
-        SerialIndex::deserialize(&db_file).unwrap_or_else(|_| {
+        Self::DbIndex::deserialize(&db_file).unwrap_or_else(|_| {
             let mut db_mgr = Self::DbIndex::default();
-            db_mgr.set("default".to_string(), 0);
+            db_mgr.set(DEFAULT_DB.to_string(), 0);
             db_mgr
         })
     }
