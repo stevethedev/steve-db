@@ -14,14 +14,24 @@ pub struct MemoryManager {
     storage: HashMap<String, Vec<u8>>,
 }
 
+const DEFAULT_USER: &str = "dbuser";
+const DEFAULT_PASS: &str = "dbpass";
+
 impl Default for MemoryManager {
     fn default() -> Self {
         let storage = HashMap::default();
         let mut db = Self { storage };
 
         // Initialize the roles file.
+        let mut role_mgr = <Self as RoleManager>::RoleIndex::default();
+        role_mgr.set(
+            0,
+            Role::create_superuser(DEFAULT_USER.to_string(), password_hash(DEFAULT_PASS))
+                .serialize(),
+        );
+
         let mut bytes = 1u128.serialize();
-        bytes.append(&mut db.get_role_mgr().serialize());
+        bytes.append(&mut role_mgr.serialize());
         db.write_pseudo_file("<root>/role", bytes)
             .expect("Write the role index");
 
@@ -270,34 +280,12 @@ impl RoleManager for MemoryManager {
         cid
     }
 
-    fn get_role(&self, name: &str) -> Option<(u128, Role)> {
-        self.get_role_mgr()
-            .find_map(|(key, bytes)| match Role::deserialize(bytes) {
-                Ok(r) if r.name() == name => Some((*key, r)),
-                _ => None,
-            })
-    }
-
     fn get_role_mgr(&self) -> Self::RoleIndex {
         let role_file = self
             .open_pseudo_file(String::from("<root>/role"))
-            .unwrap_or_else(|_| {
-                const DEFAULT_USER: &str = "dbuser";
-                const DEFAULT_PASS: &str = "dbpass";
+            .expect("Role manager is missing");
 
-                let mut role_mgr = SerialIndex::<u128, Vec<u8>>::default();
-                role_mgr.set(
-                    0,
-                    Role::create_superuser(DEFAULT_USER.to_string(), password_hash(DEFAULT_PASS))
-                        .serialize(),
-                );
-
-                let mut bytes = 0u128.serialize();
-                bytes.append(&mut role_mgr.serialize());
-                bytes
-            });
-
-        SerialIndex::deserialize(&role_file[0u128.serialize_len()..]).unwrap()
+        Self::RoleIndex::deserialize(&role_file[0u128.serialize_len()..]).unwrap()
     }
 
     fn save_role_mgr(&mut self, role_mgr: Self::RoleIndex) -> Result<()> {
@@ -305,108 +293,6 @@ impl RoleManager for MemoryManager {
         let mut new_file = file[0..0u128.serialize_len()].to_vec();
         new_file.append(&mut role_mgr.serialize());
         self.write_pseudo_file("<root>/role", new_file)?;
-        Ok(())
-    }
-
-    fn check_role_password(&self, username: &str, password: &str) -> Result<bool> {
-        let role_mgr = self.get_role_mgr();
-
-        let found = role_mgr.find_map(|(_, bytes)| match Role::deserialize(bytes) {
-            Ok(r) if r.name() == username => Some(r),
-            _ => None,
-        });
-
-        Ok(match found {
-            Some(role) => check_password(password, role.password()),
-            _ => return Ok(false),
-        })
-    }
-
-    fn change_role_password(&mut self, username: &str, password: &str) -> Result<()> {
-        let mut role_mgr = self.get_role_mgr();
-        let pass_hash = crate::crypto::password_hash(password);
-
-        let (idx, role) = match self.get_role(username) {
-            Some(x) => x,
-            None => return Ok(()),
-        };
-
-        let mut role = role;
-        role.set_password(pass_hash);
-        role_mgr.set(idx, role.serialize());
-
-        self.save_role_mgr(role_mgr)?;
-
-        Ok(())
-    }
-
-    fn change_role_name(&mut self, current_name: &str, name: &str) -> Result<()> {
-        let mut role_mgr = self.get_role_mgr();
-
-        if self.get_role(name).is_some() {
-            return Err(Error::Index);
-        }
-
-        let (idx, role) = match self.get_role(current_name) {
-            Some(x) => x,
-            None => return Ok(()),
-        };
-
-        let mut role = role;
-        role.set_name(name.to_string());
-        role_mgr.set(idx, role.serialize());
-
-        self.save_role_mgr(role_mgr)?;
-
-        Ok(())
-    }
-
-    fn set_superuser(&mut self, role: &str, is_superuser: bool) -> Result<()> {
-        let mut role_mgr = self.get_role_mgr();
-
-        let (idx, role) = match self.get_role(role) {
-            Some(x) => x,
-            None => return Ok(()),
-        };
-
-        let mut role = role;
-        role.set_is_superuser(is_superuser);
-        role_mgr.set(idx, role.serialize());
-
-        self.save_role_mgr(role_mgr)?;
-
-        Ok(())
-    }
-
-    fn create_role(&mut self, role: Role) -> Result<()> {
-        let mut role_mgr = self.get_role_mgr();
-
-        if self.get_role(role.name()).is_some() {
-            return Err(Error::Index);
-        }
-
-        role_mgr.set(self.generate_role_rid(), role.serialize());
-        self.save_role_mgr(role_mgr)?;
-
-        Ok(())
-    }
-
-    fn list_roles(&self) -> Result<Vec<String>> {
-        let role_mgr = self.get_role_mgr();
-        let result = role_mgr.filter_map(|(_, bytes)| match Role::deserialize(bytes) {
-            Ok(r) => Some(r.name().to_string()),
-            _ => None,
-        });
-        Ok(result)
-    }
-
-    fn drop_role(&mut self, username: &str) -> Result<()> {
-        if let Some((idx, _)) = self.get_role(username) {
-            let mut role_mgr = self.get_role_mgr();
-            role_mgr.delete(&idx);
-            self.save_role_mgr(role_mgr)?;
-        }
-
         Ok(())
     }
 }

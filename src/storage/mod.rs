@@ -1,4 +1,5 @@
 mod memory;
+mod persistent;
 mod types;
 mod worker;
 

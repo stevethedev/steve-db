@@ -1,5 +1,7 @@
+use crate::crypto::check_password;
 use crate::data::{Permission, PrimaryKey, Role};
 use crate::index::Index;
+use crate::serdes::{Deserializable, Serializable};
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Error {
@@ -114,18 +116,118 @@ pub trait RoleManager {
     type RoleIndex: Index<u128, Vec<u8>>;
 
     fn generate_role_rid(&mut self) -> u128;
-    fn get_role(&self, name: &str) -> Option<(u128, Role)>;
     fn get_role_mgr(&self) -> Self::RoleIndex;
     fn save_role_mgr(&mut self, role_mgr: Self::RoleIndex) -> Result<()>;
 
-    fn check_role_password(&self, username: &str, password: &str) -> Result<bool>;
-    fn change_role_password(&mut self, username: &str, password: &str) -> Result<()>;
-    fn change_role_name(&mut self, username: &str, name: &str) -> Result<()>;
-    fn set_superuser(&mut self, role: &str, is_superuser: bool) -> Result<()>;
+    fn get_role(&self, name: &str) -> Option<(u128, Role)> {
+        self.get_role_mgr()
+            .find_map(|(key, bytes)| match Role::deserialize(bytes) {
+                Ok(r) if r.name() == name => Some((*key, r)),
+                _ => None,
+            })
+    }
 
-    fn create_role(&mut self, role: Role) -> Result<()>;
-    fn list_roles(&self) -> Result<Vec<String>>;
-    fn drop_role(&mut self, username: &str) -> Result<()>;
+    fn check_role_password(&self, username: &str, password: &str) -> Result<bool> {
+        let role_mgr = self.get_role_mgr();
+
+        let found = role_mgr.find_map(|(_, bytes)| match Role::deserialize(bytes) {
+            Ok(r) if r.name() == username => Some(r),
+            _ => None,
+        });
+
+        Ok(match found {
+            Some(role) => check_password(password, role.password()),
+            _ => return Ok(false),
+        })
+    }
+
+    fn change_role_password(&mut self, username: &str, password: &str) -> Result<()> {
+        let mut role_mgr = self.get_role_mgr();
+        let pass_hash = crate::crypto::password_hash(password);
+
+        let (idx, role) = match self.get_role(username) {
+            Some(x) => x,
+            None => return Ok(()),
+        };
+
+        let mut role = role;
+        role.set_password(pass_hash);
+        role_mgr.set(idx, role.serialize());
+
+        self.save_role_mgr(role_mgr)?;
+
+        Ok(())
+    }
+
+    fn change_role_name(&mut self, current_name: &str, name: &str) -> Result<()> {
+        let mut role_mgr = self.get_role_mgr();
+
+        if self.get_role(name).is_some() {
+            return Err(Error::Index);
+        }
+
+        let (idx, role) = match self.get_role(current_name) {
+            Some(x) => x,
+            None => return Ok(()),
+        };
+
+        let mut role = role;
+        role.set_name(name.to_string());
+        role_mgr.set(idx, role.serialize());
+
+        self.save_role_mgr(role_mgr)?;
+
+        Ok(())
+    }
+
+    fn set_superuser(&mut self, role: &str, is_superuser: bool) -> Result<()> {
+        let mut role_mgr = self.get_role_mgr();
+
+        let (idx, role) = match self.get_role(role) {
+            Some(x) => x,
+            None => return Ok(()),
+        };
+
+        let mut role = role;
+        role.set_is_superuser(is_superuser);
+        role_mgr.set(idx, role.serialize());
+
+        self.save_role_mgr(role_mgr)?;
+
+        Ok(())
+    }
+
+    fn create_role(&mut self, role: Role) -> Result<()> {
+        let mut role_mgr = self.get_role_mgr();
+
+        if self.get_role(role.name()).is_some() {
+            return Err(Error::Index);
+        }
+
+        role_mgr.set(self.generate_role_rid(), role.serialize());
+        self.save_role_mgr(role_mgr)?;
+
+        Ok(())
+    }
+
+    fn list_roles(&self) -> Result<Vec<String>> {
+        let role_mgr = self.get_role_mgr();
+        let result = role_mgr.filter_map(|(_, bytes)| match Role::deserialize(bytes) {
+            Ok(r) => Some(r.name().to_string()),
+            _ => None,
+        });
+        Ok(result)
+    }
+
+    fn drop_role(&mut self, username: &str) -> Result<()> {
+        if let Some((idx, _)) = self.get_role(username) {
+            let mut role_mgr = self.get_role_mgr();
+            role_mgr.delete(&idx);
+            self.save_role_mgr(role_mgr)?;
+        }
+
+        Ok(())
+    }
 }
 
 /// The `DatabaseManager` trait defines the interface for managing databases in storage.

@@ -1,0 +1,588 @@
+use crate::crypto::password_hash;
+use crate::data::{Permission, PrimaryKey, Role};
+use crate::index::{Index, SerialIndex};
+use crate::serdes::{Deserializable, Serializable};
+use crate::storage::types::{DatabaseManager, PermissionManager, RecordManager, RoleManager};
+use crate::storage::{Error, Result, StorageManager, TableManager};
+use std::fs::OpenOptions;
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+
+const DEFAULT_USER: &str = "dbuser";
+const DEFAULT_PASS: &str = "dbpass";
+
+const ROLE_FILE: &str = "roles";
+
+fn get_data_root() -> PathBuf {
+    std::env::var("DB_DATA_ROOT")
+        .map(|env_var| PathBuf::from(env_var))
+        .unwrap_or_else(|_| {
+            PathBuf::from(&std::env::current_dir().expect("Insufficient permissions"))
+                .join(Path::new("data"))
+        })
+}
+
+pub struct Persistent {
+    data_root: std::path::PathBuf,
+}
+
+impl Default for Persistent {
+    fn default() -> Self {
+        let data_root = get_data_root();
+        let mut db = Self { data_root };
+
+        db.initialize().expect(&format!(
+            "Could not initialize database in {}",
+            db.data_root.to_str().unwrap_or("<INVALID>")
+        ));
+
+        db
+    }
+}
+
+impl Persistent {
+    pub fn new(data_root: impl Into<PathBuf>) -> Self {
+        let data_root = data_root.into();
+        let mut db = Self { data_root };
+
+        db.initialize().expect(&format!(
+            "Could not initialize database in {}",
+            db.data_root.to_str().unwrap_or("<INVALID>")
+        ));
+
+        db
+    }
+}
+
+impl Persistent {
+    fn ensure_dir(&self, path: &Path) -> Result<()> {
+        std::fs::create_dir_all(self.data_root.join(path)).map_err(|_| Error::Write)
+    }
+
+    fn ensure_file(&self, path: impl AsRef<Path>, default: impl Fn() -> Vec<u8>) -> Result<()> {
+        let file =
+            std::fs::File::create(&self.data_root.join(path.as_ref())).map_err(|e| Error::Read)?;
+        let file_md = file.metadata().map_err(|_| Error::Read)?;
+
+        if file_md.is_file() {
+            self.write_file(path, default().as_ref())?;
+        }
+
+        Ok(())
+    }
+
+    fn file_exists(&self, path: impl AsRef<Path>) -> Result<bool> {
+        Ok(path.as_ref().exists())
+    }
+
+    fn write_file(&self, path: impl AsRef<Path>, bytes: &[u8]) -> Result<()> {
+        let file_path = self.data_root.join(path.as_ref());
+        OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(file_path)
+            .map_err(|_| Error::Write)?
+            .write(bytes)
+            .map_err(|_| Error::Write)?;
+        Ok(())
+    }
+
+    fn write_file_at(&self, path: impl AsRef<Path>, index: usize, bytes: &[u8]) -> Result<()> {
+        let file_path = self.data_root.join(path);
+
+        let mut file = OpenOptions::new()
+            .write(true)
+            .open(file_path)
+            .map_err(|_| Error::Write)?;
+
+        let offset: u64 = file
+            .seek(SeekFrom::Start(index as u64))
+            .map_err(|_| Error::Read)?;
+
+        if (offset as usize) < index {
+            file.write(&vec![0; index - (offset as usize)])
+                .map_err(|_| Error::Write)?;
+        }
+
+        file.write(bytes).map_err(|_| Error::Write)?;
+
+        Ok(())
+    }
+
+    fn read_file(&self, path: impl AsRef<Path>) -> Result<Vec<u8>> {
+        let path = path.as_ref();
+        let file_path = self.data_root.join(path);
+        let mut buffer = Vec::new();
+
+        OpenOptions::new()
+            .read(true)
+            .open(file_path)
+            .map_err(|_| Error::Read)?
+            .read_to_end(&mut buffer)
+            .map_err(|_| Error::Read)?;
+
+        Ok(buffer)
+    }
+
+    fn read_file_at(&self, path: &Path, range: std::ops::Range<usize>) -> Result<Vec<u8>> {
+        let file_path = self.data_root.join(path);
+        let mut buffer = vec![0; range.len()];
+
+        let mut file = OpenOptions::new()
+            .read(true)
+            .open(file_path)
+            .map_err(|_| Error::Read)?;
+
+        let _offset: u64 = file
+            .seek(SeekFrom::Start(range.start as u64))
+            .map_err(|_| Error::Read)?;
+        let bytes_read = file.read(&mut buffer).map_err(|_| Error::Read)?;
+
+        if bytes_read != buffer.len() {
+            return Err(Error::Read);
+        }
+
+        Ok(buffer)
+    }
+}
+
+impl Persistent {
+    fn initialize(&mut self) -> Result<()> {
+        std::fs::create_dir_all(&self.data_root).map_err(|_| Error::Write)?;
+
+        self.ensure_file(ROLE_FILE, || {
+            let mut role_mgr = <Self as RoleManager>::RoleIndex::default();
+            role_mgr.set(
+                0,
+                Role::create_superuser(DEFAULT_USER.to_string(), password_hash(DEFAULT_PASS))
+                    .serialize(),
+            );
+
+            let mut bytes = 1u128.serialize();
+            bytes.append(&mut role_mgr.serialize());
+            bytes
+        })?;
+
+        // // Initialize the database index.
+        // db.save_db_mgr(db.get_db_mgr())
+        //     .expect("Save the database manager");
+        //
+        // // Initialize the database metadata
+        // let bytes = Database::create("default".to_string(), None).serialize();
+        // db.write_database_md("default", bytes)
+        //     .expect("Default database should be written");
+
+        Ok(())
+    }
+}
+
+// impl StorageManager  for Persistent
+// {
+// }
+//
+// impl PermissionManager for Persistent {
+//     type PermissionIndex: SerialIndex<u128, Permission>;
+//
+//     /// Retrieve the permission struct that governs CRUD operations on roles.
+//     fn get_role_permissions(&self, role_id: u128) -> Result<Permission>;
+//     fn set_role_permissions(&mut self, role_id: u128, permission: Permission) -> Result<()>;
+//
+//     /// Retrieve the permission struct that governs CRUD operations on databases.
+//     fn get_global_db_permissions(&self, role_id: u128) -> Result<Permission>;
+//     fn set_global_db_permissions(&mut self, role_id: u128, permission: Permission) -> Result<()>;
+//
+//     fn get_db_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission>;
+//     fn set_db_permissions(
+//         &mut self,
+//         role_id: u128,
+//         database_id: u128,
+//         permission: Permission,
+//     ) -> Result<()>;
+//
+//     /// Retrieve the permission struct that governs CRUD operations on all tables.
+//     fn get_global_table_permissions(&self, role_id: u128) -> Result<Permission>;
+//     fn set_global_table_permissions(&mut self, role_id: u128, permission: Permission)
+//                                     -> Result<()>;
+//
+//     /// Retrieve the permission struct that governs CRUD operations on tables within the given database.
+//     fn get_db_table_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission>;
+//     fn set_db_table_permissions(
+//         &mut self,
+//         role_id: u128,
+//         database_id: u128,
+//         permission: Permission,
+//     ) -> Result<()>;
+//
+//     /// Retrieve the permission struct that governs CRUD operations on all records.
+//     fn get_global_record_permissions(&self, role_id: u128) -> Result<Permission>;
+//     fn set_global_record_permissions(
+//         &mut self,
+//         role_id: u128,
+//         permission: Permission,
+//     ) -> Result<()>;
+//
+//     /// Retrieve the permission struct that governs CRUD operations on records within the given database.
+//     fn get_db_record_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission>;
+//     fn set_db_record_permissions(
+//         &mut self,
+//         role_id: u128,
+//         database_id: u128,
+//         permission: Permission,
+//     ) -> Result<()>;
+//
+//     /// Retrieve the permission struct that governs CRUD operations on records within the given database/table.
+//     fn get_db_table_record_permissions(
+//         &self,
+//         role_id: u128,
+//         database_id: u128,
+//         table_id: u128,
+//     ) -> Result<Permission>;
+//     fn set_db_table_record_permissions(
+//         &mut self,
+//         role_id: u128,
+//         database_id: u128,
+//         table_id: u128,
+//         permission: Permission,
+//     ) -> Result<()>;
+//
+//     fn get_local_table_permissions(
+//         &self,
+//         role_id: u128,
+//         database_id: u128,
+//         table_id: u128,
+//     ) -> Result<Permission>;
+//     fn set_local_table_permissions(
+//         &mut self,
+//         role_id: u128,
+//         database_id: u128,
+//         table_id: u128,
+//         permission: Permission,
+//     ) -> Result<()>;
+//
+//     fn get_record_crud(
+//         &self,
+//         role_id: u128,
+//         database_id: u128,
+//         table_id: u128,
+//     ) -> Result<Permission> {
+//         Ok(
+//             self.get_db_table_record_permissions(role_id, database_id, table_id)?
+//                 + self.get_db_record_permissions(role_id, database_id)?
+//                 + self.get_global_record_permissions(role_id)?,
+//         )
+//     }
+// }
+
+impl RoleManager for Persistent {
+    /// Index manager uses usernames as the key and the user's buffer as the value.
+    type RoleIndex = SerialIndex<u128, Vec<u8>>;
+
+    fn generate_role_rid(&mut self) -> u128 {
+        let index_size = 0u128.serialize_len();
+        let buffer = self
+            .read_file_at(ROLE_FILE.as_ref(), 0..index_size)
+            .expect("Could not read the Role ID counter");
+        let cid = u128::deserialize(&buffer).expect("Could not deserialize the Role ID counter");
+        self.write_file_at(ROLE_FILE, 0, &(cid + 1).serialize());
+
+        cid
+    }
+
+    fn get_role_mgr(&self) -> Self::RoleIndex {
+        let role_file = self.read_file(ROLE_FILE).expect("Role manager is missing");
+
+        Self::RoleIndex::deserialize(&role_file[0u128.serialize_len()..]).unwrap()
+    }
+
+    fn save_role_mgr(&mut self, role_mgr: Self::RoleIndex) -> Result<()> {
+        self.write_file_at(ROLE_FILE, 0u128.serialize_len(), &role_mgr.serialize())
+    }
+}
+
+// /// The `DatabaseManager` trait defines the interface for managing databases in storage.
+// impl DatabaseManager for Persistent {
+//     type DbIndex = SerialIndex<String, u128>;
+//
+//     fn generate_database_id(&mut self) -> u128;
+//     fn get_database_id(&self, database: &str) -> Option<u128>;
+//
+//     fn get_db_mgr(&self) -> Self::DbIndex;
+//     fn save_db_mgr(&mut self, db_mgr: Self::DbIndex) -> Result<()>;
+//
+//     /// Writes the given bytes to the database's metadata storage.
+//     fn write_database_md(&mut self, database: &str, buffer: Vec<u8>) -> Result<()>;
+//
+//     fn check_db_access(&mut self, database: &str, role: &str) -> Result<bool>;
+//
+//     /// Reads bytes from the database's metadata storage. If such storage does not exist,
+//     /// then returns `Error::ReadError`.
+//     fn read_database_md(&mut self, database: &str) -> Result<Vec<u8>>;
+//     fn list_database_names(&mut self) -> Result<Vec<String>>;
+//
+//     fn drop_database(&mut self, database: &str) -> Result<()>;
+// }
+//
+// /// The `TableManager` trait defines the interface for managing tables in storage.
+// impl TableManager for Persistent {
+//     type TableIndex = SerialIndex<String, u128>;
+//
+//     fn generate_table_id(&mut self) -> u128;
+//     fn get_table_id(&self, database: &str, table: &str) -> Option<u128>;
+//     fn get_table_mgr(&self, database: &str) -> Result<Self::TableIndex>;
+//     fn save_table_mgr(&mut self, database: &str, table_mgr: Self::TableIndex) -> Result<()>;
+//
+//     /// Writes table metadata into the table's metadata storage.
+//     fn write_table_md(&mut self, database: &str, table: &str, buffer: Vec<u8>) -> Result<()>;
+//
+//     /// Reads table metadata from storage. If such storage does not exist, then
+//     /// returns `Error::ReadError`.
+//     fn read_table_md(&mut self, database: &str, table: &str) -> Result<Vec<u8>>;
+//
+//     fn list_table_names(&mut self, database: &str) -> Result<Vec<String>>;
+//
+//     /// Drops a table and all of its data.
+//     fn drop_table(&mut self, database: &str, table: &str) -> Result<()>;
+//
+//     fn move_table(&mut self, database: &str, table: &str, to: &str) -> Result<()>;
+// }
+//
+// impl RecordManager for Persistent {
+//     /// Index<$PrimaryKey, ($TupleStart, $TupleSize)>
+//     type IndexManager = SerialIndex<PrimaryKey, (usize, usize)>;
+//
+//     fn get_index_mgr(&mut self, database: &str, table: &str) -> Self::IndexManager;
+//
+//     fn save_index_mgr(
+//         &mut self,
+//         database: &str,
+//         table: &str,
+//         index_mgr: Self::IndexManager,
+//     ) -> Result<()>;
+//
+//     fn rekey(
+//         &mut self,
+//         database: &str,
+//         table: &str,
+//         reset: Vec<(PrimaryKey, PrimaryKey)>,
+//     ) -> Result<()>;
+//
+//     fn add_record(
+//         &mut self,
+//         database: &str,
+//         table: &str,
+//         pkey: Option<PrimaryKey>,
+//         buffer: Vec<u8>,
+//     ) -> Result<()>;
+//
+//     fn read_first_record(
+//         &mut self,
+//         database: &str,
+//         table: &str,
+//     ) -> Result<Option<(PrimaryKey, Vec<u8>)>>;
+//     fn read_next_record(
+//         &mut self,
+//         database: &str,
+//         table: &str,
+//         key: &PrimaryKey,
+//     ) -> Result<Option<(PrimaryKey, Vec<u8>)>>;
+//
+//     fn read_record(
+//         &mut self,
+//         database: &str,
+//         table: &str,
+//         key: &PrimaryKey,
+//     ) -> Result<Option<Vec<u8>>>;
+//
+//     fn update_record(
+//         &mut self,
+//         database: &str,
+//         table: &str,
+//         old_key: PrimaryKey,
+//         new_key: Option<PrimaryKey>,
+//         buffer: Vec<u8>,
+//     ) -> Result<()>;
+//
+//     fn delete_record(&mut self, database: &str, table: &str, key: &PrimaryKey) -> Result<()>;
+// }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::crypto::password_hash;
+
+    fn get_dbs() -> (PathBuf, Persistent) {
+        // Generate a random-ish number for the temp directory.
+        let ptr = Box::into_raw(Box::new(0)) as usize;
+        let dir = std::env::temp_dir().join(format!("db-{}", ptr));
+        let dbs = Persistent::new(dir.clone());
+
+        (dir, dbs)
+    }
+
+    #[test]
+    fn test_initialization() {
+        let (dir, _) = get_dbs();
+        assert!(dir.exists());
+    }
+
+    #[test]
+    fn test_generate_role_rid() {
+        let (_, mut dbs) = get_dbs();
+
+        assert_ne!(dbs.generate_role_rid(), dbs.generate_role_rid());
+    }
+
+    #[test]
+    fn test_get_role() {
+        let (_, dbs) = get_dbs();
+
+        assert_eq!(
+            dbs.get_role("dbuser"),
+            Some((
+                0,
+                Role::create_superuser("dbuser".to_string(), password_hash("dbpass"))
+            ))
+        );
+    }
+
+    #[test]
+    fn test_get_role_mgr() {
+        let (_, dbs) = get_dbs();
+
+        let mut role_mgr = <Persistent as RoleManager>::RoleIndex::default();
+        role_mgr.set(
+            0,
+            Role::create_superuser(DEFAULT_USER.to_string(), password_hash(DEFAULT_PASS))
+                .serialize(),
+        );
+
+        assert_eq!(dbs.get_role_mgr(), role_mgr);
+    }
+
+    #[test]
+    fn test_save_role_mgr() {
+        let (dir, mut dbs) = get_dbs();
+
+        let file_data_one = dbs
+            .read_file(&dir.join(ROLE_FILE))
+            .expect("Read file data one");
+
+        let mut role_mgr = dbs.get_role_mgr();
+        role_mgr.set(
+            1,
+            Role::create("foo".to_string(), password_hash("bar")).serialize(),
+        );
+        dbs.save_role_mgr(role_mgr);
+
+        let file_data_two = dbs
+            .read_file(&dir.join(ROLE_FILE))
+            .expect("Read file data two");
+
+        assert_ne!(file_data_one, file_data_two);
+    }
+
+    #[test]
+    fn test_check_role_password() {
+        let (dir, dbs) = get_dbs();
+
+        assert_eq!(
+            dbs.check_role_password(DEFAULT_USER, DEFAULT_PASS),
+            Ok(true)
+        );
+        assert_eq!(dbs.check_role_password(DEFAULT_USER, "foo_bar"), Ok(false));
+    }
+
+    #[test]
+    fn test_change_role_password() {
+        let (dir, mut dbs) = get_dbs();
+
+        assert_eq!(dbs.change_role_password(DEFAULT_USER, "foo_bar"), Ok(()));
+        assert_eq!(dbs.check_role_password(DEFAULT_USER, "foo_bar"), Ok(true));
+        assert_eq!(
+            dbs.check_role_password(DEFAULT_USER, DEFAULT_PASS),
+            Ok(false)
+        );
+    }
+
+    #[test]
+    fn test_change_role_name() {
+        let (dir, mut dbs) = get_dbs();
+
+        assert_eq!(dbs.change_role_name(DEFAULT_USER, "newname"), Ok(()));
+        assert_eq!(
+            dbs.change_role_name(DEFAULT_USER, "newname"),
+            Err(Error::Index)
+        );
+        assert_eq!(dbs.change_role_name("newname", DEFAULT_USER), Ok(()));
+
+        dbs.create_role(Role::create(
+            "newname".to_string(),
+            password_hash("testpass"),
+        ))
+        .expect("Could not create new role");
+
+        assert_eq!(
+            dbs.change_role_name("newname", DEFAULT_USER),
+            Err(Error::Index)
+        );
+    }
+
+    #[test]
+    fn test_set_superuser() {
+        let (dir, mut dbs) = get_dbs();
+
+        dbs.create_role(Role::create(
+            "newname".to_string(),
+            password_hash("testpass"),
+        ))
+        .expect("Could not create new role");
+
+        assert_eq!(dbs.set_superuser("newname", true), Ok(()));
+        assert!(dbs
+            .get_role("newname")
+            .expect("Could not retrieve user")
+            .1
+            .is_superuser());
+    }
+
+    #[test]
+    fn test_create_role() {
+        let (dir, mut dbs) = get_dbs();
+
+        let role = Role::create("newname".to_string(), password_hash("testpass"));
+        dbs.create_role(role.clone())
+            .expect("Could not create new role");
+
+        assert_eq!(dbs.get_role("newname"), Some((1, role)));
+    }
+
+    #[test]
+    fn test_list_roles() {
+        let (dir, mut dbs) = get_dbs();
+
+        let role = Role::create("newname".to_string(), password_hash("testpass"));
+        dbs.create_role(role).expect("Could not create new role");
+
+        assert_eq!(
+            dbs.list_roles(),
+            Ok(vec![DEFAULT_USER.to_string(), "newname".to_string()])
+        );
+    }
+
+    #[test]
+    fn test_drop_role() {
+        let (dir, mut dbs) = get_dbs();
+
+        let role = Role::create("newname".to_string(), password_hash("testpass"));
+        dbs.create_role(role.clone())
+            .expect("Could not create new role");
+
+        assert_eq!(dbs.get_role("newname"), Some((1, role)));
+
+        dbs.drop_role("newname");
+
+        assert_eq!(dbs.get_role("newname"), None);
+        assert_eq!(dbs.list_roles(), Ok(vec![DEFAULT_USER.to_string()]));
+    }
+}
