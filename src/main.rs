@@ -1,5 +1,5 @@
 use crate::data::{ReplRequest, ReplResponse};
-use crate::storage::{start_workers, MemoryManager};
+use crate::storage::{start_workers, MemoryManager, PersistentStorageManager};
 use std::sync::mpsc::channel;
 
 mod compiler;
@@ -22,7 +22,7 @@ fn main() {
     });
 
     let db_thread = std::thread::spawn(move || {
-        let (join_storage, storage) = start_workers(MemoryManager::default());
+        let (join_storage, storage) = start_workers(PersistentStorageManager::default());
         while let Some(message) = db_rx.iter().next() {
             let response = crate::engine::process_request(storage.clone(), message);
             if let Err(err) = repl_tx.send(response) {

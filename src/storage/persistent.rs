@@ -12,17 +12,18 @@ const DEFAULT_USER: &str = "dbuser";
 const DEFAULT_PASS: &str = "dbpass";
 const DEFAULT_DB: &str = "default";
 
-const ROLE_INDEX_FILE: &str = "roles";
-const DATABASE_INDEX_FILE: &str = "index";
-const DATABASE_META_FILE: &str = "meta";
-const TABLE_INDEX_FILE: &str = "table";
-const TABLE_META_FILE: &str = "meta";
-const TABLE_DATA_FILE: &str = "data";
+const ROLE_INDEX_FILE: &str = "role.index";
+const DATABASE_INDEX_FILE: &str = "db.index";
+const DATABASE_META_FILE: &str = "db.meta";
+const TABLE_INDEX_FILE: &str = "table.index";
+const TABLE_META_FILE: &str = "table.meta";
+const TABLE_DATA_FILE: &str = "record.data";
+const RECORD_INDEX_FILE: &str = "record.index";
 
-const ROLE_PERMS_FILE: &str = "r_perm";
-const DATABASE_PERMS_FILE: &str = "d_perm";
-const TABLE_PERMS_FILE: &str = "t_perm";
-const RECORD_PERMS_FILE: &str = "x_perm";
+const ROLE_PERMS_FILE: &str = "role.perm";
+const DATABASE_PERMS_FILE: &str = "db.perm";
+const TABLE_PERMS_FILE: &str = "table.perm";
+const RECORD_PERMS_FILE: &str = "record.perm";
 
 fn get_data_root() -> PathBuf {
     std::env::var("DB_DATA_ROOT")
@@ -83,24 +84,12 @@ impl Persistent {
 
     fn ensure_file(&self, path: impl AsRef<Path>, default: impl Fn() -> Vec<u8>) -> Result<()> {
         let path = self.data_root.join(path.as_ref());
-        let file = std::fs::File::create(&path).map_err(|err| {
-            Error::Read(format!(
-                "Could not open file {} for creation - {}",
-                path.to_string_lossy(),
-                err.to_string()
-            ))
-        })?;
-        let file_md = file.metadata().map_err(|err| {
-            Error::Read(format!(
-                "Could not read file metadata for {} - {}",
-                path.to_string_lossy(),
-                err.to_string()
-            ))
-        })?;
 
-        if file_md.is_file() {
-            self.write_file(path, default().as_ref())?;
+        if path.is_file() {
+            return Ok(());
         }
+
+        self.write_file(&path, default().as_ref())?;
 
         Ok(())
     }
@@ -394,6 +383,15 @@ impl Persistent {
         self.ensure_db_file(db_id, file_path, default)
     }
 
+    fn ensure_table_dir(&self, db_id: u128, table_id: u128, path: Option<&Path>) -> Result<()> {
+        let file_path = PathBuf::from(format!("{}", table_id));
+        let file_path = match path {
+            None => file_path,
+            Some(p) => file_path.join(p),
+        };
+        self.ensure_db_dir(db_id, Some(&file_path))
+    }
+
     fn write_table_file(
         &self,
         db_id: u128,
@@ -513,22 +511,6 @@ impl Persistent {
             let mut bytes = 1u128.serialize();
             bytes.append(&mut db_mgr.serialize());
             bytes
-        })?;
-
-        self.ensure_file(ROLE_PERMS_FILE, || {
-            let mut perms_mgr = <Self as PermissionManager>::PermissionIndex::default();
-            perms_mgr
-                .set(0, Permission::full())
-                .expect("Failed to insert full role-permissions for default user");
-            perms_mgr.serialize()
-        })?;
-
-        self.ensure_file(DATABASE_PERMS_FILE, || {
-            let mut perms_mgr = <Self as PermissionManager>::PermissionIndex::default();
-            perms_mgr
-                .set(0, Permission::full())
-                .expect("Failed to insert full database-permissions for default user");
-            perms_mgr.serialize()
         })?;
 
         Ok(())
@@ -938,9 +920,9 @@ impl TableManager for Persistent {
         let table_id = self
             .get_table_id(database, table)
             .ok_or_else(|| Error::Read(format!("Could not read table {}.{}", database, table)))?;
+        self.ensure_table_dir(db_id, table_id, None)?;
         self.write_table_file(db_id, table_id, TABLE_META_FILE, &buffer)?;
-        self.ensure_table_file(db_id, table_id, TABLE_DATA_FILE, || 0u128.serialize());
-
+        self.ensure_table_file(db_id, table_id, TABLE_DATA_FILE, || 0u128.serialize())?;
         Ok(())
     }
 
@@ -1005,7 +987,7 @@ impl RecordManager for Persistent {
         };
 
         let index_file = self
-            .read_table_file(db_id, table_id, TABLE_INDEX_FILE)
+            .read_table_file(db_id, table_id, RECORD_INDEX_FILE)
             .unwrap_or_default();
         SerialIndex::deserialize(&index_file).unwrap_or_else(|_| Self::IndexManager::default())
     }
@@ -1023,7 +1005,7 @@ impl RecordManager for Persistent {
             .get_table_id(database, table)
             .ok_or_else(|| Error::Read(format!("Could not read table {}.{}", database, table)))?;
 
-        self.write_table_file(db_id, table_id, TABLE_INDEX_FILE, &index_mgr.serialize())?;
+        self.write_table_file(db_id, table_id, RECORD_INDEX_FILE, &index_mgr.serialize())?;
         Ok(())
     }
 
@@ -1250,6 +1232,11 @@ mod tests {
         // Generate a random-ish number for the temp directory.
         let ptr = Box::into_raw(Box::new(0)) as usize;
         let dir = std::env::temp_dir().join(format!("db-{}", ptr));
+
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir);
+        }
+
         let dbs = Persistent::new(dir.clone());
 
         (dir, dbs)
@@ -1810,6 +1797,17 @@ mod tests {
                 .serialize(),
             )
             .is_err());
+
+        dbs.add_record(
+            DEFAULT_DB,
+            "tablename",
+            Some(vec![2, 2, 3, 4]),
+            vec![DataType::Integer
+                .serialize_value(&DataValue::Integer(1))
+                .expect("Serialization")]
+            .serialize(),
+        )
+        .expect("Add second record");
     }
 
     #[test]
@@ -1918,12 +1916,31 @@ mod tests {
             .serialize(),
         )
         .expect("Add record");
+        dbs.add_record(
+            DEFAULT_DB,
+            "tablename",
+            Some(vec![2, 2, 3, 4]),
+            vec![DataType::Integer
+                .serialize_value(&DataValue::Integer(2))
+                .expect("Serialization")]
+            .serialize(),
+        )
+        .expect("Add second record");
 
         assert_eq!(
             dbs.read_record(DEFAULT_DB, "tablename", &vec![1, 2, 3, 4]),
             Ok(Some(
                 vec![DataType::Integer
                     .serialize_value(&DataValue::Integer(1))
+                    .expect("Serialization")]
+                .serialize()
+            ))
+        );
+        assert_eq!(
+            dbs.read_record(DEFAULT_DB, "tablename", &vec![2, 2, 3, 4]),
+            Ok(Some(
+                vec![DataType::Integer
+                    .serialize_value(&DataValue::Integer(2))
                     .expect("Serialization")]
                 .serialize()
             ))
@@ -2030,8 +2047,7 @@ mod tests {
     fn test_get_role_permissions() {
         let (_, mut dbs) = get_dbs();
 
-        assert_eq!(dbs.get_role_permissions(0), Ok(Permission::full()));
-        assert_eq!(dbs.get_role_permissions(1), Ok(Permission::default()));
+        assert_eq!(dbs.get_role_permissions(0), Ok(Permission::default()));
     }
 
     #[test]
@@ -2047,7 +2063,7 @@ mod tests {
     fn test_get_global_db_permissions() {
         let (_, mut dbs) = get_dbs();
 
-        assert_eq!(dbs.get_global_db_permissions(0), Ok(Permission::full()));
+        assert_eq!(dbs.get_global_db_permissions(0), Ok(Permission::default()));
         assert_eq!(dbs.get_global_db_permissions(1), Ok(Permission::default()));
     }
 
