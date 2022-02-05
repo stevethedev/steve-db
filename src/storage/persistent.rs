@@ -19,6 +19,11 @@ const TABLE_INDEX_FILE: &str = "table";
 const TABLE_META_FILE: &str = "meta";
 const TABLE_DATA_FILE: &str = "data";
 
+const ROLE_PERMS_FILE: &str = "r_perm";
+const DATABASE_PERMS_FILE: &str = "d_perm";
+const TABLE_PERMS_FILE: &str = "t_perm";
+const RECORD_PERMS_FILE: &str = "x_perm";
+
 fn get_data_root() -> PathBuf {
     std::env::var("DB_DATA_ROOT")
         .map(|env_var| PathBuf::from(env_var))
@@ -510,115 +515,220 @@ impl Persistent {
             bytes
         })?;
 
-        // // Initialize the database index.
-        // db.save_db_mgr(db.get_db_mgr())
-        //     .expect("Save the database manager");
-        //
-        // // Initialize the database metadata
-        // let bytes = Database::create("default".to_string(), None).serialize();
-        // db.write_database_md("default", bytes)
-        //     .expect("Default database should be written");
+        self.ensure_file(ROLE_PERMS_FILE, || {
+            let mut perms_mgr = <Self as PermissionManager>::PermissionIndex::default();
+            perms_mgr
+                .set(0, Permission::full())
+                .expect("Failed to insert full role-permissions for default user");
+            perms_mgr.serialize()
+        })?;
+
+        self.ensure_file(DATABASE_PERMS_FILE, || {
+            let mut perms_mgr = <Self as PermissionManager>::PermissionIndex::default();
+            perms_mgr
+                .set(0, Permission::full())
+                .expect("Failed to insert full database-permissions for default user");
+            perms_mgr.serialize()
+        })?;
 
         Ok(())
     }
 }
 
-// impl StorageManager  for Persistent
-// {
-// }
-//
-// impl PermissionManager for Persistent {
-//     type PermissionIndex: SerialIndex<u128, Permission>;
-//
-//     /// Retrieve the permission struct that governs CRUD operations on roles.
-//     fn get_role_permissions(&self, role_id: u128) -> Result<Permission>;
-//     fn set_role_permissions(&mut self, role_id: u128, permission: Permission) -> Result<()>;
-//
-//     /// Retrieve the permission struct that governs CRUD operations on databases.
-//     fn get_global_db_permissions(&self, role_id: u128) -> Result<Permission>;
-//     fn set_global_db_permissions(&mut self, role_id: u128, permission: Permission) -> Result<()>;
-//
-//     fn get_db_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission>;
-//     fn set_db_permissions(
-//         &mut self,
-//         role_id: u128,
-//         database_id: u128,
-//         permission: Permission,
-//     ) -> Result<()>;
-//
-//     /// Retrieve the permission struct that governs CRUD operations on all tables.
-//     fn get_global_table_permissions(&self, role_id: u128) -> Result<Permission>;
-//     fn set_global_table_permissions(&mut self, role_id: u128, permission: Permission)
-//                                     -> Result<()>;
-//
-//     /// Retrieve the permission struct that governs CRUD operations on tables within the given database.
-//     fn get_db_table_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission>;
-//     fn set_db_table_permissions(
-//         &mut self,
-//         role_id: u128,
-//         database_id: u128,
-//         permission: Permission,
-//     ) -> Result<()>;
-//
-//     /// Retrieve the permission struct that governs CRUD operations on all records.
-//     fn get_global_record_permissions(&self, role_id: u128) -> Result<Permission>;
-//     fn set_global_record_permissions(
-//         &mut self,
-//         role_id: u128,
-//         permission: Permission,
-//     ) -> Result<()>;
-//
-//     /// Retrieve the permission struct that governs CRUD operations on records within the given database.
-//     fn get_db_record_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission>;
-//     fn set_db_record_permissions(
-//         &mut self,
-//         role_id: u128,
-//         database_id: u128,
-//         permission: Permission,
-//     ) -> Result<()>;
-//
-//     /// Retrieve the permission struct that governs CRUD operations on records within the given database/table.
-//     fn get_db_table_record_permissions(
-//         &self,
-//         role_id: u128,
-//         database_id: u128,
-//         table_id: u128,
-//     ) -> Result<Permission>;
-//     fn set_db_table_record_permissions(
-//         &mut self,
-//         role_id: u128,
-//         database_id: u128,
-//         table_id: u128,
-//         permission: Permission,
-//     ) -> Result<()>;
-//
-//     fn get_local_table_permissions(
-//         &self,
-//         role_id: u128,
-//         database_id: u128,
-//         table_id: u128,
-//     ) -> Result<Permission>;
-//     fn set_local_table_permissions(
-//         &mut self,
-//         role_id: u128,
-//         database_id: u128,
-//         table_id: u128,
-//         permission: Permission,
-//     ) -> Result<()>;
-//
-//     fn get_record_crud(
-//         &self,
-//         role_id: u128,
-//         database_id: u128,
-//         table_id: u128,
-//     ) -> Result<Permission> {
-//         Ok(
-//             self.get_db_table_record_permissions(role_id, database_id, table_id)?
-//                 + self.get_db_record_permissions(role_id, database_id)?
-//                 + self.get_global_record_permissions(role_id)?,
-//         )
-//     }
-// }
+impl StorageManager for Persistent {}
+
+impl PermissionManager for Persistent {
+    type PermissionIndex = SerialIndex<u128, Permission>;
+
+    /// Retrieve the permission struct that governs CRUD operations on roles.
+    fn get_role_permissions(&self, role_id: u128) -> Result<Permission> {
+        let file = self.read_file(ROLE_PERMS_FILE).unwrap_or_default();
+        let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        Ok(index.get(&role_id).unwrap_or_default())
+    }
+
+    fn set_role_permissions(&mut self, role_id: u128, permission: Permission) -> Result<()> {
+        let file = self.read_file(ROLE_PERMS_FILE).unwrap_or_default();
+        let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        index.set(role_id, permission);
+        self.write_file(ROLE_PERMS_FILE, &index.serialize())
+    }
+
+    /// Retrieve the permission struct that governs CRUD operations on databases.
+    fn get_global_db_permissions(&self, role_id: u128) -> Result<Permission> {
+        let file = self.read_file(DATABASE_PERMS_FILE).unwrap_or_default();
+        let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        Ok(index.get(&role_id).unwrap_or_default())
+    }
+
+    fn set_global_db_permissions(&mut self, role_id: u128, permission: Permission) -> Result<()> {
+        let file = self.read_file(DATABASE_PERMS_FILE).unwrap_or_default();
+        let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        index.set(role_id, permission);
+        self.write_file(DATABASE_PERMS_FILE, &index.serialize())
+    }
+
+    fn get_db_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission> {
+        let file = self
+            .read_db_file(database_id, DATABASE_PERMS_FILE)
+            .unwrap_or_default();
+        let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        Ok(index.get(&role_id).unwrap_or_default())
+    }
+
+    fn set_db_permissions(
+        &mut self,
+        role_id: u128,
+        database_id: u128,
+        permission: Permission,
+    ) -> Result<()> {
+        let file = self
+            .read_db_file(database_id, DATABASE_PERMS_FILE)
+            .unwrap_or_default();
+        let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        index.set(role_id, permission);
+        self.write_db_file(database_id, DATABASE_PERMS_FILE, &index.serialize())
+    }
+
+    /// Retrieve the permission struct that governs CRUD operations on all tables.
+    fn get_global_table_permissions(&self, role_id: u128) -> Result<Permission> {
+        let file = self.read_file(TABLE_PERMS_FILE).unwrap_or_default();
+        let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        Ok(index.get(&role_id).unwrap_or_default())
+    }
+
+    fn set_global_table_permissions(
+        &mut self,
+        role_id: u128,
+        permission: Permission,
+    ) -> Result<()> {
+        let file = self.read_file(TABLE_PERMS_FILE).unwrap_or_default();
+        let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        index.set(role_id, permission);
+        self.write_file(TABLE_PERMS_FILE, &index.serialize())
+    }
+
+    /// Retrieve the permission struct that governs CRUD operations on tables within the given database.
+    fn get_db_table_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission> {
+        let file = self
+            .read_db_file(database_id, TABLE_PERMS_FILE)
+            .unwrap_or_default();
+        let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        Ok(index.get(&role_id).unwrap_or_default())
+    }
+
+    fn set_db_table_permissions(
+        &mut self,
+        role_id: u128,
+        database_id: u128,
+        permission: Permission,
+    ) -> Result<()> {
+        let file = self
+            .read_db_file(database_id, TABLE_PERMS_FILE)
+            .unwrap_or_default();
+        let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        index.set(role_id, permission);
+        self.write_db_file(database_id, TABLE_PERMS_FILE, &index.serialize())
+    }
+
+    /// Retrieve the permission struct that governs CRUD operations on all records.
+    fn get_global_record_permissions(&self, role_id: u128) -> Result<Permission> {
+        let file = self.read_file(RECORD_PERMS_FILE).unwrap_or_default();
+        let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        Ok(index.get(&role_id).unwrap_or_default())
+    }
+
+    fn set_global_record_permissions(
+        &mut self,
+        role_id: u128,
+        permission: Permission,
+    ) -> Result<()> {
+        let file = self.read_file(RECORD_PERMS_FILE).unwrap_or_default();
+        let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        index.set(role_id, permission);
+        self.write_file(RECORD_PERMS_FILE, &index.serialize())
+    }
+
+    /// Retrieve the permission struct that governs CRUD operations on records within the given database.
+    fn get_db_record_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission> {
+        let file = self
+            .read_db_file(database_id, RECORD_PERMS_FILE)
+            .unwrap_or_default();
+        let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        Ok(index.get(&role_id).unwrap_or_default())
+    }
+
+    fn set_db_record_permissions(
+        &mut self,
+        role_id: u128,
+        database_id: u128,
+        permission: Permission,
+    ) -> Result<()> {
+        let file = self
+            .read_db_file(database_id, RECORD_PERMS_FILE)
+            .unwrap_or_default();
+        let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        index.set(role_id, permission);
+        self.write_db_file(database_id, RECORD_PERMS_FILE, &index.serialize())
+    }
+
+    /// Retrieve the permission struct that governs CRUD operations on records within the given database/table.
+    fn get_db_table_record_permissions(
+        &self,
+        role_id: u128,
+        database_id: u128,
+        table_id: u128,
+    ) -> Result<Permission> {
+        let file = self
+            .read_table_file(database_id, table_id, RECORD_PERMS_FILE)
+            .unwrap_or_default();
+        let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        Ok(index.get(&role_id).unwrap_or_default())
+    }
+
+    fn set_db_table_record_permissions(
+        &mut self,
+        role_id: u128,
+        database_id: u128,
+        table_id: u128,
+        permission: Permission,
+    ) -> Result<()> {
+        let file = self
+            .read_table_file(database_id, table_id, RECORD_PERMS_FILE)
+            .unwrap_or_default();
+        let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        index.set(role_id, permission);
+        self.write_table_file(database_id, table_id, RECORD_PERMS_FILE, &index.serialize())
+    }
+
+    fn get_local_table_permissions(
+        &self,
+        role_id: u128,
+        database_id: u128,
+        table_id: u128,
+    ) -> Result<Permission> {
+        let file = self
+            .read_table_file(database_id, table_id, TABLE_PERMS_FILE)
+            .unwrap_or_default();
+        let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        Ok(index.get(&role_id).unwrap_or_default())
+    }
+
+    fn set_local_table_permissions(
+        &mut self,
+        role_id: u128,
+        database_id: u128,
+        table_id: u128,
+        permission: Permission,
+    ) -> Result<()> {
+        let file = self
+            .read_table_file(database_id, table_id, TABLE_PERMS_FILE)
+            .unwrap_or_default();
+        let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        index.set(role_id, permission);
+        self.write_table_file(database_id, table_id, TABLE_PERMS_FILE, &index.serialize())
+    }
+}
 
 impl RoleManager for Persistent {
     /// Index manager uses usernames as the key and the user's buffer as the value.
@@ -703,11 +813,26 @@ impl DatabaseManager for Persistent {
             buffer
         })?;
 
+        self.ensure_db_file(db_id, DATABASE_PERMS_FILE, || vec![])?;
+
         Ok(())
     }
 
     fn check_db_access(&mut self, database: &str, role: &str) -> Result<bool> {
-        unimplemented!()
+        let db_id = match self.get_database_id(database) {
+            Some(x) => x,
+            None => return Ok(false),
+        };
+
+        let (role_id, role) = self
+            .get_role(role)
+            .ok_or_else(|| Error::Index(format!("Could not get role {}", role)))?;
+        Ok(
+            role.is_superuser() || self.get_global_db_permissions(role_id)?.read() || {
+                let lperms = self.get_db_permissions(role_id, db_id)?;
+                lperms.read()
+            },
+        )
     }
 
     fn read_database_md(&mut self, database: &str) -> Result<Vec<u8>> {
@@ -1384,8 +1509,6 @@ mod tests {
         assert_eq!(dbs.check_db_access(DEFAULT_DB, DEFAULT_USER), Ok(true));
         assert_eq!(dbs.check_db_access(DEFAULT_DB, "foo"), Ok(false));
         assert!(dbs.check_db_access(DEFAULT_DB, "bar").is_err());
-        assert!(dbs.check_db_access("bar", DEFAULT_USER).is_err());
-        assert!(dbs.check_db_access("bar", "bar").is_err());
     }
 
     #[test]
@@ -1901,5 +2024,315 @@ mod tests {
         assert!(dbs
             .read_record(DEFAULT_DB, "tablename", &vec![1, 2, 3, 4])
             .is_err());
+    }
+
+    #[test]
+    fn test_get_role_permissions() {
+        let (_, mut dbs) = get_dbs();
+
+        assert_eq!(dbs.get_role_permissions(0), Ok(Permission::full()));
+        assert_eq!(dbs.get_role_permissions(1), Ok(Permission::default()));
+    }
+
+    #[test]
+    fn test_set_role_permissions() {
+        let (_, mut dbs) = get_dbs();
+
+        let perms = Permission::from(0b1010);
+        assert!(dbs.set_role_permissions(1, perms).is_ok());
+        assert_eq!(dbs.get_role_permissions(1), Ok(perms));
+    }
+
+    #[test]
+    fn test_get_global_db_permissions() {
+        let (_, mut dbs) = get_dbs();
+
+        assert_eq!(dbs.get_global_db_permissions(0), Ok(Permission::full()));
+        assert_eq!(dbs.get_global_db_permissions(1), Ok(Permission::default()));
+    }
+
+    #[test]
+    fn test_set_global_db_permissions() {
+        let (_, mut dbs) = get_dbs();
+
+        let perms = Permission::from(0b1010);
+        assert!(dbs.set_global_db_permissions(1, perms).is_ok());
+        assert_eq!(dbs.get_global_db_permissions(1), Ok(perms));
+    }
+
+    #[test]
+    fn test_get_db_permissions() {
+        let (_, mut dbs) = get_dbs();
+
+        assert_eq!(dbs.get_db_permissions(0, 0), Ok(Permission::default()));
+        assert_eq!(dbs.get_db_permissions(1, 0), Ok(Permission::default()));
+        assert_eq!(dbs.get_db_permissions(0, 1), Ok(Permission::default()));
+        assert_eq!(dbs.get_db_permissions(1, 1), Ok(Permission::default()));
+    }
+
+    #[test]
+    fn test_set_db_permissions() {
+        let (_, mut dbs) = get_dbs();
+
+        let rid = dbs.get_role(DEFAULT_USER).expect("Get default role").0;
+        let perms = Permission::from(0b1010);
+
+        assert!(dbs.set_db_permissions(rid, 0, perms).is_ok());
+        assert_eq!(dbs.get_db_permissions(rid, 0), Ok(perms));
+    }
+
+    #[test]
+    fn test_get_global_table_permissions() {
+        let (_, mut dbs) = get_dbs();
+
+        assert_eq!(
+            dbs.get_global_table_permissions(0),
+            Ok(Permission::default())
+        );
+        assert_eq!(
+            dbs.get_global_table_permissions(1),
+            Ok(Permission::default())
+        );
+    }
+
+    #[test]
+    fn test_set_global_table_permissions() {
+        let (_, mut dbs) = get_dbs();
+
+        let perms = Permission::from(0b1010);
+        assert!(dbs.set_global_table_permissions(1, perms).is_ok());
+        assert_eq!(dbs.get_global_table_permissions(1), Ok(perms));
+    }
+
+    #[test]
+    fn test_get_db_table_permissions() {
+        let (_, mut dbs) = get_dbs();
+
+        assert_eq!(
+            dbs.get_db_table_permissions(0, 0),
+            Ok(Permission::default())
+        );
+        assert_eq!(
+            dbs.get_db_table_permissions(1, 0),
+            Ok(Permission::default())
+        );
+    }
+
+    #[test]
+    fn test_set_db_table_permissions() {
+        let (_, mut dbs) = get_dbs();
+        let perms = Permission::from(0b1010);
+
+        assert!(dbs.set_db_table_permissions(1, 0, perms).is_ok());
+        assert_eq!(dbs.get_db_table_permissions(1, 0), Ok(perms));
+    }
+
+    #[test]
+    fn test_get_global_record_permissions() {
+        let (_, mut dbs) = get_dbs();
+
+        assert_eq!(
+            dbs.get_global_record_permissions(0),
+            Ok(Permission::default())
+        );
+        assert_eq!(
+            dbs.get_global_record_permissions(1),
+            Ok(Permission::default())
+        );
+    }
+
+    #[test]
+    fn test_set_global_record_permissions() {
+        let (_, mut dbs) = get_dbs();
+
+        let perms = Permission::from(0b1010);
+        assert!(dbs.set_global_record_permissions(1, perms).is_ok());
+        assert_eq!(dbs.get_global_record_permissions(1), Ok(perms));
+    }
+
+    #[test]
+    fn test_get_db_record_permissions() {
+        let (_, mut dbs) = get_dbs();
+
+        assert_eq!(
+            dbs.get_db_record_permissions(0, 0),
+            Ok(Permission::default())
+        );
+        assert_eq!(
+            dbs.get_db_record_permissions(1, 0),
+            Ok(Permission::default())
+        );
+        assert_eq!(
+            dbs.get_db_record_permissions(0, 1),
+            Ok(Permission::default())
+        );
+        assert_eq!(
+            dbs.get_db_record_permissions(1, 1),
+            Ok(Permission::default())
+        );
+    }
+
+    #[test]
+    fn test_set_db_record_permissions() {
+        let (_, mut dbs) = get_dbs();
+
+        let perms = Permission::from(0b1010);
+        assert!(dbs.set_db_record_permissions(1, 0, perms).is_ok());
+        assert_eq!(dbs.get_db_record_permissions(1, 0), Ok(perms));
+    }
+
+    #[test]
+    fn test_get_db_table_record_permissions() {
+        let (_, mut dbs) = get_dbs();
+        let rid = dbs.get_role(DEFAULT_USER).expect("Get default role").0;
+        let did = dbs
+            .get_database_id(DEFAULT_DB)
+            .expect("Get default database");
+        let table = Table::create(
+            vec![Field::create("testname".to_string(), DataType::Null)],
+            vec![],
+        );
+
+        assert_eq!(
+            dbs.get_db_table_record_permissions(rid, did, 0),
+            Ok(Permission::default())
+        );
+        assert_eq!(
+            dbs.get_db_table_record_permissions(rid, did + 1, 0),
+            Ok(Permission::default())
+        );
+        assert_eq!(
+            dbs.get_db_table_record_permissions(rid + 1, did, 0),
+            Ok(Permission::default())
+        );
+        assert_eq!(
+            dbs.get_db_table_record_permissions(rid + 1, did + 1, 0),
+            Ok(Permission::default())
+        );
+
+        dbs.write_table_md(DEFAULT_DB, "testtable", table.serialize())
+            .expect("Write table metadata");
+        let tid = dbs.get_table_id(DEFAULT_DB, "testtable").expect("Table ID");
+
+        assert_eq!(
+            dbs.get_db_table_record_permissions(rid, did, tid),
+            Ok(Permission::default())
+        );
+        assert_eq!(
+            dbs.get_db_table_record_permissions(rid + 1, did, tid),
+            Ok(Permission::default())
+        );
+    }
+
+    #[test]
+    fn test_set_db_table_record_permissions() {
+        let (_, mut dbs) = get_dbs();
+        let rid = dbs.get_role(DEFAULT_USER).expect("Get default role").0;
+        let did = dbs
+            .get_database_id(DEFAULT_DB)
+            .expect("Get default database");
+        let table = Table::create(
+            vec![Field::create("testname".to_string(), DataType::Null)],
+            vec![],
+        );
+
+        dbs.write_table_md(DEFAULT_DB, "testtable", table.serialize())
+            .expect("Write table metadata");
+        let tid = dbs.get_table_id(DEFAULT_DB, "testtable").expect("Table ID");
+        let perms = Permission::from(0b1010);
+
+        dbs.set_db_table_record_permissions(rid, did, tid, perms)
+            .expect("Write permissions");
+
+        assert_eq!(
+            dbs.get_db_table_record_permissions(rid, did, tid),
+            Ok(perms)
+        );
+        assert_eq!(
+            dbs.get_db_table_record_permissions(rid + 1, did, tid),
+            Ok(Permission::default())
+        );
+    }
+
+    #[test]
+    fn test_get_local_table_permissions() {
+        let (_, mut dbs) = get_dbs();
+        let rid = dbs.get_role(DEFAULT_USER).expect("Get default role").0;
+        let did = dbs
+            .get_database_id(DEFAULT_DB)
+            .expect("Get default database");
+        let table = Table::create(
+            vec![Field::create("testname".to_string(), DataType::Null)],
+            vec![],
+        );
+
+        assert_eq!(
+            dbs.get_local_table_permissions(rid, did, 0),
+            Ok(Permission::default())
+        );
+
+        dbs.write_table_md(DEFAULT_DB, "testtable", table.serialize())
+            .expect("Write table metadata");
+        let tid = dbs.get_table_id(DEFAULT_DB, "testtable").expect("Table ID");
+
+        assert_eq!(
+            dbs.get_local_table_permissions(rid, did, tid),
+            Ok(Permission::default())
+        );
+        assert_eq!(
+            dbs.get_local_table_permissions(rid + 1, did, tid),
+            Ok(Permission::default())
+        );
+    }
+
+    #[test]
+    fn test_set_local_table_permissions() {
+        let (_, mut dbs) = get_dbs();
+        let rid = dbs.get_role(DEFAULT_USER).expect("Get default role").0;
+        let did = dbs
+            .get_database_id(DEFAULT_DB)
+            .expect("Get default database");
+        let table = Table::create(
+            vec![Field::create("testname".to_string(), DataType::Null)],
+            vec![],
+        );
+        let perms = Permission::from(0b1010);
+
+        assert!(dbs.set_local_table_permissions(rid, did, 0, perms).is_err());
+        assert!(dbs
+            .set_local_table_permissions(rid + 1, did, 0, perms)
+            .is_err());
+        assert!(dbs
+            .set_local_table_permissions(rid, did + 1, 0, perms)
+            .is_err());
+        assert!(dbs
+            .set_local_table_permissions(rid + 1, did + 1, 0, perms)
+            .is_err());
+
+        dbs.write_table_md(DEFAULT_DB, "testtable", table.serialize())
+            .expect("Write table metadata");
+        let tid = dbs.get_table_id(DEFAULT_DB, "testtable").expect("Table ID");
+
+        dbs.set_local_table_permissions(rid, did, tid, perms)
+            .expect("Set local permissions");
+        dbs.set_local_table_permissions(rid, did, tid + 1, perms)
+            .expect_err("Invalid table");
+        dbs.set_local_table_permissions(rid, did + 1, tid, perms)
+            .expect_err("Invalid database");
+
+        assert_eq!(dbs.get_local_table_permissions(rid, did, tid), Ok(perms));
+        assert_eq!(
+            dbs.get_local_table_permissions(rid + 1, did, tid),
+            Ok(Permission::default())
+        );
+
+        dbs.set_local_table_permissions(rid + 1, did, tid, perms)
+            .expect("Preset local permissions");
+
+        assert_eq!(dbs.get_local_table_permissions(rid, did, tid), Ok(perms));
+        assert_eq!(
+            dbs.get_local_table_permissions(rid + 1, did, tid),
+            Ok(perms)
+        );
     }
 }
