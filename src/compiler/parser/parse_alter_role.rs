@@ -20,7 +20,7 @@ where
         _ => {
             return Err(Error::InvalidToken(format!(
                 "Expected token {} or {}",
-                Rserved::Rename,
+                Reserved::Rename,
                 Reserved::Password
             )))
         }
