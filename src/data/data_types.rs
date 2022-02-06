@@ -1,4 +1,4 @@
-use crate::serdes::{create_buffer, BufBuilder, BufReader, Deserializable, Error, Serializable};
+use crate::serdes::{BufBuilder, BufReader, Deserializable, Error, Serializable};
 
 #[derive(Copy, Clone, Debug)]
 pub enum DataType {
@@ -144,7 +144,7 @@ impl DataType {
 type SerializedDataType = (u8, u64);
 
 impl DataType {
-    fn get_data_type(&self) -> SerializedDataType {
+    const fn get_data_type(&self) -> SerializedDataType {
         match self {
             DataType::Null => (0, 0),
             DataType::Integer => (1, std::mem::size_of::<i64>() as u64),
@@ -159,7 +159,7 @@ impl Serializable for DataType {
     }
 
     fn serialize(&self) -> Vec<u8> {
-        let mut buffer = create_buffer(self.serialize_len());
+        let mut buffer = vec![0u8; self.serialize_len()];
         self.serialize_into(&mut buffer).unwrap();
         buffer
     }
@@ -172,10 +172,10 @@ impl Serializable for DataType {
 
 impl Deserializable for DataType {
     fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
+        const SIZE_64: u64 = std::mem::size_of::<i64>() as u64;
+
         let mut reader = BufReader::using(buffer);
         let (code, size): SerializedDataType = (reader.read()?, reader.read()?);
-
-        const SIZE_64: u64 = std::mem::size_of::<i64>() as u64;
 
         match (code, size) {
             (1, SIZE_64) => Ok(Self::Integer),

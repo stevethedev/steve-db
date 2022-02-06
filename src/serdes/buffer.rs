@@ -1,11 +1,6 @@
 use crate::serdes::{Deserializable, Serializable};
 use std::ops::Range;
 
-/// Allocate a variable-length buffer with a specific size.
-pub fn create_buffer(len: usize) -> Vec<u8> {
-    vec![0; len]
-}
-
 /// Safely acquire a buffer-slice with bounds-checking and a standard error message.
 pub fn get_buffer(buffer: &[u8], range: Range<usize>) -> Result<&[u8], super::Error> {
     buffer.get(range).ok_or(super::Error::OutOfBounds)
@@ -27,7 +22,7 @@ impl<'a> Builder<'a> {
         Self { buffer, cursor: 0 }
     }
 
-    pub fn cursor(&self) -> usize {
+    pub const fn cursor(&self) -> usize {
         self.cursor
     }
 
@@ -47,7 +42,7 @@ pub struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    pub fn using(buffer: &'a [u8]) -> Self {
+    pub const fn using(buffer: &'a [u8]) -> Self {
         Self { buffer, cursor: 0 }
     }
 

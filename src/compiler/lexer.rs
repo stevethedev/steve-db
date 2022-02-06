@@ -54,6 +54,15 @@ pub enum Literal {
     Integer(i64),
 }
 
+impl std::fmt::Display for Literal {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Self::String(s) => write!(f, "{}", s),
+            Self::Integer(i) => write!(f, "{}", i),
+        }
+    }
+}
+
 impl From<Literal> for Token {
     fn from(value: Literal) -> Self {
         Self::Literal(value)
@@ -296,7 +305,7 @@ pub enum Error {
     InvalidCharacter(String),
 }
 
-pub fn lex(source: String) -> Result<Vec<Token>, Error> {
+pub fn lex(source: &str) -> Result<Vec<Token>, Error> {
     let mut chars = source.chars().peekable();
     let mut tokens = vec![];
 
@@ -359,12 +368,14 @@ fn lex_string(chars: &mut Peekable<Chars>) -> Result<Token, Error> {
             '\\' => {
                 token.push(chars.next().ok_or_else(|| {
                     Error::InvalidCharacter(String::from("after escaped character"))
-                })?)
+                })?);
             }
             '"' => {
                 break;
             }
-            c => token.push(c),
+            c => {
+                token.push(c);
+            }
         }
     }
 
@@ -425,7 +436,7 @@ mod tests {
             Identifier::Simple("foo".into()).into(),
             Token::Semicolon,
         ];
-        let actual = lex(input);
+        let actual = lex(&input);
         assert_eq!(actual, Ok(expected));
     }
 
@@ -447,7 +458,7 @@ mod tests {
             Token::Literal(Literal::from("Hello, world! \" foo bar")),
             Token::Literal(Literal::from(12345)),
         ];
-        let actual = lex(input_string);
+        let actual = lex(&input_string);
         assert_eq!(actual, Ok(expected));
     }
 
@@ -483,6 +494,6 @@ mod tests {
             Token::Semicolon,
         ];
 
-        assert_eq!(lex(input_string), Ok(expected));
+        assert_eq!(lex(&input_string), Ok(expected));
     }
 }

@@ -9,7 +9,7 @@ use crate::compiler::{Reserved, Token};
 use crate::data::{Field, Identifier};
 use std::iter::Peekable;
 
-pub fn parse_alter_table<T>(tokens: &mut Peekable<T>) -> Result<Command>
+pub fn parse<T>(tokens: &mut Peekable<T>) -> Result<Command>
 where
     T: Iterator<Item = Token>,
 {
@@ -30,7 +30,7 @@ where
         }
     };
 
-    expect_token(tokens, Token::Semicolon)?;
+    expect_token(tokens, &Token::Semicolon)?;
 
     Ok(Command::Alter(Alterable::Table {
         database,
@@ -50,7 +50,7 @@ where
         }
         Reserved::Column => {
             let from = expect_simple_identifier(tokens, "column's old name")?;
-            take_if_token(tokens, Reserved::To.into());
+            take_if_token(tokens, &Reserved::To.into());
             let to = expect_simple_identifier(tokens, "column's new name")?;
             TableAlteration::RenameColumn { from, to }
         }
@@ -89,7 +89,7 @@ where
 {
     Ok(match expect_reserved_token(tokens)? {
         Reserved::Primary => {
-            expect_token(tokens, Reserved::Key.into())?;
+            expect_token(tokens, &Reserved::Key.into())?;
             TableAlteration::SetPrimaryKey(vec![])
         }
         Reserved::Column => {

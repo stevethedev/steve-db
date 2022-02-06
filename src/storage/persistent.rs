@@ -3,7 +3,7 @@ use crate::data::{Database, Permission, PrimaryKey, Role};
 use crate::index::{Index, SerialIndex};
 use crate::serdes::{Deserializable, Serializable};
 use crate::storage::types::{DatabaseManager, PermissionManager, RecordManager, RoleManager};
-use crate::storage::{Error, Result, StorageManager, TableManager};
+use crate::storage::{Error, Manager, Result, TableManager};
 use std::fs::OpenOptions;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -26,12 +26,13 @@ const TABLE_PERMS_FILE: &str = "table.perm";
 const RECORD_PERMS_FILE: &str = "record.perm";
 
 fn get_data_root() -> PathBuf {
-    std::env::var("DB_DATA_ROOT")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| {
+    std::env::var("DB_DATA_ROOT").map_or_else(
+        |_| {
             PathBuf::from(&std::env::current_dir().expect("Insufficient permissions"))
                 .join(Path::new("data"))
-        })
+        },
+        PathBuf::from,
+    )
 }
 
 pub struct Persistent {
@@ -512,7 +513,7 @@ impl Persistent {
     }
 }
 
-impl StorageManager for Persistent {}
+impl Manager for Persistent {}
 
 impl PermissionManager for Persistent {
     type PermissionIndex = SerialIndex<u128, Permission>;
@@ -1569,7 +1570,7 @@ mod tests {
     fn test_get_table_mgr() {
         let (_, dbs) = get_dbs();
         dbs.get_table_mgr(DEFAULT_DB).expect("Table manager");
-        assert!(dbs.get_table_mgr("foo").is_err())
+        assert!(dbs.get_table_mgr("foo").is_err());
     }
 
     #[test]
@@ -2201,8 +2202,8 @@ mod tests {
     #[test]
     fn test_get_db_table_record_permissions() {
         let (_, mut dbs) = get_dbs();
-        let rid = dbs.get_role(DEFAULT_USER).expect("Get default role").0;
-        let did = dbs
+        let role_id = dbs.get_role(DEFAULT_USER).expect("Get default role").0;
+        let db_id = dbs
             .get_database_id(DEFAULT_DB)
             .expect("Get default database");
         let table = Table::create(
@@ -2211,19 +2212,19 @@ mod tests {
         );
 
         assert_eq!(
-            dbs.get_db_table_record_permissions(rid, did, 0),
+            dbs.get_db_table_record_permissions(role_id, db_id, 0),
             Ok(Permission::default())
         );
         assert_eq!(
-            dbs.get_db_table_record_permissions(rid, did + 1, 0),
+            dbs.get_db_table_record_permissions(role_id, db_id + 1, 0),
             Ok(Permission::default())
         );
         assert_eq!(
-            dbs.get_db_table_record_permissions(rid + 1, did, 0),
+            dbs.get_db_table_record_permissions(role_id + 1, db_id, 0),
             Ok(Permission::default())
         );
         assert_eq!(
-            dbs.get_db_table_record_permissions(rid + 1, did + 1, 0),
+            dbs.get_db_table_record_permissions(role_id + 1, db_id + 1, 0),
             Ok(Permission::default())
         );
 
@@ -2232,11 +2233,11 @@ mod tests {
         let tid = dbs.get_table_id(DEFAULT_DB, "testtable").expect("Table ID");
 
         assert_eq!(
-            dbs.get_db_table_record_permissions(rid, did, tid),
+            dbs.get_db_table_record_permissions(role_id, db_id, tid),
             Ok(Permission::default())
         );
         assert_eq!(
-            dbs.get_db_table_record_permissions(rid + 1, did, tid),
+            dbs.get_db_table_record_permissions(role_id + 1, db_id, tid),
             Ok(Permission::default())
         );
     }
@@ -2244,8 +2245,8 @@ mod tests {
     #[test]
     fn test_set_db_table_record_permissions() {
         let (_, mut dbs) = get_dbs();
-        let rid = dbs.get_role(DEFAULT_USER).expect("Get default role").0;
-        let did = dbs
+        let role_id = dbs.get_role(DEFAULT_USER).expect("Get default role").0;
+        let db_id = dbs
             .get_database_id(DEFAULT_DB)
             .expect("Get default database");
         let table = Table::create(
@@ -2258,15 +2259,15 @@ mod tests {
         let tid = dbs.get_table_id(DEFAULT_DB, "testtable").expect("Table ID");
         let perms = Permission::from(0b1010);
 
-        dbs.set_db_table_record_permissions(rid, did, tid, perms)
+        dbs.set_db_table_record_permissions(role_id, db_id, tid, perms)
             .expect("Write permissions");
 
         assert_eq!(
-            dbs.get_db_table_record_permissions(rid, did, tid),
+            dbs.get_db_table_record_permissions(role_id, db_id, tid),
             Ok(perms)
         );
         assert_eq!(
-            dbs.get_db_table_record_permissions(rid + 1, did, tid),
+            dbs.get_db_table_record_permissions(role_id + 1, db_id, tid),
             Ok(Permission::default())
         );
     }
@@ -2274,8 +2275,8 @@ mod tests {
     #[test]
     fn test_get_local_table_permissions() {
         let (_, mut dbs) = get_dbs();
-        let rid = dbs.get_role(DEFAULT_USER).expect("Get default role").0;
-        let did = dbs
+        let role_id = dbs.get_role(DEFAULT_USER).expect("Get default role").0;
+        let db_id = dbs
             .get_database_id(DEFAULT_DB)
             .expect("Get default database");
         let table = Table::create(
@@ -2284,7 +2285,7 @@ mod tests {
         );
 
         assert_eq!(
-            dbs.get_local_table_permissions(rid, did, 0),
+            dbs.get_local_table_permissions(role_id, db_id, 0),
             Ok(Permission::default())
         );
 
@@ -2293,11 +2294,11 @@ mod tests {
         let tid = dbs.get_table_id(DEFAULT_DB, "testtable").expect("Table ID");
 
         assert_eq!(
-            dbs.get_local_table_permissions(rid, did, tid),
+            dbs.get_local_table_permissions(role_id, db_id, tid),
             Ok(Permission::default())
         );
         assert_eq!(
-            dbs.get_local_table_permissions(rid + 1, did, tid),
+            dbs.get_local_table_permissions(role_id + 1, db_id, tid),
             Ok(Permission::default())
         );
     }
@@ -2305,8 +2306,8 @@ mod tests {
     #[test]
     fn test_set_local_table_permissions() {
         let (_, mut dbs) = get_dbs();
-        let rid = dbs.get_role(DEFAULT_USER).expect("Get default role").0;
-        let did = dbs
+        let role_id = dbs.get_role(DEFAULT_USER).expect("Get default role").0;
+        let db_id = dbs
             .get_database_id(DEFAULT_DB)
             .expect("Get default database");
         let table = Table::create(
@@ -2315,40 +2316,48 @@ mod tests {
         );
         let perms = Permission::from(0b1010);
 
-        assert!(dbs.set_local_table_permissions(rid, did, 0, perms).is_err());
         assert!(dbs
-            .set_local_table_permissions(rid + 1, did, 0, perms)
+            .set_local_table_permissions(role_id, db_id, 0, perms)
             .is_err());
         assert!(dbs
-            .set_local_table_permissions(rid, did + 1, 0, perms)
+            .set_local_table_permissions(role_id + 1, db_id, 0, perms)
             .is_err());
         assert!(dbs
-            .set_local_table_permissions(rid + 1, did + 1, 0, perms)
+            .set_local_table_permissions(role_id, db_id + 1, 0, perms)
+            .is_err());
+        assert!(dbs
+            .set_local_table_permissions(role_id + 1, db_id + 1, 0, perms)
             .is_err());
 
         dbs.write_table_md(DEFAULT_DB, "testtable", table.serialize())
             .expect("Write table metadata");
         let tid = dbs.get_table_id(DEFAULT_DB, "testtable").expect("Table ID");
 
-        dbs.set_local_table_permissions(rid, did, tid, perms)
+        dbs.set_local_table_permissions(role_id, db_id, tid, perms)
             .expect("Set local permissions");
-        dbs.set_local_table_permissions(rid, did, tid + 1, perms)
+        dbs.set_local_table_permissions(role_id, db_id, tid + 1, perms)
             .expect_err("Invalid table");
-        dbs.set_local_table_permissions(rid, did + 1, tid, perms)
+        dbs.set_local_table_permissions(role_id, db_id + 1, tid, perms)
             .expect_err("Invalid database");
 
-        assert_eq!(dbs.get_local_table_permissions(rid, did, tid), Ok(perms));
         assert_eq!(
-            dbs.get_local_table_permissions(rid + 1, did, tid),
+            dbs.get_local_table_permissions(role_id, db_id, tid),
+            Ok(perms)
+        );
+        assert_eq!(
+            dbs.get_local_table_permissions(role_id + 1, db_id, tid),
             Ok(Permission::default())
         );
 
-        dbs.set_local_table_permissions(rid + 1, did, tid, perms)
+        dbs.set_local_table_permissions(role_id + 1, db_id, tid, perms)
             .expect("Preset local permissions");
 
-        assert_eq!(dbs.get_local_table_permissions(rid, did, tid), Ok(perms));
         assert_eq!(
-            dbs.get_local_table_permissions(rid + 1, did, tid),
+            dbs.get_local_table_permissions(role_id, db_id, tid),
+            Ok(perms)
+        );
+        assert_eq!(
+            dbs.get_local_table_permissions(role_id + 1, db_id, tid),
             Ok(perms)
         );
     }

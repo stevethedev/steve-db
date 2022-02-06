@@ -15,9 +15,9 @@ where
         match next_token(tokens)? {
             Token::Reserved(Reserved::Integer) => DataType::Integer,
             Token::Reserved(Reserved::Char) => {
-                expect_token(tokens, Token::LeftParen)?;
+                expect_token(tokens, &Token::LeftParen)?;
                 let size = expect_literal_integer(tokens, "a size for the CHAR type")?;
-                expect_token(tokens, Token::RightParen)?;
+                expect_token(tokens, &Token::RightParen)?;
 
                 if size <= 0 {
                     return Err(Error::InvalidToken(format!(
@@ -25,7 +25,10 @@ where
                         size
                     )));
                 }
-                DataType::Char(size as u64)
+                DataType::Char(
+                    u64::try_from(size)
+                        .map_err(|err| Error::Validation(format!("Invalid field size: {}", err)))?,
+                )
             }
             other => {
                 return Err(Error::InvalidToken(format!(

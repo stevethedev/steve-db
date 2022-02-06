@@ -10,17 +10,13 @@ mod select;
 mod simple;
 mod union;
 
-pub use antijoin::AntijoinRecordIterator;
-pub use cartesian::CartesianRecordIterator;
-pub use delete::DeleteRecordIterator;
-pub use difference::DifferenceRecordIterator;
-pub use intersect::IntersectRecordIterator;
-pub use overwrite::OverwriteRecordIterator;
-pub use project::ProjectRecordIterator;
-pub use read::ReadRecordIterator;
-pub use select::SelectRecordIterator;
-pub use simple::SimpleRecordIterator;
-pub use union::UnionRecordIterator;
+pub use self::{
+    antijoin::AntijoinRecordIterator, cartesian::CartesianRecordIterator,
+    delete::DeleteRecordIterator, difference::DifferenceRecordIterator,
+    intersect::IntersectRecordIterator, overwrite::OverwriteRecordIterator,
+    project::ProjectRecordIterator, read::ReadRecordIterator, select::SelectRecordIterator,
+    simple::SimpleRecordIterator, union::UnionRecordIterator,
+};
 
 use crate::data::{PrimaryKey, QueryField, Record};
 

@@ -3,7 +3,7 @@ use crate::executor;
 use crate::storage::{StorageRequest, StorageResponse, StorageWorkerSender};
 use crate::{compiler, ReplResponse};
 
-pub fn process_request(storage: StorageWorkerSender, request: ReplRequest) -> ReplResponse {
+pub fn process_request(storage: &StorageWorkerSender, request: ReplRequest) -> ReplResponse {
     match request {
         ReplRequest::SelectRole { role, password } => {
             match storage
@@ -37,7 +37,7 @@ pub fn process_request(storage: StorageWorkerSender, request: ReplRequest) -> Re
             role,
             database,
             query_string,
-        } => match run_query(storage, role, database, query_string) {
+        } => match run_query(storage, &role, &database, &query_string) {
             Err(message) => ReplResponse::Failure { message },
             Ok((fields, records)) => ReplResponse::QuerySuccess { fields, records },
         },
@@ -45,10 +45,10 @@ pub fn process_request(storage: StorageWorkerSender, request: ReplRequest) -> Re
 }
 
 fn run_query(
-    storage: StorageWorkerSender,
-    role: String,
-    database: String,
-    query_string: String,
+    storage: &StorageWorkerSender,
+    role: &str,
+    database: &str,
+    query_string: &str,
 ) -> Result<(Vec<Field>, Vec<Record>), String> {
     let instructions = match compiler::compile(query_string) {
         Ok(instr) => instr,

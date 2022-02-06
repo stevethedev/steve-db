@@ -14,7 +14,7 @@ pub enum Error {
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// The `StorageManager` trait ensures that the storage providers have been implemented.
-pub trait StorageManager:
+pub trait Manager:
     TableManager + DatabaseManager + RecordManager + RoleManager + PermissionManager
 {
 }
@@ -284,9 +284,10 @@ pub trait TableManager {
     fn move_table(&mut self, database: &str, table: &str, to: &str) -> Result<()>;
 }
 
+pub type TupleStart = usize;
+pub type TupleLen = usize;
 pub trait RecordManager {
-    /// Index<$PrimaryKey, ($TupleStart, $TupleSize)>
-    type IndexManager: Index<PrimaryKey, (usize, usize)>;
+    type IndexManager: Index<PrimaryKey, (TupleStart, TupleLen)>;
 
     fn get_index_mgr(&mut self, database: &str, table: &str) -> Self::IndexManager;
 

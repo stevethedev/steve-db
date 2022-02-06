@@ -1,6 +1,6 @@
 use crate::data::{Permission, PrimaryKey, Role};
 use crate::serdes::Serializable;
-use crate::storage::{Error, Result, StorageManager};
+use crate::storage::{Error, Manager, Result};
 use crate::worker::{manage, WorkerSender};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, RwLock};
@@ -213,20 +213,20 @@ pub type StorageWorkerSender = WorkerSender<StorageRequest, Result<StorageRespon
 /// This is _basically_ the Actor Model. It may not be entirely necessary in
 /// a project like this, but it solves two problems for this application:
 ///
-///   1. *Multiple references.* This is a Rust program. The StorageManager
+///   1. *Multiple references.* This is a Rust program. The `StorageManager`
 ///      cannot share references to itself the same way that, say, a C++
 ///      Program could. I did not want to create a broker that handed out
-///      pointers, so I moved the StorageManager into a thread and simulate
+///      pointers, so I moved the `StorageManager` into a thread and simulate
 ///      a microservice within the application. It solved the problem, and
 ///      didn't require any major re-scaffolding of the architecture.
 ///
 ///   2. *Concurrency.* Strictly speaking, concurrency isn't necessary in
 ///      a database. However, given the way I've chosen to structure the
-///      RecordIterator types, this gave me a safe way to move I/O tasks
+///      `RecordIterator` types, this gave me a safe way to move I/O tasks
 ///      or other potentially-computationally-heavy jobs away from the
 ///      user-facing code.
 pub fn start_workers(
-    storage_manager: impl 'static + StorageManager + Send + Sync,
+    storage_manager: impl 'static + Manager + Send + Sync,
 ) -> (
     impl FnOnce() -> std::thread::Result<()>,
     StorageWorkerSender,

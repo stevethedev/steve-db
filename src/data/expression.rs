@@ -8,12 +8,12 @@ pub enum Operand {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Expression {
-    SimpleExpression(SimpleExpression),
-    ComplexExpression(ComplexExpression),
+    SimpleExpression(Simple),
+    ComplexExpression(Complex),
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum SimpleExpression {
+pub enum Simple {
     LessThan(Operand, Operand),
     LessEqualTo(Operand, Operand),
     GreaterThan(Operand, Operand),
@@ -23,7 +23,7 @@ pub enum SimpleExpression {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum ComplexExpression {
+pub enum Complex {
     And(Box<Expression>, Box<Expression>),
     Or(Box<Expression>, Box<Expression>),
 }

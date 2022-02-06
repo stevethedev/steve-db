@@ -162,12 +162,12 @@ impl From<Creatable> for Command {
 
 impl From<Role> for Creatable {
     fn from(role: Role) -> Self {
-        Creatable::Role { role }
+        Self::Role { role }
     }
 }
 
 impl From<Database> for Creatable {
     fn from(db: Database) -> Self {
-        Creatable::Database(db)
+        Self::Database(db)
     }
 }

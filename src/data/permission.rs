@@ -11,20 +11,20 @@ const G: u8 = 0b1000_0000;
 pub struct Permission(u8);
 
 impl Permission {
-    pub fn full() -> Self {
+    pub const fn full() -> Self {
         Self(0xFF)
     }
 
-    pub fn empty() -> Self {
+    pub const fn empty() -> Self {
         Self(0x00)
     }
 
-    pub fn is_empty(&self) -> bool {
+    pub const fn is_empty(self) -> bool {
         self.0 == 0x00
     }
 
     /// Indicates permission to grant permissions
-    pub fn grant(&self) -> bool {
+    pub const fn grant(self) -> bool {
         self.0 & G == G
     }
     pub fn set_grant(&mut self, grant: bool) {
@@ -32,7 +32,7 @@ impl Permission {
     }
 
     /// Indicates permission to create a thing.
-    pub fn create(&self) -> bool {
+    pub const fn create(self) -> bool {
         self.0 & C == C
     }
 
@@ -41,7 +41,7 @@ impl Permission {
     }
 
     /// Indicates permission to read from a thing.
-    pub fn read(&self) -> bool {
+    pub const fn read(self) -> bool {
         self.0 & R == R
     }
 
@@ -50,7 +50,7 @@ impl Permission {
     }
 
     /// Indicates permission to update a thing.
-    pub fn update(&self) -> bool {
+    pub const fn update(self) -> bool {
         self.0 & U == U
     }
 
@@ -59,7 +59,7 @@ impl Permission {
     }
 
     /// Indicates permission to delete a thing.
-    pub fn delete(&self) -> bool {
+    pub const fn delete(self) -> bool {
         self.0 & D == D
     }
 
@@ -140,6 +140,8 @@ mod tests {
 
     #[test]
     fn test_bitwise_flags() {
+        #![allow(clippy::cognitive_complexity)]
+
         let mut p = Permission::default();
 
         assert!(!p.create());

@@ -8,17 +8,17 @@ pub fn parse_expression<T>(tokens: &mut Peekable<T>) -> Result<Expression>
 where
     T: Iterator<Item = Token>,
 {
-    let expression = if take_if_token(tokens, Token::LeftParen) {
+    let expression = if take_if_token(tokens, &Token::LeftParen) {
         let mut expr = parse_expression(tokens)?;
-        expect_token(tokens, Token::RightParen)?;
+        expect_token(tokens, &Token::RightParen)?;
 
-        if take_if_token(tokens, Reserved::And.into()) {
+        if take_if_token(tokens, &Reserved::And.into()) {
             let right = parse_expression(tokens)?;
             expr = Expression::ComplexExpression(ComplexExpression::And(
                 Box::new(expr),
                 Box::new(right),
             ));
-        } else if take_if_token(tokens, Reserved::Or.into()) {
+        } else if take_if_token(tokens, &Reserved::Or.into()) {
             let right = parse_expression(tokens)?;
             expr = Expression::ComplexExpression(ComplexExpression::Or(
                 Box::new(expr),

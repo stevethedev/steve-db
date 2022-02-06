@@ -29,19 +29,16 @@ impl ProjectRecordIterator {
         let (fields, reorder) = field_names.into_iter().fold(
             (vec![], vec![]),
             |(mut fields, mut reorder), field_name| {
-                match source_fields
+                if let Some((order, field)) = source_fields
                     .iter()
                     .enumerate()
                     .find(|&(_, field)| field.identifier() == &field_name)
                 {
-                    Some((order, field)) => {
-                        fields.push(field.clone());
-                        reorder.push(Some(order));
-                    }
-                    None => {
-                        fields.push(QueryField::new(field_name, DataType::Null));
-                        reorder.push(None);
-                    }
+                    fields.push(field.clone());
+                    reorder.push(Some(order));
+                } else {
+                    fields.push(QueryField::new(field_name, DataType::Null));
+                    reorder.push(None);
                 }
 
                 (fields, reorder)

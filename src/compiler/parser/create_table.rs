@@ -8,7 +8,7 @@ use crate::compiler::Token;
 use crate::data::Identifier;
 use std::iter::Peekable;
 
-pub fn parse_create_table<T>(tokens: &mut Peekable<T>) -> Result<Command>
+pub fn parse<T>(tokens: &mut Peekable<T>) -> Result<Command>
 where
     T: Iterator<Item = Token>,
 {
@@ -19,7 +19,7 @@ where
     let mut table_builder = TableBuilder::start();
 
     // Table definition
-    expect_token(tokens, Token::LeftParen)?;
+    expect_token(tokens, &Token::LeftParen)?;
     loop {
         // Define the primary-key
         if let Some(keys) = parse_primary_key(tokens)? {
@@ -34,13 +34,13 @@ where
             let (field_name, data_type) = parse_field(tokens)?;
             table_builder.with_field(field_name, data_type);
         }
-        if !take_if_token(tokens, Token::Comma) {
+        if !take_if_token(tokens, &Token::Comma) {
             break;
         }
     }
 
-    expect_token(tokens, Token::RightParen)?;
-    expect_token(tokens, Token::Semicolon)?;
+    expect_token(tokens, &Token::RightParen)?;
+    expect_token(tokens, &Token::Semicolon)?;
 
     let metadata = table_builder.build().map_err(|err| {
         Error::Validation(match err {

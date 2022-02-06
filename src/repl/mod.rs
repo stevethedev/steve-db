@@ -2,26 +2,22 @@ use crate::data::{DataType, Field, Record, ReplRequest, ReplResponse};
 use std::io::{self, Write};
 use std::sync::mpsc::{Receiver, Sender};
 
-pub fn start(tx: Sender<ReplRequest>, rx: Receiver<ReplResponse>) {
+pub fn start(tx: &Sender<ReplRequest>, rx: &Receiver<ReplResponse>) {
     let mut outer_role = None;
 
     let mut database = String::from("default");
 
     loop {
         if outer_role.is_none() {
-            outer_role = match authenticate(&tx, &rx, None) {
-                Some(role) => {
-                    println!();
-                    println!("Connected as: {}", role);
-                    println!();
-                    Some(role)
-                }
-                None => {
-                    println!();
-                    println!("Authentication failed");
-                    println!();
-                    continue;
-                }
+            println!();
+            outer_role = if let Some(role) = authenticate(tx, rx, None) {
+                println!("Connected as: {}", role);
+                println!();
+                Some(role)
+            } else {
+                println!("Authentication failed");
+                println!();
+                continue;
             };
         }
 
@@ -41,9 +37,9 @@ pub fn start(tx: Sender<ReplRequest>, rx: Receiver<ReplResponse>) {
             continue;
         }
 
-        if let Some('.') = trimmed.chars().next() {
+        if trimmed.starts_with('.') {
             let commands = trimmed.split_whitespace().collect::<Vec<_>>();
-            match commands[0] {
+            match *commands.get(0).expect("Guaranteed to have a value") {
                 ".h" | ".help" => {
                     println!(".h[elp]           - This help output.");
                     println!(".q[uit]           - Exit the REPL.");
@@ -54,16 +50,15 @@ pub fn start(tx: Sender<ReplRequest>, rx: Receiver<ReplResponse>) {
                     break;
                 }
                 ".r" | ".role" => {
-                    outer_role = authenticate(&tx, &rx, commands.get(1).map(|s| s.to_string()));
+                    outer_role = authenticate(tx, rx, commands.get(1).map(|&s| s.to_string()));
                     continue;
                 }
                 ".u" | ".use" => {
-                    let db_name = match commands.get(1) {
-                        Some(dbname) => dbname.to_string(),
-                        None => {
-                            eprintln!("Correct usage: .u[se] <database>");
-                            continue;
-                        }
+                    let db_name = if let Some(&dbname) = commands.get(1) {
+                        dbname.to_string()
+                    } else {
+                        eprintln!("Correct usage: .u[se] <database>");
+                        continue;
                     };
                     let request = ReplRequest::SelectDatabase {
                         role: role.clone(),
@@ -103,7 +98,7 @@ pub fn start(tx: Sender<ReplRequest>, rx: Receiver<ReplResponse>) {
             eprintln!("Error: {:?}", err);
         }
         if let Err(err) = rx.recv().map(|val| match val {
-            ReplResponse::QuerySuccess { fields, records } => print_records(fields, records),
+            ReplResponse::QuerySuccess { fields, records } => print_records(&fields, &records),
             val => println!("{:?}", val),
         }) {
             eprintln!("Error: {:?}", err);
@@ -111,7 +106,7 @@ pub fn start(tx: Sender<ReplRequest>, rx: Receiver<ReplResponse>) {
     }
 }
 
-fn print_records(fields: Vec<Field>, records: Vec<Record>) {
+fn print_records(fields: &[Field], records: &[Record]) {
     if fields.is_empty() || records.is_empty() {
         println!();
         println!("No records");
@@ -146,12 +141,12 @@ fn print_records(fields: Vec<Field>, records: Vec<Record>) {
     }
     println!("|");
 
-    for row in values.iter() {
+    for row in &values {
         for (index, value) in row.iter().enumerate() {
             match fields[index].data_type() {
                 DataType::Integer => print!("| {:>width$} ", value, width = widths[index]),
                 DataType::Null => print!("| {:^width$} ", value, width = widths[index]),
-                _ => print!("| {:<width$} ", value, width = widths[index]),
+                DataType::Char(_) => print!("| {:<width$} ", value, width = widths[index]),
             }
         }
         println!("|");

@@ -16,10 +16,68 @@ impl std::fmt::Display for Identifier {
 impl PartialEq for Identifier {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
-            (Identifier::Simple(a), Identifier::Simple(b)) => a == b,
-            (Identifier::Simple(a), Identifier::Compound(_, b)) => a == b,
-            (Identifier::Compound(_, a), Identifier::Simple(b)) => a == b,
             (Identifier::Compound(a1, a2), Identifier::Compound(b1, b2)) => a1 == b1 && a2 == b2,
+            (
+                Identifier::Simple(a) | Identifier::Compound(_, a),
+                Identifier::Simple(b) | Identifier::Compound(_, b),
+            ) => a == b,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_simple_identifier_equality() {
+        assert_eq!(
+            Identifier::Simple("foo".to_string()),
+            Identifier::Simple("foo".to_string())
+        );
+        assert_ne!(
+            Identifier::Simple("foo".to_string()),
+            Identifier::Simple("oof".to_string())
+        );
+    }
+
+    #[test]
+    fn test_compound_identifier_equality() {
+        assert_eq!(
+            Identifier::Compound("foo".to_string(), "bar".to_string()),
+            Identifier::Compound("foo".to_string(), "bar".to_string())
+        );
+        assert_ne!(
+            Identifier::Compound("oof".to_string(), "bar".to_string()),
+            Identifier::Compound("foo".to_string(), "bar".to_string())
+        );
+        assert_ne!(
+            Identifier::Compound("foo".to_string(), "rab".to_string()),
+            Identifier::Compound("foo".to_string(), "bar".to_string())
+        );
+        assert_ne!(
+            Identifier::Compound("oof".to_string(), "rab".to_string()),
+            Identifier::Compound("foo".to_string(), "bar".to_string())
+        );
+    }
+
+    #[test]
+    fn test_mixed_identifier_equality() {
+        assert_eq!(
+            Identifier::Compound("foo".to_string(), "bar".to_string()),
+            Identifier::Simple("bar".to_string())
+        );
+        assert_eq!(
+            Identifier::Simple("bar".to_string()),
+            Identifier::Compound("foo".to_string(), "bar".to_string())
+        );
+        assert_ne!(
+            Identifier::Compound("oof".to_string(), "bar".to_string()),
+            Identifier::Simple("foo".to_string())
+        );
+        assert_ne!(
+            Identifier::Simple("foo".to_string()),
+            Identifier::Compound("oof".to_string(), "bar".to_string())
+        );
     }
 }

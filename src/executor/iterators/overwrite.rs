@@ -13,9 +13,9 @@ pub struct OverwriteRecordIterator {
 impl OverwriteRecordIterator {
     pub fn create(
         source: impl Into<UniversalRecordIterator>,
-        field_names: Vec<Identifier>,
-        values: Vec<DataValue>,
-    ) -> Option<Self> {
+        field_names: &[Identifier],
+        values: &[DataValue],
+    ) -> Self {
         let source = source.into();
         let source_fields = source.fields();
 
@@ -33,10 +33,10 @@ impl OverwriteRecordIterator {
             })
             .collect::<Vec<_>>();
 
-        Some(Self {
+        Self {
             source: Box::new(source),
             values,
-        })
+        }
     }
 }
 
@@ -56,11 +56,9 @@ impl Iterator for OverwriteRecordIterator {
                 .into_iter()
                 .zip(values)
                 .map(|(record_value, overwrite_value)| {
-                    if let Some(value) = overwrite_value {
-                        value.clone()
-                    } else {
-                        record_value
-                    }
+                    overwrite_value
+                        .as_ref()
+                        .map_or(record_value, std::clone::Clone::clone)
                 })
                 .collect();
 
@@ -75,7 +73,7 @@ impl RecordIterator for OverwriteRecordIterator {
     }
 
     fn restart(&mut self) {
-        self.source.restart()
+        self.source.restart();
     }
 }
 
@@ -101,10 +99,9 @@ mod tests {
 
         let select = OverwriteRecordIterator::create(
             first,
-            vec![Identifier::Simple("change_field".to_string())],
-            vec![DataValue::Integer(5)],
-        )
-        .expect("Overwrite columns should open");
+            &[Identifier::Simple("change_field".to_string())],
+            &[DataValue::Integer(5)],
+        );
 
         let result = select.collect::<Vec<_>>();
 

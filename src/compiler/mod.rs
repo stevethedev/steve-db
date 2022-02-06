@@ -8,10 +8,10 @@ use lexer::{lex, Literal, Reserved, Token};
 use parser::parse;
 pub use parser::{Command, Creatable};
 
-pub fn compile(source: String) -> Result<Vec<Instruction>, String> {
+pub fn compile(source: &str) -> Result<Vec<Instruction>, String> {
     let tokens = lex(source).map_err(|err| format!("Lexing error: {:?}", err))?;
     let commands = parse(tokens).map_err(|err| format!("Parsing error: {:?}", err))?;
-    let instructions = generate(commands).map_err(|err| format!("Generating error: {:?}", err))?;
+    let instructions = generate(commands);
 
     Ok(instructions)
 }
@@ -24,7 +24,7 @@ mod tests {
     #[test]
     fn test_alter_table_rename() {
         assert_eq!(
-            compile(String::from("alter table foo rename to bar;")),
+            compile("alter table foo rename to bar;"),
             Ok(vec![Instruction::RenameTable {
                 database: None,
                 table: String::from("foo"),
@@ -36,7 +36,7 @@ mod tests {
     #[test]
     fn test_alter_table_rename_compound() {
         assert_eq!(
-            compile(String::from("alter table super.foo rename to bar;")),
+            compile("alter table super.foo rename to bar;"),
             Ok(vec![Instruction::RenameTable {
                 database: Some("super".to_string()),
                 table: String::from("foo"),
@@ -48,7 +48,7 @@ mod tests {
     #[test]
     fn test_alter_table_rename_column() {
         assert_eq!(
-            compile(String::from("alter table foo rename column bar to baz;")),
+            compile("alter table foo rename column bar to baz;"),
             Ok(vec![Instruction::RenameTableField {
                 database: None,
                 table: String::from("foo"),
@@ -61,19 +61,19 @@ mod tests {
     #[test]
     fn test_alter_table_add_column() {
         assert_eq!(
-            compile(String::from("alter table foo add column bar integer;")),
+            compile("alter table foo add column bar integer;"),
             Ok(vec![Instruction::AddTableField {
                 database: None,
                 table: String::from("foo"),
                 field: Field::create(String::from("bar"), DataType::Integer)
             }])
-        )
+        );
     }
 
     #[test]
     fn test_alter_table_add_primary_key() {
         assert_eq!(
-            compile(String::from("alter table foo add primary key (bar);")),
+            compile("alter table foo add primary key (bar);"),
             Ok(vec![Instruction::SetTableKey {
                 database: None,
                 table: String::from("foo"),
@@ -85,7 +85,7 @@ mod tests {
     #[test]
     fn test_alter_table_drop_column() {
         assert_eq!(
-            compile(String::from("alter table foo drop column bar;")),
+            compile("alter table foo drop column bar;"),
             Ok(vec![
                 Instruction::Read {
                     database: None,
@@ -101,18 +101,18 @@ mod tests {
                     table: String::from("foo")
                 }
             ])
-        )
+        );
     }
 
     #[test]
     fn test_alter_table_drop_primary_key() {
         assert_eq!(
-            compile(String::from("alter table foo drop primary key;")),
+            compile("alter table foo drop primary key;"),
             Ok(vec![Instruction::SetTableKey {
                 database: None,
                 table: String::from("foo"),
                 pkey: vec![]
             }])
-        )
+        );
     }
 }

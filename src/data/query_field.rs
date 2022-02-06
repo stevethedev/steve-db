@@ -7,14 +7,14 @@ pub struct QueryField {
 }
 
 impl QueryField {
-    pub fn new(identifier: Identifier, data_type: DataType) -> Self {
+    pub const fn new(identifier: Identifier, data_type: DataType) -> Self {
         Self {
             identifier,
             data_type,
         }
     }
 
-    pub fn identifier(&self) -> &Identifier {
+    pub const fn identifier(&self) -> &Identifier {
         &self.identifier
     }
 
@@ -22,7 +22,7 @@ impl QueryField {
         self.identifier = identifier;
     }
 
-    pub fn data_type(&self) -> DataType {
+    pub const fn data_type(&self) -> DataType {
         self.data_type
     }
 }

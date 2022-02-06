@@ -1,6 +1,6 @@
-use crate::data::timestamp::parse_timestamp;
+use crate::data::timestamp::parse as parse_timestamp;
 use crate::data::{get_timestamp, DataType, DataValue, Identifier, PrimaryKey, QueryField, Record};
-use crate::serdes::{create_buffer, BufBuilder, BufReader, Deserializable, Error, Serializable};
+use crate::serdes::{BufBuilder, BufReader, Deserializable, Error, Serializable};
 
 #[derive(Debug, PartialEq)]
 pub struct Database {
@@ -71,7 +71,7 @@ impl Serializable for Database {
     }
 
     fn serialize(&self) -> Vec<u8> {
-        let mut buffer = create_buffer(self.serialize_len());
+        let mut buffer = vec![0u8; self.serialize_len()];
         self.serialize_into(&mut buffer)
             .expect("Buffer is exactly the right size");
         buffer

@@ -7,60 +7,60 @@ use crate::compiler::Command;
 use crate::data::{Expression, Identifier};
 use std::iter::Peekable;
 
-pub fn parse_select<T>(tokens: &mut Peekable<T>) -> Result<Command>
+pub fn parse<T>(tokens: &mut Peekable<T>) -> Result<Command>
 where
     T: Iterator<Item = Token>,
 {
-    let columns = if take_if_token(tokens, Token::Asterisk) {
+    let columns = if take_if_token(tokens, &Token::Asterisk) {
         None
     } else {
         let mut columns = vec![];
         loop {
             columns.push(expect_identifier(tokens, "column name")?);
-            if !take_if_token(tokens, Token::Comma) {
+            if !take_if_token(tokens, &Token::Comma) {
                 break;
             }
         }
         Some(columns)
     };
 
-    expect_token(tokens, Reserved::From.into())?;
+    expect_token(tokens, &Reserved::From.into())?;
 
     let (database, table) = match expect_identifier(tokens, "table name")? {
         Identifier::Simple(table) => (None, table),
         Identifier::Compound(database, table) => (Some(database), table),
     };
 
-    let join = if take_if_token(tokens, Reserved::Inner.into()) {
+    let join = if take_if_token(tokens, &Reserved::Inner.into()) {
         let (database, table, on) = parse_joins(tokens)?;
         Some(Joinable::Inner {
             database,
             table,
             on,
         })
-    } else if take_if_token(tokens, Reserved::Left.into()) {
+    } else if take_if_token(tokens, &Reserved::Left.into()) {
         let (database, table, on) = parse_joins(tokens)?;
         Some(Joinable::Left {
             database,
             table,
             on,
         })
-    } else if take_if_token(tokens, Reserved::Right.into()) {
+    } else if take_if_token(tokens, &Reserved::Right.into()) {
         let (database, table, on) = parse_joins(tokens)?;
         Some(Joinable::Right {
             database,
             table,
             on,
         })
-    } else if take_if_token(tokens, Reserved::Outer.into()) {
+    } else if take_if_token(tokens, &Reserved::Outer.into()) {
         let (database, table, on) = parse_joins(tokens)?;
         Some(Joinable::Outer {
             database,
             table,
             on,
         })
-    } else if take_if_token(tokens, Reserved::Cross.into()) {
-        expect_token(tokens, Reserved::Join.into())?;
+    } else if take_if_token(tokens, &Reserved::Cross.into()) {
+        expect_token(tokens, &Reserved::Join.into())?;
         let (database, table) = match expect_identifier(tokens, "join table")? {
             Identifier::Simple(table) => (None, table),
             Identifier::Compound(database, table) => (Some(database), table),
@@ -70,16 +70,16 @@ where
         None
     };
 
-    let filter = if take_if_token(tokens, Reserved::Where.into()) {
+    let filter = if take_if_token(tokens, &Reserved::Where.into()) {
         Some(parse_expression(tokens)?)
     } else {
         None
     };
 
-    expect_token(tokens, Token::Semicolon)?;
+    expect_token(tokens, &Token::Semicolon)?;
 
     // TODO: Include the database on this stack.
-    let columns = columns.clone();
+    // let columns = columns.clone();
 
     Ok(Command::Select {
         database,
@@ -94,12 +94,12 @@ fn parse_joins<T>(tokens: &mut Peekable<T>) -> Result<(Option<String>, String, E
 where
     T: Iterator<Item = Token>,
 {
-    expect_token(tokens, Reserved::Join.into())?;
+    expect_token(tokens, &Reserved::Join.into())?;
     let (database, table) = match expect_identifier(tokens, "join table")? {
         Identifier::Simple(table) => (None, table),
         Identifier::Compound(database, table) => (Some(database), table),
     };
-    expect_token(tokens, Reserved::On.into())?;
+    expect_token(tokens, &Reserved::On.into())?;
 
     Ok((database, table, parse_expression(tokens)?))
 }

@@ -1,0 +1,246 @@
+mod alter_permission;
+mod select;
+
+use crate::{
+    compiler::parser::{
+        Alterable, Command, Creatable, Droppable, RoleAlteration, Showable, TableAlteration,
+    },
+    data::{DataValue, Expression, Instruction, Operand, SimpleExpression},
+    serdes::Serializable,
+};
+
+#[derive(Debug, PartialEq)]
+pub enum Error {
+    // ColumnCountMismatch { columns: usize, values: usize },
+}
+
+pub fn generate(commands: Vec<Command>) -> Vec<Instruction> {
+    let mut instructions = vec![];
+
+    for command in commands {
+        // Every command should leave behind an empty stack and one value on the accumulator.
+        match command {
+            Command::AlterPermission {
+                role,
+                is_grant,
+                permissions,
+            } => {
+                alter_permission::generate(&mut instructions, role, permissions, is_grant);
+            }
+
+            Command::Create(Creatable::Role { role }) => {
+                instructions.push(Instruction::CreateRole { role });
+            }
+            Command::Show(Showable::Role { name }) => {
+                instructions.push(match name {
+                    Some(role) => Instruction::ShowRole { role },
+                    None => Instruction::ShowRoles,
+                });
+            }
+            Command::Drop(Droppable::Role(role)) => {
+                instructions.push(Instruction::DropRole { role });
+            }
+
+            Command::Create(Creatable::Database(database)) => {
+                instructions.push(Instruction::CreateDatabase {
+                    database: database.name().to_string(),
+                    buffer: database.serialize(),
+                });
+            }
+            Command::Show(Showable::Database { name: db_opt }) => {
+                instructions.push(match db_opt {
+                    Some(database) => Instruction::ShowDatabase { database },
+                    None => Instruction::ShowDatabases,
+                });
+            }
+            Command::Drop(Droppable::Database(database)) => {
+                instructions.push(Instruction::DropDatabase { database });
+            }
+
+            Command::Create(Creatable::Table {
+                database,
+                table,
+                metadata,
+            }) => {
+                instructions.push(Instruction::CreateTable {
+                    database,
+                    table,
+                    buffer: metadata.serialize(),
+                });
+            }
+            Command::Show(Showable::Table {
+                database: db_name,
+                table: table_name,
+            }) => match (table_name, db_name) {
+                (None, _) => instructions.push(Instruction::ShowTables),
+                (Some(table), database) => {
+                    instructions.push(Instruction::ShowTable { database, table });
+                }
+            },
+            Command::Drop(Droppable::Table { database, table }) => {
+                instructions.push(Instruction::DropTable { database, table });
+            }
+
+            Command::Select {
+                database,
+                table,
+                columns,
+                filter,
+                join,
+            } => {
+                select::generate(&mut instructions, database, table, columns, join, filter);
+            }
+
+            Command::Delete {
+                database,
+                table,
+                filter,
+            } => {
+                // Sequential read of the database.
+                instructions.push(Instruction::Read {
+                    database: database.clone(),
+                    table: table.to_string(),
+                });
+                // Filter to only select the elements we want.
+                instructions.push(Instruction::Select {
+                    expression: filter.unwrap_or({
+                        Expression::SimpleExpression(SimpleExpression::EqualTo(
+                            Operand::DataValue(DataValue::Integer(1)),
+                            Operand::DataValue(DataValue::Integer(1)),
+                        ))
+                    }),
+                });
+                // Delete them.
+                instructions.push(Instruction::Delete { database, table });
+            }
+
+            Command::Insert {
+                database,
+                table,
+                columns: _,
+                values,
+            } => {
+                // TODO: Support partial-tuple insertions.
+                // let fields = match columns {
+                //     Some(columns) if columns.len() != values.len() => {
+                //         return Err(Error::ColumnCountMismatch {
+                //             columns: columns.len(),
+                //             values: values.len(),
+                //         });
+                //     }
+                //     Some(columns) => columns
+                //         .into_iter()
+                //         .enumerate()
+                //         .map(|(index, col)| Ok(Field::create(col, values[index].clone().into())))
+                //         .collect::<Result<Vec<_>, _>>()?,
+                //
+                //     None => values
+                //         .iter()
+                //         .map(|y| {
+                //             let data_type = match y {
+                //                 DataValue::Integer(_) => DataType::Integer,
+                //                 DataValue::String(s) => DataType::Char(s.len() as u64),
+                //             };
+                //             Field::create("".to_string(), data_type)
+                //         })
+                //         .collect(),
+                // };
+
+                instructions.push(Instruction::Put {
+                    database: database.clone(),
+                    table: table.to_string(),
+                    values,
+                });
+                instructions.push(Instruction::Write { database, table });
+            }
+            Command::Update {
+                database,
+                table,
+                columns,
+                values,
+                filter,
+            } => {
+                instructions.push(Instruction::Read {
+                    database: database.clone(),
+                    table: table.clone(),
+                });
+                if let Some(expression) = filter {
+                    instructions.push(Instruction::Select { expression });
+                }
+                instructions.push(Instruction::Overwrite {
+                    fields: columns,
+                    values,
+                });
+                instructions.push(Instruction::Write { database, table });
+            }
+
+            Command::Alter(alterable) => match alterable {
+                Alterable::Role(role, alteration) => match alteration {
+                    RoleAlteration::RenameRole { name } => {
+                        instructions.push(Instruction::RenameRole { role, name });
+                    }
+                    RoleAlteration::ChangePassword { password } => {
+                        instructions.push(Instruction::ChangeRolePassword { role, password });
+                    }
+                },
+                Alterable::Table {
+                    database,
+                    table,
+                    alteration,
+                } => match alteration {
+                    TableAlteration::RenameTable { name } => {
+                        instructions.push(Instruction::RenameTable {
+                            database,
+                            table,
+                            name,
+                        });
+                    }
+                    TableAlteration::SetPrimaryKey(pkey) => {
+                        instructions.push(Instruction::SetTableKey {
+                            database,
+                            table,
+                            pkey,
+                        });
+                    }
+                    TableAlteration::RenameColumn { from, to } => {
+                        instructions.push(Instruction::RenameTableField {
+                            database,
+                            table,
+                            field: from,
+                            to,
+                        });
+                    }
+                    TableAlteration::AddColumn(field) => {
+                        instructions.push(Instruction::AddTableField {
+                            database,
+                            table,
+                            field,
+                        });
+                    }
+                    TableAlteration::AlterColumn { column, field } => {
+                        instructions.push(Instruction::AlterTableField {
+                            database,
+                            table,
+                            field: column,
+                            metadata: field,
+                        });
+                    }
+                    TableAlteration::DropColumn(column) => {
+                        instructions.push(Instruction::Read {
+                            database: database.clone(),
+                            table: table.clone(),
+                        });
+                        instructions.push(Instruction::DropColumn {
+                            database: database.clone(),
+                            table: table.clone(),
+                            column,
+                        });
+                        instructions.push(Instruction::Write { database, table });
+                    }
+                },
+            },
+        }
+    }
+
+    instructions
+}

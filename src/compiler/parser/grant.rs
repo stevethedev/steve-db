@@ -16,14 +16,14 @@ pub struct WidePermissions {
     pub record: Permission,
 }
 
-pub fn parse_grant<T>(tokens: &mut Peekable<T>) -> Result<Command>
+pub fn parse<T>(tokens: &mut Peekable<T>) -> Result<Command>
 where
     T: Iterator<Item = Token>,
 {
     // Permissions to apply
-    let permissions = if take_if_token(tokens, Reserved::All.into()) {
+    let permissions = if take_if_token(tokens, &Reserved::All.into()) {
         grant_all(tokens)?
-    } else if take_if_token(tokens, Reserved::Superuser.into()) {
+    } else if take_if_token(tokens, &Reserved::Superuser.into()) {
         PermissionSet::Superuser
     } else {
         grant_itemized(tokens)?
@@ -31,7 +31,7 @@ where
 
     let role = parse_user(tokens)?;
 
-    expect_token(tokens, Token::Semicolon)?;
+    expect_token(tokens, &Token::Semicolon)?;
 
     // Return the value
     Ok(Command::AlterPermission {
@@ -46,9 +46,9 @@ where
     T: Iterator<Item = Token>,
 {
     // Permissions to apply
-    let permissions = if take_if_token(tokens, Reserved::All.into()) {
+    let permissions = if take_if_token(tokens, &Reserved::All.into()) {
         grant_all(tokens)?
-    } else if take_if_token(tokens, Reserved::Superuser.into()) {
+    } else if take_if_token(tokens, &Reserved::Superuser.into()) {
         PermissionSet::Superuser
     } else {
         grant_itemized(tokens)?
@@ -56,7 +56,7 @@ where
 
     let role = parse_user(tokens)?;
 
-    expect_token(tokens, Token::Semicolon)?;
+    expect_token(tokens, &Token::Semicolon)?;
 
     // Return the value
     Ok(Command::AlterPermission {
@@ -76,7 +76,7 @@ fn parse_scope<T>(tokens: &mut Peekable<T>) -> Result<Scope>
 where
     T: Iterator<Item = Token>,
 {
-    expect_token(tokens, Reserved::On.into())?;
+    expect_token(tokens, &Reserved::On.into())?;
 
     // Permission scope
     Ok(match expect_reserved_token(tokens)? {
@@ -96,7 +96,7 @@ fn parse_user<T>(tokens: &mut Peekable<T>) -> Result<String>
 where
     T: Iterator<Item = Token>,
 {
-    expect_token(tokens, Reserved::To.into())?;
+    expect_token(tokens, &Reserved::To.into())?;
 
     // Permission user
     expect_simple_identifier(tokens, "role name")
@@ -162,7 +162,7 @@ where
                 )))
             }
         }
-        if !take_if_token(tokens, Token::Comma) {
+        if !take_if_token(tokens, &Token::Comma) {
             break;
         }
     }

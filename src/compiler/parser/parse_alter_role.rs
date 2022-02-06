@@ -26,7 +26,7 @@ where
         }
     };
 
-    expect_token(tokens, Token::Semicolon)?;
+    expect_token(tokens, &Token::Semicolon)?;
 
     Ok(Command::Alter(Alterable::Role(name, alteration)))
 }
@@ -35,7 +35,7 @@ fn parse_rename<T>(tokens: &mut Peekable<T>) -> Result<RoleAlteration>
 where
     T: Iterator<Item = Token>,
 {
-    expect_token(tokens, Reserved::To.into())?;
+    expect_token(tokens, &Reserved::To.into())?;
     let name = expect_simple_identifier(tokens, "role name")?;
     Ok(RoleAlteration::RenameRole { name })
 }

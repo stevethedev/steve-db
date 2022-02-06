@@ -1,12 +1,12 @@
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{channel, Receiver as ChannelReceiver, Sender as ChannelSender};
 
 #[derive(Clone)]
 pub struct WorkerSender<TRequest: Clone, TResponse: Clone> {
-    sender: Sender<(Sender<TResponse>, TRequest)>,
+    sender: ChannelSender<(ChannelSender<TResponse>, TRequest)>,
 }
 
 impl<TRequest: Clone, TResponse: Clone> WorkerSender<TRequest, TResponse> {
-    pub fn send(&self, request: TRequest) -> Receiver<TResponse> {
+    pub fn send(&self, request: TRequest) -> ChannelReceiver<TResponse> {
         let (tx, rx) = channel();
         if let Err(err) = self.sender.send((tx, request)) {
             eprint!("Send Error: {:?}", err);
@@ -41,7 +41,7 @@ where
     TRequest: 'static + Send + Sync,
     TResponse: 'static + Send + Sync,
 {
-    let (sender, receiver) = channel::<(Sender<TResponse>, TRequest)>();
+    let (sender, receiver) = channel::<(ChannelSender<TResponse>, TRequest)>();
     let (stop_sender, stop_receiver) = channel::<()>();
 
     let handle = std::thread::spawn(move || loop {

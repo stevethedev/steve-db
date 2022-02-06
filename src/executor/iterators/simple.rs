@@ -15,7 +15,7 @@ pub struct SimpleRecordIterator {
 
 impl From<SimpleRecordIterator> for UniversalRecordIterator {
     fn from(value: SimpleRecordIterator) -> Self {
-        UniversalRecordIterator::Simple(value)
+        Self::Simple(value)
     }
 }
 

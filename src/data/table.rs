@@ -128,8 +128,7 @@ impl serdes::Serializable for Table {
     }
 
     fn serialize(&self) -> Vec<u8> {
-        let mut buffer = serdes::create_buffer(self.serialize_len());
-        (0..buffer.len()).for_each(|i| buffer[i] = i as u8);
+        let mut buffer = vec![0u8; self.serialize_len()];
         self.serialize_into(&mut buffer).unwrap();
         buffer
     }
@@ -183,8 +182,8 @@ mod tests {
     #[test]
     fn test_serdes() {
         let md = Table {
-            created_at: 0xDEADBEEF,
-            updated_at: 0xDEADBEEF00000000,
+            created_at: 0xDEAD_BEEF,
+            updated_at: 0xDEAD_BEEF_0000_0000,
             primary_key: vec![0],
             fields: vec![
                 Field::create(String::from("fieldname"), DataType::Integer),

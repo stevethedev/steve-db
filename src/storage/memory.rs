@@ -4,7 +4,7 @@ use crate::data::{Database, Permission, PrimaryKey, Role};
 use crate::index::{Index, SerialIndex};
 use crate::serdes::{Deserializable, Serializable};
 use crate::storage::types::{
-    DatabaseManager, PermissionManager, RecordManager, RoleManager, StorageManager,
+    DatabaseManager, Manager, PermissionManager, RecordManager, RoleManager,
 };
 use crate::storage::Error;
 use std::collections::HashMap;
@@ -33,8 +33,7 @@ impl Default for MemoryManager {
 
         let mut bytes = 1u128.serialize();
         bytes.append(&mut role_mgr.serialize());
-        db.write_pseudo_file("<root>/role", bytes)
-            .expect("Write the role index");
+        db.write_pseudo_file("<root>/role", bytes);
 
         // Initialize the database index.
         db.save_db_mgr(db.get_db_mgr())
@@ -50,65 +49,63 @@ impl Default for MemoryManager {
 }
 
 impl MemoryManager {
-    fn open_pseudo_file(&self, filename: String) -> Result<Vec<u8>> {
+    fn open_pseudo_file(&self, filename: &str) -> Result<Vec<u8>> {
         self.storage
-            .get(&filename)
+            .get(filename)
             .ok_or_else(|| Error::Read(format!("Could not read file {}", filename)))
-            .map(|data| data.to_vec())
+            .map(std::clone::Clone::clone)
     }
 
-    fn write_pseudo_file(&mut self, filename: &str, value: Vec<u8>) -> Result<()> {
+    fn write_pseudo_file(&mut self, filename: &str, value: Vec<u8>) {
         self.storage.remove(filename);
         self.storage.insert(filename.to_string(), value);
-        Ok(())
     }
 
-    fn delete_pseudo_file(&mut self, filename: &str) -> Result<()> {
+    fn delete_pseudo_file(&mut self, filename: &str) {
         self.storage.remove(filename);
-        Ok(())
     }
 }
 
-impl StorageManager for MemoryManager {}
+impl Manager for MemoryManager {}
 
 impl PermissionManager for MemoryManager {
     type PermissionIndex = SerialIndex<u128, Permission>;
 
     /// Retrieve the permission struct that governs CRUD operations on roles.
     fn get_role_permissions(&self, role_id: u128) -> Result<Permission> {
-        let file = self.open_pseudo_file("<root>/r_perm".to_string())?;
+        let file = self.open_pseudo_file("<root>/r_perm")?;
         let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
         Ok(index.get(&role_id).unwrap_or_default())
     }
 
     fn set_role_permissions(&mut self, role_id: u128, permission: Permission) -> Result<()> {
         let filename = "<root>/r_perm".to_string();
-        let file = self.open_pseudo_file(filename.clone()).unwrap_or_default();
+        let file = self.open_pseudo_file(&filename).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
         index.set(role_id, permission);
-        self.write_pseudo_file(&filename, index.serialize())
+        self.write_pseudo_file(&filename, index.serialize());
+        Ok(())
     }
 
     /// Retrieve the permission struct that governs CRUD operations on databases.
     fn get_global_db_permissions(&self, role_id: u128) -> Result<Permission> {
-        let file = self
-            .open_pseudo_file("<root>/d_perm".to_string())
-            .unwrap_or_default();
+        let file = self.open_pseudo_file("<root>/d_perm").unwrap_or_default();
         let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
         Ok(index.get(&role_id).unwrap_or_default())
     }
 
     fn set_global_db_permissions(&mut self, role_id: u128, permission: Permission) -> Result<()> {
-        let filename = "<root>/d_perm".to_string();
-        let file = self.open_pseudo_file(filename.clone()).unwrap_or_default();
+        let filename = "<root>/d_perm";
+        let file = self.open_pseudo_file(filename).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
         index.set(role_id, permission);
-        self.write_pseudo_file(&filename, index.serialize())
+        self.write_pseudo_file(filename, index.serialize());
+        Ok(())
     }
 
     fn get_db_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission> {
         let file = self
-            .open_pseudo_file(format!("<root>/{}/d_perm", database_id))
+            .open_pseudo_file(&format!("<root>/{}/d_perm", database_id))
             .unwrap_or_default();
         let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
         Ok(index.get(&role_id).unwrap_or_default())
@@ -121,17 +118,16 @@ impl PermissionManager for MemoryManager {
         permission: Permission,
     ) -> Result<()> {
         let filename = format!("<root>/{}/d_perm", database_id);
-        let file = self.open_pseudo_file(filename.clone()).unwrap_or_default();
+        let file = self.open_pseudo_file(&filename).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
         index.set(role_id, permission);
-        self.write_pseudo_file(&filename, index.serialize())
+        self.write_pseudo_file(&filename, index.serialize());
+        Ok(())
     }
 
     /// Retrieve the permission struct that governs CRUD operations on all tables.
     fn get_global_table_permissions(&self, role_id: u128) -> Result<Permission> {
-        let file = self
-            .open_pseudo_file("<root>/t_perm".to_string())
-            .unwrap_or_default();
+        let file = self.open_pseudo_file("<root>/t_perm").unwrap_or_default();
         let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
         Ok(index.get(&role_id).unwrap_or_default())
     }
@@ -141,17 +137,18 @@ impl PermissionManager for MemoryManager {
         role_id: u128,
         permission: Permission,
     ) -> Result<()> {
-        let filename = "<root>/t_perm".to_string();
-        let file = self.open_pseudo_file(filename.clone()).unwrap_or_default();
+        let filename = "<root>/t_perm";
+        let file = self.open_pseudo_file(filename).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
         index.set(role_id, permission);
-        self.write_pseudo_file(&filename, index.serialize())
+        self.write_pseudo_file(filename, index.serialize());
+        Ok(())
     }
 
     /// Retrieve the permission struct that governs CRUD operations on tables within the given database.
     fn get_db_table_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission> {
         let file = self
-            .open_pseudo_file(format!("<root>/{}/t_perm", database_id))
+            .open_pseudo_file(&format!("<root>/{}/t_perm", database_id))
             .unwrap_or_default();
         let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
         Ok(index.get(&role_id).unwrap_or_default())
@@ -164,17 +161,16 @@ impl PermissionManager for MemoryManager {
         permission: Permission,
     ) -> Result<()> {
         let filename = format!("<root>/{}/t_perm", database_id);
-        let file = self.open_pseudo_file(filename.clone()).unwrap_or_default();
+        let file = self.open_pseudo_file(&filename).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
         index.set(role_id, permission);
-        self.write_pseudo_file(&filename, index.serialize())
+        self.write_pseudo_file(&filename, index.serialize());
+        Ok(())
     }
 
     /// Retrieve the permission struct that governs CRUD operations on all records.
     fn get_global_record_permissions(&self, role_id: u128) -> Result<Permission> {
-        let file = self
-            .open_pseudo_file("<root>/x_perm".to_string())
-            .unwrap_or_default();
+        let file = self.open_pseudo_file("<root>/x_perm").unwrap_or_default();
         let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
         Ok(index.get(&role_id).unwrap_or_default())
     }
@@ -184,17 +180,18 @@ impl PermissionManager for MemoryManager {
         role_id: u128,
         permission: Permission,
     ) -> Result<()> {
-        let filename = "<root>/x_perm".to_string();
-        let file = self.open_pseudo_file(filename.clone()).unwrap_or_default();
+        let filename = "<root>/x_perm";
+        let file = self.open_pseudo_file(filename).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
         index.set(role_id, permission);
-        self.write_pseudo_file(&filename, index.serialize())
+        self.write_pseudo_file(filename, index.serialize());
+        Ok(())
     }
 
     /// Retrieve the permission struct that governs CRUD operations on records within the given database.
     fn get_db_record_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission> {
         let file = self
-            .open_pseudo_file(format!("<root>/{}/x_perm", database_id))
+            .open_pseudo_file(&format!("<root>/{}/x_perm", database_id))
             .unwrap_or_default();
         let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
         Ok(index.get(&role_id).unwrap_or_default())
@@ -207,10 +204,11 @@ impl PermissionManager for MemoryManager {
         permission: Permission,
     ) -> Result<()> {
         let filename = format!("<root>/{}/x_perm", database_id);
-        let file = self.open_pseudo_file(filename.clone()).unwrap_or_default();
+        let file = self.open_pseudo_file(&filename).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
         index.set(role_id, permission);
-        self.write_pseudo_file(&filename, index.serialize())
+        self.write_pseudo_file(&filename, index.serialize());
+        Ok(())
     }
 
     fn get_db_table_record_permissions(
@@ -220,7 +218,7 @@ impl PermissionManager for MemoryManager {
         table_id: u128,
     ) -> Result<Permission> {
         let file = self
-            .open_pseudo_file(format!("<root>/{}/{}/x_perm", database_id, table_id))
+            .open_pseudo_file(&format!("<root>/{}/{}/x_perm", database_id, table_id))
             .unwrap_or_default();
         let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
         Ok(index.get(&role_id).unwrap_or_default())
@@ -234,10 +232,11 @@ impl PermissionManager for MemoryManager {
         permission: Permission,
     ) -> Result<()> {
         let filename = format!("<root>/{}/{}/x_perm", database_id, table_id);
-        let file = self.open_pseudo_file(filename.clone()).unwrap_or_default();
+        let file = self.open_pseudo_file(&filename).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
         index.set(role_id, permission);
-        self.write_pseudo_file(&filename, index.serialize())
+        self.write_pseudo_file(&filename, index.serialize());
+        Ok(())
     }
 
     fn get_local_table_permissions(
@@ -247,7 +246,7 @@ impl PermissionManager for MemoryManager {
         table_id: u128,
     ) -> Result<Permission> {
         let file = self
-            .open_pseudo_file(format!("<root>/{}/{}/t_perm", database_id, table_id))
+            .open_pseudo_file(&format!("<root>/{}/{}/t_perm", database_id, table_id))
             .unwrap_or_default();
         let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
         Ok(index.get(&role_id).unwrap_or_default())
@@ -261,10 +260,11 @@ impl PermissionManager for MemoryManager {
         permission: Permission,
     ) -> Result<()> {
         let filename = format!("<root>/{}/{}/t_perm", database_id, table_id);
-        let file = self.open_pseudo_file(filename.clone()).unwrap_or_default();
+        let file = self.open_pseudo_file(&filename).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
         index.set(role_id, permission);
-        self.write_pseudo_file(&filename, index.serialize())
+        self.write_pseudo_file(&filename, index.serialize());
+        Ok(())
     }
 }
 
@@ -273,7 +273,7 @@ impl RoleManager for MemoryManager {
     type RoleIndex = SerialIndex<u128, Vec<u8>>;
 
     fn generate_role_rid(&mut self) -> u128 {
-        let mut role_file = self.open_pseudo_file(String::from("<root>/role")).unwrap();
+        let mut role_file = self.open_pseudo_file("<root>/role").unwrap();
 
         let cid = u128::deserialize(&role_file).unwrap();
         (cid + 1).serialize_into(&mut role_file).ok();
@@ -283,17 +283,17 @@ impl RoleManager for MemoryManager {
 
     fn get_role_mgr(&self) -> Self::RoleIndex {
         let role_file = self
-            .open_pseudo_file(String::from("<root>/role"))
+            .open_pseudo_file("<root>/role")
             .expect("Role manager is missing");
 
         Self::RoleIndex::deserialize(&role_file[0u128.serialize_len()..]).unwrap()
     }
 
     fn save_role_mgr(&mut self, role_mgr: Self::RoleIndex) -> Result<()> {
-        let file = self.open_pseudo_file(String::from("<root>/role")).unwrap();
+        let file = self.open_pseudo_file("<root>/role").unwrap();
         let mut new_file = file[0..0u128.serialize_len()].to_vec();
         new_file.append(&mut role_mgr.serialize());
-        self.write_pseudo_file("<root>/role", new_file)?;
+        self.write_pseudo_file("<root>/role", new_file);
         Ok(())
     }
 }
@@ -314,9 +314,7 @@ impl DatabaseManager for MemoryManager {
     }
 
     fn get_db_mgr(&self) -> Self::DbIndex {
-        let db_file = self
-            .open_pseudo_file(String::from("<root>/index"))
-            .unwrap_or_default();
+        let db_file = self.open_pseudo_file("<root>/index").unwrap_or_default();
         Self::DbIndex::deserialize(&db_file).unwrap_or_else(|_| {
             let mut db_mgr = Self::DbIndex::default();
             db_mgr.set(DEFAULT_DB.to_string(), 0);
@@ -325,7 +323,7 @@ impl DatabaseManager for MemoryManager {
     }
 
     fn save_db_mgr(&mut self, db_mgr: Self::DbIndex) -> Result<()> {
-        self.write_pseudo_file("<root>/index", db_mgr.serialize())?;
+        self.write_pseudo_file("<root>/index", db_mgr.serialize());
         Ok(())
     }
 
@@ -334,7 +332,7 @@ impl DatabaseManager for MemoryManager {
         let mut db_mgr = self.get_db_mgr();
         db_mgr.set(database.to_string(), db_id);
         self.save_db_mgr(db_mgr)?;
-        self.write_pseudo_file(&format!("<root>/{}/meta", db_id), buffer)?;
+        self.write_pseudo_file(&format!("<root>/{}/meta", db_id), buffer);
         Ok(())
     }
 
@@ -359,7 +357,7 @@ impl DatabaseManager for MemoryManager {
         let db_id = self
             .get_database_id(database)
             .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
-        self.open_pseudo_file(format!("<root>/{}/meta", db_id))
+        self.open_pseudo_file(&format!("<root>/{}/meta", db_id))
     }
 
     fn list_database_names(&mut self) -> Result<Vec<String>> {
@@ -408,7 +406,7 @@ impl TableManager for MemoryManager {
             .get_database_id(database)
             .ok_or_else(|| Error::Index(format!("Could not get database {}", database)))?;
         let table_file = self
-            .open_pseudo_file(format!("<root>/{}/index", database_id))
+            .open_pseudo_file(&format!("<root>/{}/index", database_id))
             .unwrap_or_default();
         Ok(Self::TableIndex::deserialize(&table_file).unwrap_or_default())
     }
@@ -420,7 +418,7 @@ impl TableManager for MemoryManager {
         self.write_pseudo_file(
             &format!("<root>/{}/index", database_id),
             table_mgr.serialize(),
-        )?;
+        );
         Ok(())
     }
 
@@ -437,7 +435,7 @@ impl TableManager for MemoryManager {
             .get_table_id(database, table)
             .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
         // .unwrap_or_else(|| self.generate_table_id(database).expect("Generated"));
-        self.write_pseudo_file(&format!("<root>/{}/{}/meta", db_id, table_id), buffer)?;
+        self.write_pseudo_file(&format!("<root>/{}/{}/meta", db_id, table_id), buffer);
         Ok(())
     }
 
@@ -448,7 +446,7 @@ impl TableManager for MemoryManager {
         let table_id = self
             .get_table_id(database, table)
             .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
-        self.open_pseudo_file(format!("<root>/{}/{}/meta", db_id, table_id))
+        self.open_pseudo_file(&format!("<root>/{}/{}/meta", db_id, table_id))
     }
 
     fn list_table_names(&mut self, database: &str) -> Result<Vec<String>> {
@@ -465,9 +463,9 @@ impl TableManager for MemoryManager {
             .get_table_id(database, table)
             .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
 
-        self.delete_pseudo_file(&format!("<root>/{}/{}/index", db_id, table_id))?;
-        self.delete_pseudo_file(&format!("<root>/{}/{}/data", db_id, table_id))?;
-        self.delete_pseudo_file(&format!("<root>/{}/{}/meta", db_id, table_id))?;
+        self.delete_pseudo_file(&format!("<root>/{}/{}/index", db_id, table_id));
+        self.delete_pseudo_file(&format!("<root>/{}/{}/data", db_id, table_id));
+        self.delete_pseudo_file(&format!("<root>/{}/{}/meta", db_id, table_id));
 
         Ok(())
     }
@@ -506,7 +504,7 @@ impl MemoryManager {
         })?;
 
         let filename = format!("<root>/{}/{}/data", db_id, table_id);
-        let file = self.open_pseudo_file(filename.clone())?;
+        let file = self.open_pseudo_file(&filename)?;
 
         match file.get(read_location..read_location + read_len) {
             Some(value) => Ok(Some(value.to_vec())),
@@ -534,7 +532,7 @@ impl RecordManager for MemoryManager {
         };
 
         let index_file = self
-            .open_pseudo_file(format!("<root>/{}/{}/index", db_id, table_id))
+            .open_pseudo_file(&format!("<root>/{}/{}/index", db_id, table_id))
             .unwrap_or_default();
         SerialIndex::deserialize(&index_file).unwrap_or_else(|_| Self::IndexManager::default())
     }
@@ -555,7 +553,7 @@ impl RecordManager for MemoryManager {
         self.write_pseudo_file(
             &format!("<root>/{}/{}/index", db_id, table_id),
             index_mgr.serialize(),
-        )?;
+        );
         Ok(())
     }
 
@@ -606,7 +604,7 @@ impl RecordManager for MemoryManager {
         // File format:
         // [u8; 16] stores the current index count, followed by all of the records in serial
         // without any delimiters.
-        let mut file = self.open_pseudo_file(filename.clone()).unwrap_or_default();
+        let mut file = self.open_pseudo_file(&filename).unwrap_or_default();
         let mut buffer = buffer;
 
         if file.is_empty() {
@@ -628,7 +626,7 @@ impl RecordManager for MemoryManager {
         let insert_location = file.len();
         let insert_size = buffer.len();
         file.append(&mut buffer);
-        self.write_pseudo_file(&filename, file)?;
+        self.write_pseudo_file(&filename, file);
 
         // The counter is used as an index, here
         let mut index_mgr = self.get_index_mgr(database, table);
@@ -713,7 +711,7 @@ impl RecordManager for MemoryManager {
         // File format:
         // [u8; 16] stores the current index count, followed by all of the records in serial
         // without any delimiters.
-        let mut file = self.open_pseudo_file(filename.clone()).unwrap_or_default();
+        let mut file = self.open_pseudo_file(&filename).unwrap_or_default();
         let mut buffer = buffer;
 
         // The location where the record starts
@@ -721,7 +719,7 @@ impl RecordManager for MemoryManager {
         let insert_size = buffer.len();
         file.append(&mut buffer);
 
-        self.write_pseudo_file(&filename, file)?;
+        self.write_pseudo_file(&filename, file);
 
         // The counter is used as an index, here
         let mut index_mgr = self.get_index_mgr(database, table);

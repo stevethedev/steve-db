@@ -133,6 +133,6 @@ mod tests {
                 (None, vec![DataValue::Integer(3)]),
                 (None, vec![DataValue::Integer(9)]),
             ]
-        )
+        );
     }
 }

@@ -1,4 +1,4 @@
-use crate::serdes::{buffer::get_buffer_mut, create_buffer, BufBuilder, Error};
+use crate::serdes::{buffer::get_buffer_mut, BufBuilder, Error};
 
 /// Interface allows for more generic function signatures.
 pub trait Serializable: Sized {
@@ -100,7 +100,7 @@ where
     }
 
     fn serialize(&self) -> Vec<u8> {
-        let mut buffer = create_buffer(self.serialize_len());
+        let mut buffer = vec![0u8; self.serialize_len()];
         self.serialize_into(&mut buffer)
             .expect("Buffer should be exactly the right size");
         buffer
@@ -136,7 +136,7 @@ where
     }
 
     fn serialize(&self) -> Vec<u8> {
-        let mut buffer = create_buffer(self.serialize_len());
+        let mut buffer = vec![0u8; self.serialize_len()];
         self.serialize_into(&mut buffer)
             .expect("Buffer should be exactly the right size");
 
@@ -212,7 +212,7 @@ where
     }
 
     fn serialize(&self) -> Vec<u8> {
-        let mut buffer = create_buffer(self.serialize_len());
+        let mut buffer = vec![0u8; self.serialize_len()];
         self.serialize_into(&mut buffer)
             .expect("Buffer should be exactly the right size");
         buffer
@@ -267,7 +267,7 @@ mod tests {
 
     #[test]
     fn serialize_u32() {
-        const INITIAL: u32 = 0xDEADBEEF;
+        const INITIAL: u32 = 0xDEAD_BEEF;
         let serialized = INITIAL.serialize();
 
         assert_eq!(serialized, vec![0xEF, 0xBE, 0xAD, 0xDE]);
@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn serialize_i32() {
-        const INITIAL: i32 = 0x0000BEEF;
+        const INITIAL: i32 = 0x0000_BEEF;
         let serialized = INITIAL.serialize();
 
         assert_eq!(serialized, vec![0xEF, 0xBE, 0x00, 0x00]);
@@ -283,7 +283,7 @@ mod tests {
 
     #[test]
     fn serialize_usize() {
-        const INITIAL: usize = 0xDEADBEEF;
+        const INITIAL: usize = 0xDEAD_BEEF;
         let serialized = INITIAL.serialize();
 
         assert_eq!(
@@ -294,7 +294,7 @@ mod tests {
 
     #[test]
     fn serialize_isize() {
-        const INITIAL: isize = 0xDEADBEEF;
+        const INITIAL: isize = 0xDEAD_BEEF;
         let serialized = INITIAL.serialize();
 
         assert_eq!(
@@ -305,7 +305,7 @@ mod tests {
 
     #[test]
     fn serialize_vec_u32() {
-        let initial: Vec<u32> = vec![0xDEADBEEF, 0xBEEFDEAD, 0x12345678];
+        let initial: Vec<u32> = vec![0xDEAD_BEEF, 0xBEEF_DEAD, 0x1234_5678];
         let serialized = initial.serialize();
 
         assert_eq!(
@@ -333,7 +333,7 @@ mod tests {
 
     #[test]
     fn serialize_fixed_array_u32() {
-        const INITIAL: [u32; 3] = [0xDEADBEEF, 0xBEEFDEAD, 0x12345678];
+        const INITIAL: [u32; 3] = [0xDEAD_BEEF, 0xBEEF_DEAD, 0x1234_5678];
         let serialized = INITIAL.serialize();
 
         assert_eq!(

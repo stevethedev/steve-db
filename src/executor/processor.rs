@@ -11,7 +11,7 @@ pub struct Processor {
 // TODO: Support registers, so values can be move not into the stack.
 impl Processor {
     /// Create a new processor.
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
             stack: vec![],
             acc: None,

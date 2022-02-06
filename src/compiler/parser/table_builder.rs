@@ -13,7 +13,7 @@ pub struct Builder {
 }
 
 impl Builder {
-    pub fn start() -> Self {
+    pub const fn start() -> Self {
         Self {
             fields: vec![],
             primary_key: None,

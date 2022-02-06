@@ -1,5 +1,5 @@
 use crate::data::{DataType, DataValue, QueryField};
-use crate::serdes::{create_buffer, BufBuilder, BufReader, Deserializable, Error, Serializable};
+use crate::serdes::{BufBuilder, BufReader, Deserializable, Error, Serializable};
 
 pub fn serialize_field_values(fields: &[Field], values: &[DataValue]) -> Option<Vec<u8>> {
     if fields.len() != values.len() {
@@ -55,7 +55,7 @@ pub struct Field {
 }
 
 impl Field {
-    pub fn create(name: String, data_type: DataType) -> Self {
+    pub const fn create(name: String, data_type: DataType) -> Self {
         Self { name, data_type }
     }
 }
@@ -69,7 +69,7 @@ impl Field {
         self.name = name;
     }
 
-    pub fn data_type(&self) -> DataType {
+    pub const fn data_type(&self) -> DataType {
         self.data_type
     }
 
@@ -84,7 +84,7 @@ impl Serializable for Field {
     }
 
     fn serialize(&self) -> Vec<u8> {
-        let mut buffer = create_buffer(self.serialize_len());
+        let mut buffer = vec![0u8; self.serialize_len()];
         self.serialize_into(&mut buffer).unwrap();
         buffer
     }

@@ -21,17 +21,9 @@ pub use self::command::{
     TableAlteration,
 };
 use self::{
-    alter_table::parse_alter_table,
-    create_database::parse_create_database,
-    create_role::parse_create_role,
-    create_table::parse_create_table,
-    delete_from::parse_delete,
     error::{Error, Result},
-    grant::parse_grant,
     insert_into::parse_insert,
     parse_alter_role::parse_alter_role,
-    select_from::parse_select,
-    update_table::parse_update,
     util::{expect_token, next_token},
 };
 use crate::compiler::parser::grant::parse_revoke;
@@ -66,11 +58,11 @@ where
             Reserved::Drop => parse_drop(tokens),
             Reserved::Show => parse_show(tokens),
             Reserved::Insert => parse_insert(tokens),
-            Reserved::Select => parse_select(tokens),
-            Reserved::Update => parse_update(tokens),
-            Reserved::Delete => parse_delete(tokens),
+            Reserved::Select => select_from::parse(tokens),
+            Reserved::Update => update_table::parse(tokens),
+            Reserved::Delete => delete_from::parse(tokens),
             Reserved::Alter => parse_alter(tokens),
-            Reserved::Grant => parse_grant(tokens),
+            Reserved::Grant => grant::parse(tokens),
             Reserved::Revoke => parse_revoke(tokens),
             token => {
                 return Err(Error::InvalidToken(format!(
@@ -93,9 +85,9 @@ where
     T: Iterator<Item = Token>,
 {
     match next_token(tokens)? {
-        Token::Reserved(Reserved::Database) => parse_create_database(tokens),
-        Token::Reserved(Reserved::Role) => parse_create_role(tokens),
-        Token::Reserved(Reserved::Table) => parse_create_table(tokens),
+        Token::Reserved(Reserved::Database) => create_database::parse(tokens),
+        Token::Reserved(Reserved::Role) => create_role::parse(tokens),
+        Token::Reserved(Reserved::Table) => create_table::parse(tokens),
         token => Err(Error::InvalidToken(format!(
             "expected a DATABASE, ROLE, or TABLE, but found {:?}",
             token
@@ -143,7 +135,7 @@ where
             )))
         }
     };
-    expect_token(tokens, Token::Semicolon)?;
+    expect_token(tokens, &Token::Semicolon)?;
     Ok(command)
 }
 
@@ -173,7 +165,7 @@ where
         }
     };
 
-    expect_token(tokens, Token::Semicolon)?;
+    expect_token(tokens, &Token::Semicolon)?;
 
     Ok(command)
 }
@@ -184,7 +176,7 @@ where
 {
     match expect_reserved_token(tokens)? {
         Reserved::Database => unimplemented!(),
-        Reserved::Table => parse_alter_table(tokens),
+        Reserved::Table => alter_table::parse(tokens),
         Reserved::Role => parse_alter_role(tokens),
         _ => {
             return Err(Error::InvalidToken(format!(
@@ -220,7 +212,7 @@ mod tests {
 
         let actual = parse(tokens);
 
-        assert_eq!(actual, Ok(vec![expected]))
+        assert_eq!(actual, Ok(vec![expected]));
     }
 
     #[test]
@@ -240,7 +232,7 @@ mod tests {
 
         let actual = parse(tokens);
 
-        assert_eq!(actual, Ok(vec![expected]))
+        assert_eq!(actual, Ok(vec![expected]));
     }
 
     #[test]
@@ -257,7 +249,7 @@ mod tests {
 
         let actual = parse(tokens);
 
-        assert_eq!(actual, Ok(vec![expected]))
+        assert_eq!(actual, Ok(vec![expected]));
     }
 
     #[test]
@@ -276,7 +268,7 @@ mod tests {
 
         let actual = parse(tokens);
 
-        assert_eq!(actual, Ok(vec![expected]))
+        assert_eq!(actual, Ok(vec![expected]));
     }
 
     #[test]
@@ -301,7 +293,7 @@ mod tests {
         });
         let actual = parse(tokens);
 
-        assert_eq!(actual, Ok(vec![expected]))
+        assert_eq!(actual, Ok(vec![expected]));
     }
 
     #[test]
@@ -326,7 +318,7 @@ mod tests {
         });
         let actual = parse(tokens);
 
-        assert_eq!(actual, Ok(vec![expected]))
+        assert_eq!(actual, Ok(vec![expected]));
     }
 
     #[test]
@@ -360,7 +352,7 @@ mod tests {
         });
         let actual = parse(tokens);
 
-        assert_eq!(actual, Ok(vec![expected]))
+        assert_eq!(actual, Ok(vec![expected]));
     }
 
     #[test]
@@ -399,6 +391,6 @@ mod tests {
         });
         let actual = parse(tokens);
 
-        assert_eq!(actual, Ok(vec![expected]))
+        assert_eq!(actual, Ok(vec![expected]));
     }
 }

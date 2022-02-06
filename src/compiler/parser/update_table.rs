@@ -8,7 +8,7 @@ use crate::compiler::Command;
 use crate::data::{DataValue, Identifier};
 use std::iter::Peekable;
 
-pub fn parse_update<T>(tokens: &mut Peekable<T>) -> Result<Command>
+pub fn parse<T>(tokens: &mut Peekable<T>) -> Result<Command>
 where
     T: Iterator<Item = Token>,
 {
@@ -17,30 +17,30 @@ where
         Identifier::Compound(database, table) => (Some(database), table),
     };
 
-    expect_token(tokens, Reserved::Set.into())?;
+    expect_token(tokens, &Reserved::Set.into())?;
 
     let mut columns = vec![];
     let mut values = vec![];
     loop {
         columns.push(expect_simple_identifier(tokens, "column name")?);
-        expect_token(tokens, Token::Equal)?;
+        expect_token(tokens, &Token::Equal)?;
         values.push(match expect_literal(tokens, "column value")? {
             Literal::String(str) => DataValue::String(str),
             Literal::Integer(int) => DataValue::Integer(int),
         });
 
-        if !take_if_token(tokens, Token::Comma) {
+        if !take_if_token(tokens, &Token::Comma) {
             break;
         }
     }
 
-    let filter = if take_if_token(tokens, Token::Reserved(Reserved::Where)) {
+    let filter = if take_if_token(tokens, &Token::Reserved(Reserved::Where)) {
         Some(parse_expression(tokens)?)
     } else {
         None
     };
 
-    expect_token(tokens, Token::Semicolon)?;
+    expect_token(tokens, &Token::Semicolon)?;
 
     let num_cols = columns.len();
     for i in 0..num_cols {

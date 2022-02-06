@@ -56,7 +56,7 @@ impl Deserializable for bool {
 impl Deserializable for usize {
     fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
         let num = u64::deserialize(buffer)?;
-        usize::try_from(num).map_err(|_| Error::Conversion)
+        Self::try_from(num).map_err(|_| Error::Conversion)
     }
 
     fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
@@ -68,7 +68,7 @@ impl Deserializable for usize {
 impl Deserializable for isize {
     fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
         let num = i64::deserialize(buffer)?;
-        isize::try_from(num).map_err(|_| Error::Conversion)
+        Self::try_from(num).map_err(|_| Error::Conversion)
     }
 
     fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
@@ -131,7 +131,7 @@ where
 /// the string's buffer.
 impl Deserializable for String {
     fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
-        String::from_utf8(Vec::<u8>::deserialize(buffer)?).map_err(|_| Error::InvalidData)
+        Self::from_utf8(Vec::<u8>::deserialize(buffer)?).map_err(|_| Error::InvalidData)
     }
 }
 
@@ -176,7 +176,7 @@ mod tests {
     #[test]
     fn deserialize_u32() {
         let deserialized = u32::deserialize(&[0xEF, 0xBE, 0xAD, 0xDE]);
-        assert_eq!(deserialized, Ok(0xDEADBEEF));
+        assert_eq!(deserialized, Ok(0xDEAD_BEEF));
     }
 
     #[test]
@@ -188,13 +188,13 @@ mod tests {
     #[test]
     fn deserialize_usize() {
         let deserialized = usize::deserialize(&[0xEF, 0xBE, 0xAD, 0xDE, 0x00, 0x00, 0x00, 0x00]);
-        assert_eq!(deserialized, Ok(0xDEADBEEF));
+        assert_eq!(deserialized, Ok(0xDEAD_BEEF));
     }
 
     #[test]
     fn deserialize_isize() {
         let deserialized = usize::deserialize(&[0xEF, 0xBE, 0xAD, 0xDE, 0x00, 0x00, 0x00, 0x00]);
-        assert_eq!(deserialized, Ok(0xDEADBEEF));
+        assert_eq!(deserialized, Ok(0xDEAD_BEEF));
     }
 
     #[test]
@@ -208,7 +208,7 @@ mod tests {
 
         assert_eq!(
             deserialized,
-            Ok(vec![0xDEADBEEFu32, 0xBEEFDEADu32, 0x12345678u32,])
+            Ok(vec![0xDEAD_BEEF_u32, 0xBEEF_DEAD_u32, 0x1234_5678_u32,])
         );
     }
 
@@ -229,6 +229,9 @@ mod tests {
             0x78, 0x56, 0x34, 0x12, // Third element
         ]);
 
-        assert_eq!(deserialized, Ok([0xDEADBEEFu32, 0xBEEFDEAD, 0x12345678]));
+        assert_eq!(
+            deserialized,
+            Ok([0xDEAD_BEEF_u32, 0xBEEF_DEAD, 0x1234_5678])
+        );
     }
 }

@@ -1,5 +1,5 @@
 use crate::data::{DataType, DataValue, Identifier, PrimaryKey, QueryField, Record};
-use crate::serdes::{create_buffer, BufBuilder, BufReader, Deserializable, Error, Serializable};
+use crate::serdes::{BufBuilder, BufReader, Deserializable, Error, Serializable};
 
 /// Represents a user within the database.
 #[derive(Clone, Debug, PartialEq)]
@@ -48,7 +48,7 @@ impl Role {
         self.password = password;
     }
 
-    pub fn is_superuser(&self) -> bool {
+    pub const fn is_superuser(&self) -> bool {
         self.is_superuser
     }
 
@@ -101,7 +101,7 @@ impl Serializable for Role {
     }
 
     fn serialize(&self) -> Vec<u8> {
-        let mut buffer = create_buffer(self.serialize_len());
+        let mut buffer = vec![0u8; self.serialize_len()];
         self.serialize_into(&mut buffer)
             .expect("The buffer is exactly the right size.");
         buffer

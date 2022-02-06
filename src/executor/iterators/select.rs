@@ -12,14 +12,11 @@ pub struct SelectRecordIterator {
 }
 
 impl SelectRecordIterator {
-    pub fn create(
-        target: impl Into<UniversalRecordIterator>,
-        expression: Expression,
-    ) -> Option<Self> {
-        Some(Self {
+    pub fn create(target: impl Into<UniversalRecordIterator>, expression: Expression) -> Self {
+        Self {
             target: Box::new(target.into()),
             expression,
-        })
+        }
     }
 }
 
@@ -52,7 +49,7 @@ impl RecordIterator for SelectRecordIterator {
     }
 
     fn restart(&mut self) {
-        self.target.restart()
+        self.target.restart();
     }
 }
 
@@ -82,8 +79,7 @@ mod tests {
                 Operand::Identifier(Identifier::Simple("same_field".to_string())),
                 Operand::DataValue(DataValue::Integer(2)),
             )),
-        )
-        .expect("Intersect should join");
+        );
 
         let result = select.collect::<Vec<_>>();
 

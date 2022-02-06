@@ -11,12 +11,12 @@ where
     tokens.next().ok_or(Error::Incomplete)
 }
 
-pub fn expect_token<T>(tokens: &mut Peekable<T>, token: Token) -> Result<Token>
+pub fn expect_token<T>(tokens: &mut Peekable<T>, token: &Token) -> Result<Token>
 where
     T: Iterator<Item = Token>,
 {
     let next = next_token(tokens)?;
-    if token == next {
+    if token == &next {
         Ok(next)
     } else {
         Err(Error::InvalidToken(format!(
@@ -39,11 +39,11 @@ where
     }
 }
 
-pub fn take_if_token<T>(tokens: &mut Peekable<T>, token: Token) -> bool
+pub fn take_if_token<T>(tokens: &mut Peekable<T>, token: &Token) -> bool
 where
     T: Iterator<Item = Token>,
 {
-    tokens.next_if(|next| &token == next).is_some()
+    tokens.next_if(|next| token == next).is_some()
 }
 
 pub fn expect_identifier<T>(tokens: &mut Peekable<T>, desc: &str) -> Result<Identifier>
@@ -65,7 +65,7 @@ where
 {
     match expect_identifier(tokens, desc)? {
         Identifier::Simple(str) => Ok(str),
-        found => Err(Error::InvalidToken(format!(
+        found @ Identifier::Compound(..) => Err(Error::InvalidToken(format!(
             "Expected {}, but found {:?}",
             desc, found
         ))),
@@ -91,7 +91,7 @@ where
 {
     match expect_literal(tokens, desc)? {
         Literal::String(string) => Ok(string),
-        found => Err(Error::InvalidToken(format!(
+        found @ Literal::Integer(_) => Err(Error::InvalidToken(format!(
             "Expected {}, but found {:?}",
             desc, found
         ))),
@@ -104,8 +104,8 @@ where
 {
     match expect_literal(tokens, desc)? {
         Literal::Integer(int) => Ok(int),
-        found => Err(Error::InvalidToken(format!(
-            "Expected {}, but found {:?}",
+        found @ Literal::String(_) => Err(Error::InvalidToken(format!(
+            "Expected {}, but found {}",
             desc, found
         ))),
     }

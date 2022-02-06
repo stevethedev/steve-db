@@ -53,9 +53,9 @@ fn flatten_result<T>(result: Result<Result<T, StorageError>, RecvError>) -> Resu
 pub type Response = (Vec<Field>, Vec<Record>);
 
 pub fn run(
-    storage: StorageWorkerSender,
-    user: String,
-    database: String,
+    storage: &StorageWorkerSender,
+    user: &str,
+    database: &str,
     instructions: Vec<Instruction>,
 ) -> Result<Option<Response>, Error> {
     macro_rules! load_perms {
@@ -73,7 +73,7 @@ pub fn run(
         };
     }
 
-    let mut perm_cache = PermissionCache::new(storage.clone(), user.clone());
+    let mut perm_cache = PermissionCache::new(storage.clone(), user.to_string());
 
     let mut proc = Processor::new();
 
@@ -236,7 +236,7 @@ pub fn run(
                 table,
                 permission,
             } => {
-                let database = db_opt.unwrap_or_else(|| database.clone());
+                let database = db_opt.unwrap_or_else(|| database.to_string());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .update());
@@ -263,7 +263,7 @@ pub fn run(
                 table,
                 permission,
             } => {
-                let database = db_opt.unwrap_or_else(|| database.clone());
+                let database = db_opt.unwrap_or_else(|| database.to_string());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .grant());
@@ -434,7 +434,7 @@ pub fn run(
                 table,
                 buffer,
             } => {
-                let database = db_name.unwrap_or_else(|| database.clone());
+                let database = db_name.unwrap_or_else(|| database.to_string());
                 ensure_perms!(perm_cache.get_db_table_permission(&database).create());
                 flatten_result(
                     storage
@@ -447,11 +447,11 @@ pub fn run(
                 )?;
             }
             Instruction::ShowTables => {
-                ensure_perms!(perm_cache.get_db_table_permission(&database).read());
+                ensure_perms!(perm_cache.get_db_table_permission(database).read());
                 let result = flatten_result(
                     storage
                         .send(StorageRequest::ReadTableNames {
-                            database: database.clone(),
+                            database: database.to_string(),
                         })
                         .recv(),
                 )?;
@@ -475,7 +475,7 @@ pub fn run(
                 database: db_name,
                 table,
             } => {
-                let database = db_name.unwrap_or_else(|| database.clone());
+                let database = db_name.unwrap_or_else(|| database.to_string());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .read());
@@ -504,7 +504,7 @@ pub fn run(
                 table,
                 name,
             } => {
-                let database = db_name.unwrap_or_else(|| database.clone());
+                let database = db_name.unwrap_or_else(|| database.to_string());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .update());
@@ -524,11 +524,11 @@ pub fn run(
                 field,
                 to,
             } => {
-                let database = db_name.unwrap_or_else(|| database.clone());
+                let database = db_name.unwrap_or_else(|| database.to_string());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .update());
-                let mut table_md = retrieve_metadata(&storage, database.clone(), table.clone())?;
+                let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
                 let target = table_md
                     .fields_mut()
                     .iter_mut()
@@ -553,7 +553,7 @@ pub fn run(
                 field,
                 metadata,
             } => {
-                let database = db_name.unwrap_or_else(|| database.clone());
+                let database = db_name.unwrap_or_else(|| database.to_string());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .update());
@@ -564,11 +564,11 @@ pub fn run(
                 table,
                 field,
             } => {
-                let database = db_name.unwrap_or_else(|| database.clone());
+                let database = db_name.unwrap_or_else(|| database.to_string());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .update());
-                let mut table_md = retrieve_metadata(&storage, database.clone(), table.clone())?;
+                let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
                 table_md.fields_mut().push(field);
                 flatten_result(
                     storage
@@ -585,11 +585,11 @@ pub fn run(
                 table,
                 pkey,
             } => {
-                let database = db_name.unwrap_or_else(|| database.clone());
+                let database = db_name.unwrap_or_else(|| database.to_string());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .update());
-                let mut table_md = retrieve_metadata(&storage, database.clone(), table.clone())?;
+                let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
 
                 if !table_md.primary_key().is_empty() && !pkey.is_empty() {
                     return Err(Error::Runtime(format!(
@@ -666,7 +666,7 @@ pub fn run(
                 table,
                 column,
             } => {
-                let database = db_name.unwrap_or_else(|| database.clone());
+                let database = db_name.unwrap_or_else(|| database.to_string());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .update());
@@ -680,11 +680,11 @@ pub fn run(
                     .iter()
                     .filter_map(|field| {
                         if field.identifier()
-                            != &Identifier::Compound(table.clone(), column.clone())
+                            == &Identifier::Compound(table.clone(), column.clone())
                         {
-                            Some(field.clone())
-                        } else {
                             None
+                        } else {
+                            Some(field.clone())
                         }
                     })
                     .collect::<Vec<_>>();
@@ -697,7 +697,7 @@ pub fn run(
                         .collect(),
                 ));
 
-                let mut table_md = retrieve_metadata(&storage, database.clone(), table.clone())?;
+                let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
                 // Ensure the selected fields aren't part of the key.
                 if table_md.is_primary_key_column(&column) {
                     return Err(Error::Invalid(format!(
@@ -711,8 +711,7 @@ pub fn run(
                     .map(|query_field| {
                         Field::create(
                             match query_field.identifier() {
-                                Identifier::Simple(x) => x.clone(),
-                                Identifier::Compound(_, x) => x.clone(),
+                                Identifier::Simple(x) | Identifier::Compound(_, x) => x.clone(),
                             },
                             query_field.data_type(),
                         )
@@ -733,7 +732,7 @@ pub fn run(
                 database: db_name,
                 table,
             } => {
-                let database = db_name.unwrap_or_else(|| database.clone());
+                let database = db_name.unwrap_or_else(|| database.to_string());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .delete());
@@ -754,13 +753,13 @@ pub fn run(
                 database: db_name,
                 table,
             } => {
-                let database = db_name.unwrap_or_else(|| database.clone());
+                let database = db_name.unwrap_or_else(|| database.to_string());
                 let mut acc = None;
                 proc = proc.take(&mut acc);
                 let acc =
                     acc.ok_or_else(|| Error::Invalid("No accumulator on the stack".to_string()))?;
 
-                let metadata = retrieve_metadata(&storage, database.clone(), table.to_string())?;
+                let metadata = retrieve_metadata(storage, database.clone(), table.to_string())?;
                 let fields = metadata.fields();
 
                 acc.map(|(cursor, record)| {
@@ -777,29 +776,26 @@ pub fn run(
                 .map(|(cursor, pkey, buffer)| {
                     flatten_result(
                         storage
-                            .send(match cursor {
-                                Some(key) => {
-                                    ensure_perms!(perm_cache
-                                        .get_table_record_permission(&database, &table)
-                                        .update());
-                                    StorageRequest::UpdateRecord {
-                                        database: database.clone(),
-                                        table: table.clone(),
-                                        old_key: key,
-                                        new_key: pkey,
-                                        buffer,
-                                    }
+                            .send(if let Some(key) = cursor {
+                                ensure_perms!(perm_cache
+                                    .get_table_record_permission(&database, &table)
+                                    .update());
+                                StorageRequest::UpdateRecord {
+                                    database: database.clone(),
+                                    table: table.clone(),
+                                    old_key: key,
+                                    new_key: pkey,
+                                    buffer,
                                 }
-                                None => {
-                                    ensure_perms!(perm_cache
-                                        .get_table_record_permission(&database, &table)
-                                        .create());
-                                    StorageRequest::AddRecord {
-                                        database: database.clone(),
-                                        table: table.clone(),
-                                        pkey,
-                                        buffer,
-                                    }
+                            } else {
+                                ensure_perms!(perm_cache
+                                    .get_table_record_permission(&database, &table)
+                                    .create());
+                                StorageRequest::AddRecord {
+                                    database: database.clone(),
+                                    table: table.clone(),
+                                    pkey,
+                                    buffer,
                                 }
                             })
                             .recv(),
@@ -812,7 +808,7 @@ pub fn run(
                 database: db_name,
                 table,
             } => {
-                let database = db_name.unwrap_or_else(|| database.clone());
+                let database = db_name.unwrap_or_else(|| database.to_string());
                 ensure_perms!(perm_cache
                     .get_table_record_permission(&database, &table)
                     .read());
@@ -850,7 +846,7 @@ pub fn run(
                 database: db_name,
                 table,
             } => {
-                let database = db_name.unwrap_or_else(|| database.clone());
+                let database = db_name.unwrap_or_else(|| database.to_string());
                 ensure_perms!(perm_cache
                     .get_table_record_permission(&database, &table)
                     .delete());
@@ -876,8 +872,8 @@ pub fn run(
                 table,
                 values,
             } => {
-                let database = db_name.unwrap_or_else(|| database.clone());
-                let metadata = retrieve_metadata(&storage, database.clone(), table.clone())?;
+                let database = db_name.unwrap_or_else(|| database.to_string());
+                let metadata = retrieve_metadata(storage, database.clone(), table.clone())?;
                 let fields = to_query_fields!(metadata.fields(), table.clone());
                 proc = proc.put(SimpleRecordIterator::create(fields, vec![(None, values)]));
             }
@@ -921,7 +917,7 @@ pub fn run(
                 let mut target = None;
                 proc = proc.take(&mut target);
                 let select = target
-                    .and_then(|target| SelectRecordIterator::create(target, expression))
+                    .map(|target| SelectRecordIterator::create(target, expression))
                     .ok_or_else(|| {
                         Error::Runtime(String::from("Attempted to read from a nonexistent stack"))
                     })?;
@@ -1051,16 +1047,15 @@ pub fn run(
                 );
             }
             Instruction::Overwrite { fields, values } => {
-                let fields = fields.into_iter().map(Identifier::Simple).collect();
+                let fields = fields
+                    .into_iter()
+                    .map(Identifier::Simple)
+                    .collect::<Vec<_>>();
                 let mut acc = None;
                 proc = proc.take(&mut acc);
                 let acc =
                     acc.ok_or_else(|| Error::Invalid("No accumulator on the stack".to_string()))?;
-                proc = proc.put(
-                    OverwriteRecordIterator::create(acc, fields, values).ok_or_else(|| {
-                        Error::Runtime(String::from("Could not overwrite field values"))
-                    })?,
-                );
+                proc = proc.put(OverwriteRecordIterator::create(acc, &fields, &values));
             }
         }
     }
@@ -1142,7 +1137,7 @@ impl PermissionCache {
         }
     }
 
-    pub fn is_superuser(&self) -> bool {
+    pub const fn is_superuser(&self) -> bool {
         self.is_superuser
     }
 

@@ -42,13 +42,12 @@ impl Iterator for CartesianRecordIterator {
     type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
-        let (_, rhs) = match self.right.next() {
-            Some(value) => Some(value),
-            None => {
-                self.cur_lhs = self.left.next().map(|(_, x)| x);
-                self.right.restart();
-                self.right.next()
-            }
+        let (_, rhs) = if let Some(value) = self.right.next() {
+            Some(value)
+        } else {
+            self.cur_lhs = self.left.next().map(|(_, x)| x);
+            self.right.restart();
+            self.right.next()
         }?;
 
         let mut lhs = self.cur_lhs.clone()?;

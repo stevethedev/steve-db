@@ -2,6 +2,11 @@
 name = "steve-db"
 version = "0.1.0"
 edition = "2021"
+description = "Steven Jimenez's Database Management System"
+license = "MIT"
+repository = "https://bitbucket.org/stevenmjimenez/steve-db"
+keywords = ["dbms"]
+categories = ["database"]
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 

@@ -46,8 +46,8 @@ impl Iterator for AntijoinRecordIterator {
             self.right.restart();
             for (_, right) in self.right.by_ref() {
                 let records = {
-                    let mut records = left.to_vec();
-                    records.append(&mut right.to_vec());
+                    let mut records = left.clone();
+                    records.append(&mut right.clone());
                     records
                 };
                 if check_filters(&fields, &records, &self.expression) {

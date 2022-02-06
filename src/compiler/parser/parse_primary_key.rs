@@ -7,18 +7,18 @@ pub fn parse_primary_key<T>(tokens: &mut Peekable<T>) -> Result<Option<Vec<Strin
 where
     T: Iterator<Item = Token>,
 {
-    Ok(if take_if_token(tokens, Reserved::Primary.into()) {
-        expect_token(tokens, Reserved::Key.into())?;
-        expect_token(tokens, Token::LeftParen)?;
+    Ok(if take_if_token(tokens, &Reserved::Primary.into()) {
+        expect_token(tokens, &Reserved::Key.into())?;
+        expect_token(tokens, &Token::LeftParen)?;
         let mut keys = vec![];
         loop {
             let field_name = expect_simple_identifier(tokens, "column name")?;
             keys.push(field_name);
-            if !take_if_token(tokens, Token::Comma) {
+            if !take_if_token(tokens, &Token::Comma) {
                 break;
             }
         }
-        expect_token(tokens, Token::RightParen)?;
+        expect_token(tokens, &Token::RightParen)?;
         Some(keys)
     } else {
         None
