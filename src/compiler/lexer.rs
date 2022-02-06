@@ -152,11 +152,19 @@ impl From<Reserved> for Token {
     }
 }
 
+impl std::fmt::Display for Reserved {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", AsRef::<str>::as_ref(self))
+    }
+}
+
 impl TryFrom<&str> for Reserved {
     type Error = ();
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
         match value.to_lowercase().as_str() {
+            "and" => Ok(Self::And),
+            "or" => Ok(Self::Or),
             "create" => Ok(Self::Create),
             "alter" => Ok(Self::Alter),
             "drop" => Ok(Self::Drop),
@@ -214,6 +222,71 @@ impl TryFrom<&str> for Reserved {
             "updaterecord" => Ok(Self::UpdateRecord),
             "deleterecord" => Ok(Self::DeleteRecord),
             _ => Err(()),
+        }
+    }
+}
+
+impl AsRef<str> for Reserved {
+    fn as_ref(&self) -> &str {
+        match self {
+            Self::Create => "CREATE",
+            Self::Alter => "ALTER",
+            Self::Drop => "DROP",
+            Self::Rename => "RENAME",
+            Self::To => "TO",
+            Self::Databases => "DATABASES",
+            Self::Database => "DATABASE",
+            Self::Owner => "OWNER",
+            Self::Roles => "ROLES",
+            Self::Role => "ROLE",
+            Self::Password => "PASSWORD",
+            Self::Tables => "TABLES",
+            Self::Table => "TABLE",
+            Self::Primary => "PRIMARY",
+            Self::Key => "KEY",
+            Self::Add => "ADD",
+            Self::Column => "COLUMN",
+            Self::Integer => "INTEGER",
+            Self::Char => "CHAR",
+            Self::Insert => "INSERT",
+            Self::Into => "INTO",
+            Self::Values => "VALUES",
+            Self::Select => "SELECT",
+            Self::From => "FROM",
+            Self::Where => "WHERE",
+            Self::Join => "JOIN",
+            Self::On => "ON",
+            Self::Inner => "INNER",
+            Self::Left => "LEFT",
+            Self::Right => "RIGHT",
+            Self::Outer => "OUTER",
+            Self::Cross => "CROSS",
+            Self::Update => "UPDATE",
+            Self::Set => "SET",
+            Self::Delete => "DELETE",
+            Self::Show => "SHOW",
+            Self::Grant => "GRANT",
+            Self::Revoke => "REVOKE",
+            Self::All => "ALL",
+            Self::Superuser => "SUPERUSER",
+            Self::CreateDB => "CREATEDB",
+            Self::ReadDB => "READDB",
+            Self::UpdateDB => "UPDATEDB",
+            Self::DeleteDB => "DELETEDB",
+            Self::CreateRole => "CREATEROLE",
+            Self::ReadRole => "READROLE",
+            Self::UpdateRole => "UPDATEROLE",
+            Self::DeleteRole => "DELETEROLE",
+            Self::CreateTable => "CREATETABLE",
+            Self::ReadTable => "READTABLE",
+            Self::UpdateTable => "UPDATETABLE",
+            Self::DeleteTable => "DELETETABLE",
+            Self::CreateRecord => "CREATERECORD",
+            Self::ReadRecord => "READRECORD",
+            Self::UpdateRecord => "UPDATERECORD",
+            Self::DeleteRecord => "DELETERECORD",
+            Self::And => "AND",
+            Self::Or => "OR",
         }
     }
 }

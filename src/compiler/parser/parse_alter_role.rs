@@ -1,5 +1,6 @@
 use super::error::Result;
 use crate::compiler::parser::command::{Alterable, Command};
+use crate::compiler::parser::error::Error;
 use crate::compiler::parser::util::{
     expect_literal_string, expect_reserved_token, expect_simple_identifier, expect_token,
 };
@@ -16,7 +17,13 @@ where
     let alteration = match expect_reserved_token(tokens)? {
         Reserved::Rename => parse_rename(tokens)?,
         Reserved::Password => parse_password(tokens)?,
-        _ => unimplemented!(),
+        _ => {
+            return Err(Error::InvalidToken(format!(
+                "Expected token {} or {}",
+                Rserved::Rename,
+                Reserved::Password
+            )))
+        }
     };
 
     expect_token(tokens, Token::Semicolon)?;

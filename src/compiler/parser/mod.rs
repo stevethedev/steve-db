@@ -183,9 +183,17 @@ where
     T: Iterator<Item = Token>,
 {
     match expect_reserved_token(tokens)? {
+        Reserved::Database => unimplemented!(),
         Reserved::Table => parse_alter_table(tokens),
         Reserved::Role => parse_alter_role(tokens),
-        _ => unimplemented!(),
+        _ => {
+            return Err(Error::InvalidToken(format!(
+                "Expected {}, {}, or {}",
+                Reserved::Database,
+                Reserved::Table,
+                Reserved::Role
+            )))
+        }
     }
 }
 

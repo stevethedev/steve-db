@@ -376,7 +376,6 @@ impl DatabaseManager for MemoryManager {
         Ok(names)
     }
 
-    // TODO: Databases should contain their tables.
     fn drop_database(&mut self, database: &str) -> Result<()> {
         let mut db_mgr = self.get_db_mgr();
         db_mgr.delete(&database.to_string());
