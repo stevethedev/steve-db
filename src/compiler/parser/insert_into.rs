@@ -40,10 +40,14 @@ where
     expect_token(tokens, &Token::LeftParen)?;
     let mut values = vec![];
     loop {
-        values.push(match expect_literal(tokens, "an insertable value")? {
-            Literal::Integer(int) => DataValue::Integer(int),
-            Literal::String(str) => DataValue::String(str),
-        });
+        if take_if_token(tokens, &Reserved::Null.into()) {
+            values.push(DataValue::Null);
+        } else {
+            values.push(match expect_literal(tokens, "an insertable value")? {
+                Literal::Integer(int) => DataValue::Integer(int),
+                Literal::String(str) => DataValue::String(str),
+            });
+        }
         if !take_if_token(tokens, &Token::Comma) {
             break;
         }
