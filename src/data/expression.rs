@@ -20,10 +20,12 @@ pub enum Simple {
     GreaterEqualTo(Operand, Operand),
     EqualTo(Operand, Operand),
     NotEqualTo(Operand, Operand),
+    IsNull(Operand),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Complex {
     And(Box<Expression>, Box<Expression>),
     Or(Box<Expression>, Box<Expression>),
+    Not(Box<Expression>),
 }

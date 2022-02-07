@@ -95,6 +95,9 @@ impl From<Identifier> for Token {
 
 #[derive(PartialEq, Debug)]
 pub enum Reserved {
+    Is,
+    Not,
+    Null,
     Type,
     Create,
     Alter,
@@ -173,6 +176,9 @@ impl TryFrom<&str> for Reserved {
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
         match value.to_lowercase().as_str() {
+            "is" => Ok(Self::Is),
+            "not" => Ok(Self::Not),
+            "null" => Ok(Self::Null),
             "type" => Ok(Self::Type),
             "and" => Ok(Self::And),
             "or" => Ok(Self::Or),
@@ -240,6 +246,9 @@ impl TryFrom<&str> for Reserved {
 impl AsRef<str> for Reserved {
     fn as_ref(&self) -> &str {
         match self {
+            Self::Is => "IS",
+            Self::Not => "NOT",
+            Self::Null => "NULL",
             Self::Type => "TYPE",
             Self::Create => "CREATE",
             Self::Alter => "ALTER",

@@ -21,6 +21,7 @@ fn check_complex_expression(
         ComplexExpression::Or(left, right) => {
             check_filters(fields, target, left) || check_filters(fields, target, right)
         }
+        ComplexExpression::Not(expr) => !check_filters(fields, target, expr),
     }
 }
 
@@ -48,6 +49,7 @@ fn check_simple_expression(
         SimpleExpression::NotEqualTo(left, right) => {
             replace_operand(fields, target, left) != replace_operand(fields, target, right)
         }
+        SimpleExpression::IsNull(operand) => replace_operand(fields, target, operand).is_null(),
     }
 }
 
@@ -55,17 +57,14 @@ fn replace_operand<'a>(
     fields: &[QueryField],
     target: &'a [DataValue],
     operand: &'a Operand,
-) -> Option<&'a DataValue> {
+) -> &'a DataValue {
     match operand {
-        Operand::Identifier(ident) => {
-            let index = fields
-                .iter()
-                .enumerate()
-                .find(|f| f.1.identifier() == ident)?
-                .0;
-            target.get(index)
-        }
-        Operand::DataValue(dv) => Some(dv),
-        // Operand::Null => None,
+        Operand::Identifier(ident) => fields
+            .iter()
+            .enumerate()
+            .find(|f| f.1.identifier() == ident)
+            .and_then(|(index, _)| target.get(index))
+            .unwrap_or(&DataValue::Null),
+        Operand::DataValue(dv) => dv,
     }
 }

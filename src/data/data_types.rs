@@ -29,11 +29,27 @@ impl PartialEq for DataType {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, PartialOrd)]
 pub enum DataValue {
     Null,
     Integer(i64),
     String(String),
+}
+
+impl DataValue {
+    pub fn is_null(&self) -> bool {
+        !matches!(self, Self::String(_) | Self::Integer(_))
+    }
+}
+
+impl PartialEq for DataValue {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Integer(x), Self::Integer(y)) => x == y,
+            (Self::String(x), Self::String(y)) => x == y,
+            _ => false,
+        }
+    }
 }
 
 impl std::fmt::Display for DataValue {
