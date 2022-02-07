@@ -82,12 +82,21 @@ pub enum Droppable {
 
 #[derive(Debug, PartialEq)]
 pub enum Alterable {
+    Database {
+        database: String,
+        alteration: DatabaseAlteration,
+    },
     Table {
         database: Option<String>,
         table: String,
         alteration: TableAlteration,
     },
     Role(String, RoleAlteration),
+}
+
+#[derive(Debug, PartialEq)]
+pub enum DatabaseAlteration {
+    RenameDatabase { name: String },
 }
 
 #[derive(Debug, PartialEq)]

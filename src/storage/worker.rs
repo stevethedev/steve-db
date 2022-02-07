@@ -125,6 +125,10 @@ pub enum StorageRequest {
         database: String,
         buffer: Vec<u8>,
     },
+    RenameDatabase {
+        database: String,
+        name: String,
+    },
     ReadDatabaseMetadata {
         database: String,
     },
@@ -567,6 +571,10 @@ pub fn start_workers(
             StorageRequest::WriteDatabaseMetadata { database, buffer } => sm
                 .write_database_md(&database, buffer)
                 .map(|_| StorageResponse::Empty),
+
+            StorageRequest::RenameDatabase { database, name } => sm
+                .move_database(&database, &name)
+                .map(|_| StorageResponse::Success),
 
             StorageRequest::ReadDatabaseMetadata { database } => {
                 sm.read_database_md(&database).map(StorageResponse::Bytes)

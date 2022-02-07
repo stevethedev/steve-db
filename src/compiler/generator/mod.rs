@@ -3,7 +3,8 @@ mod select;
 
 use crate::{
     compiler::parser::{
-        Alterable, Command, Creatable, Droppable, RoleAlteration, Showable, TableAlteration,
+        Alterable, Command, Creatable, DatabaseAlteration, Droppable, RoleAlteration, Showable,
+        TableAlteration,
     },
     data::{DataValue, Expression, Instruction, Operand, SimpleExpression},
     serdes::Serializable,
@@ -181,6 +182,14 @@ pub fn generate(commands: Vec<Command>) -> Vec<Instruction> {
                     }
                     RoleAlteration::ChangePassword { password } => {
                         instructions.push(Instruction::ChangeRolePassword { role, password });
+                    }
+                },
+                Alterable::Database {
+                    database,
+                    alteration,
+                } => match alteration {
+                    DatabaseAlteration::RenameDatabase { name } => {
+                        instructions.push(Instruction::RenameDatabase { database, name });
                     }
                 },
                 Alterable::Table {

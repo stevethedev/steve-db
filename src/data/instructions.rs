@@ -86,6 +86,10 @@ pub enum Instruction {
         database: String,
         buffer: Vec<u8>,
     },
+    RenameDatabase {
+        database: String,
+        name: String,
+    },
     DropDatabase {
         database: String,
     },

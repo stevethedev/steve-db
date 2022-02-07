@@ -445,6 +445,14 @@ fn run_internal(
 
                 proc = proc.put(SimpleRecordIterator::create(fields, records));
             }
+            Instruction::RenameDatabase { database, name } => {
+                ensure_perms!(perm_cache.get_local_database_permission(&database).update());
+                flatten_result(
+                    storage
+                        .send(StorageRequest::RenameDatabase { database, name })
+                        .recv(),
+                )?;
+            }
             Instruction::DropDatabase { database } => {
                 ensure_perms!(perm_cache.get_local_database_permission(&database).delete());
                 flatten_result(

@@ -1,3 +1,4 @@
+mod alter_database;
 mod alter_table;
 mod command;
 mod create_database;
@@ -17,8 +18,8 @@ mod update_table;
 mod util;
 
 pub use self::command::{
-    Alterable, Command, Creatable, Droppable, Joinable, PermissionSet, RoleAlteration, Showable,
-    TableAlteration,
+    Alterable, Command, Creatable, DatabaseAlteration, Droppable, Joinable, PermissionSet,
+    RoleAlteration, Showable, TableAlteration,
 };
 use self::{
     error::{Error, Result},
@@ -175,7 +176,7 @@ where
     T: Iterator<Item = Token>,
 {
     match expect_reserved_token(tokens)? {
-        Reserved::Database => unimplemented!(),
+        Reserved::Database => alter_database::parse(tokens),
         Reserved::Table => alter_table::parse(tokens),
         Reserved::Role => parse_alter_role(tokens),
         _ => {

@@ -250,6 +250,20 @@ pub trait DatabaseManager {
     /// Writes the given bytes to the database's metadata storage.
     fn write_database_md(&mut self, database: &str, buffer: Vec<u8>) -> Result<()>;
 
+    fn move_database(&mut self, database: &str, name: &str) -> Result<()> {
+        self.get_database_id(database)
+            .ok_or_else(|| Error::Index(format!("Database {} does not exist", database)))?;
+        if self.get_database_id(name).is_some() {
+            return Err(Error::Index(format!(
+                "Database {} cannot be renamed to {} because it already exists",
+                database, name
+            )));
+        }
+        let mut db_mgr = self.get_db_mgr();
+        db_mgr.rekey(&database.to_string(), name.to_string());
+        self.save_db_mgr(db_mgr)
+    }
+
     fn check_db_access(&mut self, database: &str, role: &str) -> Result<bool>;
 
     /// Reads bytes from the database's metadata storage. If such storage does not exist,
