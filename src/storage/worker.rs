@@ -193,6 +193,32 @@ pub enum StorageRequest {
         table: String,
         key: PrimaryKey,
     },
+
+    StageIndex {
+        database: String,
+        table: String,
+    },
+    AcceptIndex {
+        database: String,
+        table: String,
+    },
+    RejectIndex {
+        database: String,
+        table: String,
+    },
+
+    StageTableMetadata {
+        database: String,
+        table: String,
+    },
+    AcceptTableMetadata {
+        database: String,
+        table: String,
+    },
+    RejectTableMetadata {
+        database: String,
+        table: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -643,6 +669,31 @@ pub fn start_workers(
             } => sm
                 .delete_record(&database, &table, &key)
                 .map(|_| StorageResponse::Empty),
+
+            StorageRequest::StageIndex { database, table } => sm
+                .create_staged_index(&database, &table)
+                .map(|_| StorageResponse::Success),
+
+            StorageRequest::AcceptIndex { database, table } => sm
+                .accept_staged_index(&database, &table)
+                .map(|_| StorageResponse::Success),
+
+            StorageRequest::RejectIndex { database, table } => sm
+                .discard_staged_index(&database, &table)
+                .map(|_| StorageResponse::Success),
+
+            // --
+            StorageRequest::StageTableMetadata { database, table } => sm
+                .create_staged_metadata(&database, &table)
+                .map(|_| StorageResponse::Success),
+
+            StorageRequest::AcceptTableMetadata { database, table } => sm
+                .accept_staged_metadata(&database, &table)
+                .map(|_| StorageResponse::Success),
+
+            StorageRequest::RejectTableMetadata { database, table } => sm
+                .discard_staged_metadata(&database, &table)
+                .map(|_| StorageResponse::Success),
         }
     })
 }

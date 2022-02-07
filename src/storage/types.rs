@@ -15,7 +15,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 /// The `StorageManager` trait ensures that the storage providers have been implemented.
 pub trait Manager:
-    TableManager + DatabaseManager + RecordManager + RoleManager + PermissionManager
+    TableManager + DatabaseManager + RecordManager + RoleManager + PermissionManager + StagingManager
 {
 }
 
@@ -286,6 +286,7 @@ pub trait TableManager {
 
 pub type TupleStart = usize;
 pub type TupleLen = usize;
+
 pub trait RecordManager {
     type IndexManager: Index<PrimaryKey, (TupleStart, TupleLen)>;
 
@@ -342,4 +343,23 @@ pub trait RecordManager {
     ) -> Result<()>;
 
     fn delete_record(&mut self, database: &str, table: &str, key: &PrimaryKey) -> Result<()>;
+
+    fn truncate_table(&mut self, database: &str, table: &str) -> Result<()> {
+        self.save_index_mgr(database, table, Self::IndexManager::default())
+    }
+}
+
+pub trait StagingManager {
+    /// Creates a staged index file that can be accepted or discarded later.
+    fn create_staged_index(&mut self, database: &str, table: &str) -> Result<()>;
+
+    /// Deletes the backup index file and makes the staged one permanent.
+    fn accept_staged_index(&mut self, database: &str, table: &str) -> Result<()>;
+
+    /// Discards the staged index and restores the backup index file.
+    fn discard_staged_index(&mut self, database: &str, table: &str) -> Result<()>;
+
+    fn create_staged_metadata(&mut self, database: &str, table: &str) -> Result<()>;
+    fn accept_staged_metadata(&mut self, database: &str, table: &str) -> Result<()>;
+    fn discard_staged_metadata(&mut self, database: &str, table: &str) -> Result<()>;
 }

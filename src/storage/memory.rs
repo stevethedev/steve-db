@@ -4,7 +4,7 @@ use crate::data::{Database, Permission, PrimaryKey, Role};
 use crate::index::{Index, SerialIndex};
 use crate::serdes::{Deserializable, Serializable};
 use crate::storage::types::{
-    DatabaseManager, Manager, PermissionManager, RecordManager, RoleManager,
+    DatabaseManager, Manager, PermissionManager, RecordManager, RoleManager, StagingManager,
 };
 use crate::storage::Error;
 use std::collections::HashMap;
@@ -63,6 +63,11 @@ impl MemoryManager {
 
     fn delete_pseudo_file(&mut self, filename: &str) {
         self.storage.remove(filename);
+    }
+
+    fn copy_pseudo_file(&mut self, from: &str, to: &str) {
+        let bytes = self.storage.get(from).cloned().unwrap_or_default();
+        self.storage.insert(to.to_string(), bytes);
     }
 }
 
@@ -742,6 +747,100 @@ impl RecordManager for MemoryManager {
         let mut index_mgr = self.get_index_mgr(database, table);
         index_mgr.delete(key);
         self.save_index_mgr(database, table, index_mgr)?;
+        Ok(())
+    }
+}
+
+impl StagingManager for MemoryManager {
+    /// Creates a staged index file that can be accepted or discarded later.
+    fn create_staged_index(&mut self, database: &str, table: &str) -> Result<()> {
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
+
+        self.copy_pseudo_file(
+            &format!("<root>/{}/{}/index", db_id, table_id),
+            &format!("<root>/{}/{}/index.bak", db_id, table_id),
+        );
+        Ok(())
+    }
+
+    /// Deletes the backup index file and makes the staged one permanent.
+    fn accept_staged_index(&mut self, database: &str, table: &str) -> Result<()> {
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
+
+        self.delete_pseudo_file(&format!("<root>/{}/{}/index.bak", db_id, table_id));
+        Ok(())
+    }
+
+    /// Discards the staged index and restores the backup index file.
+    fn discard_staged_index(&mut self, database: &str, table: &str) -> Result<()> {
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
+
+        self.delete_pseudo_file(&format!("<root>/{}/{}/index", db_id, table_id));
+        self.copy_pseudo_file(
+            &format!("<root>/{}/{}/index.bak", db_id, table_id),
+            &format!("<root>/{}/{}/index", db_id, table_id),
+        );
+        self.delete_pseudo_file(&format!("<root>/{}/{}/index.bak", db_id, table_id));
+        Ok(())
+    }
+
+    fn create_staged_metadata(&mut self, database: &str, table: &str) -> Result<()> {
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
+
+        self.copy_pseudo_file(
+            &format!("<root>/{}/{}/meta", db_id, table_id),
+            &format!("<root>/{}/{}/meta.bak", db_id, table_id),
+        );
+
+        Ok(())
+    }
+
+    fn accept_staged_metadata(&mut self, database: &str, table: &str) -> Result<()> {
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
+
+        self.delete_pseudo_file(&format!("<root>/{}/{}/meta.bak", db_id, table_id));
+        Ok(())
+    }
+
+    fn discard_staged_metadata(&mut self, database: &str, table: &str) -> Result<()> {
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
+
+        self.delete_pseudo_file(&format!("<root>/{}/{}/meta", db_id, table_id));
+        self.copy_pseudo_file(
+            &format!("<root>/{}/{}/meta.bak", db_id, table_id),
+            &format!("<root>/{}/{}/meta", db_id, table_id),
+        );
+        self.delete_pseudo_file(&format!("<root>/{}/{}/meta.bak", db_id, table_id));
         Ok(())
     }
 }

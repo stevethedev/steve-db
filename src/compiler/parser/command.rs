@@ -1,4 +1,6 @@
-use crate::data::{DataValue, Database, Expression, Field, Identifier, Permission, Role, Table};
+use crate::data::{
+    DataType, DataValue, Database, Expression, Field, Identifier, Permission, Role, Table,
+};
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
@@ -94,7 +96,7 @@ pub enum TableAlteration {
     SetPrimaryKey(Vec<String>),
     RenameColumn { from: String, to: String },
     AddColumn(Field),
-    AlterColumn { column: String, field: Field },
+    AlterColumn { column: String, data_type: DataType },
     DropColumn(String),
 }
 

@@ -151,6 +151,19 @@ impl DataType {
             DataType::Char(width) => (2, *width),
         }
     }
+
+    pub fn convert(&self, from: DataValue) -> DataValue {
+        match (self, &from) {
+            (_, DataValue::Null) | (DataType::Null, _) => DataValue::Null,
+            (DataType::Integer, DataValue::Integer(_))
+            | (DataType::Char(_), DataValue::String(_)) => from,
+            (DataType::Char(_), DataValue::Integer(int)) => DataValue::String(format!("{}", int)),
+            (DataType::Integer, DataValue::String(str)) => str
+                .parse()
+                .map(DataValue::Integer)
+                .unwrap_or(DataValue::Null),
+        }
+    }
 }
 
 impl Serializable for DataType {

@@ -1,6 +1,6 @@
 use super::error::{Error, Result};
 use crate::compiler::parser::command::{Alterable, Command, TableAlteration};
-use crate::compiler::parser::parse_field::parse_field;
+use crate::compiler::parser::parse_field::{parse_data_type, parse_field};
 use crate::compiler::parser::parse_primary_key::parse_primary_key;
 use crate::compiler::parser::util::{
     expect_identifier, expect_reserved_token, expect_simple_identifier, expect_token, take_if_token,
@@ -22,9 +22,17 @@ where
         Reserved::Rename => parse_rename(tokens)?,
         Reserved::Add => parse_add(tokens)?,
         Reserved::Drop => parse_drop(tokens)?,
+        Reserved::Alter => {
+            expect_token(tokens, &Reserved::Column.into())?;
+            parse_column(tokens)?
+        }
         t => {
             return Err(Error::InvalidToken(format!(
-                "Expected RENAME, ADD, or DROP, but found {:?}",
+                "Expected {}, {}, {}, or {}, but found {}",
+                Reserved::Rename,
+                Reserved::Add,
+                Reserved::Drop,
+                Reserved::Alter,
                 t
             )))
         }
@@ -37,6 +45,16 @@ where
         table,
         alteration,
     }))
+}
+
+fn parse_column<T>(tokens: &mut Peekable<T>) -> Result<TableAlteration>
+where
+    T: Iterator<Item = Token>,
+{
+    let column = expect_simple_identifier(tokens, "column name")?;
+    expect_token(tokens, &Reserved::Type.into())?;
+    let data_type = parse_data_type(tokens)?;
+    Ok(TableAlteration::AlterColumn { column, data_type })
 }
 
 fn parse_rename<T>(tokens: &mut Peekable<T>) -> Result<TableAlteration>

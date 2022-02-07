@@ -217,12 +217,36 @@ pub fn generate(commands: Vec<Command>) -> Vec<Instruction> {
                             field,
                         });
                     }
-                    TableAlteration::AlterColumn { column, field } => {
-                        instructions.push(Instruction::AlterTableField {
-                            database,
-                            table,
-                            field: column,
-                            metadata: field,
+                    TableAlteration::AlterColumn { column, data_type } => {
+                        instructions.push(Instruction::Read {
+                            database: database.clone(),
+                            table: table.clone(),
+                        });
+                        instructions.push(Instruction::StageMetadata {
+                            database: database.clone(),
+                            table: table.clone(),
+                        });
+                        instructions.push(Instruction::AlterFieldType {
+                            database: database.clone(),
+                            table: table.clone(),
+                            column,
+                            data_type,
+                        });
+                        instructions.push(Instruction::StageIndex {
+                            database: database.clone(),
+                            table: table.clone(),
+                        });
+                        instructions.push(Instruction::Write {
+                            database: database.clone(),
+                            table: table.clone(),
+                        });
+                        instructions.push(Instruction::AcceptStagedMetadata {
+                            database: database.clone(),
+                            table: table.clone(),
+                        });
+                        instructions.push(Instruction::AcceptStagedIndex {
+                            database: database.clone(),
+                            table: table.clone(),
                         });
                     }
                     TableAlteration::DropColumn(column) => {

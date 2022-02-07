@@ -3,7 +3,7 @@ use crate::data::{
     Permission, PrimaryKey, QueryField, Record, Role, Table,
 };
 use crate::executor::iterators::{
-    AntijoinRecordIterator, CartesianRecordIterator, DeleteRecordIterator,
+    AntijoinRecordIterator, CartesianRecordIterator, ConvertRecordIterator, DeleteRecordIterator,
     DifferenceRecordIterator, OverwriteRecordIterator, ProjectRecordIterator, ReadRecordIterator,
     RecordIterator, SelectRecordIterator, SimpleRecordIterator, UnionRecordIterator,
 };
@@ -52,11 +52,39 @@ fn flatten_result<T>(result: Result<Result<T, StorageError>, RecvError>) -> Resu
 
 pub type Response = (Vec<Field>, Vec<Record>);
 
+macro_rules! take_accumulator {
+    ($proc:ident) => {{
+        let mut acc = None;
+        $proc = $proc.take(&mut acc);
+        acc.ok_or_else(|| Error::Invalid("No accumulator on the stack".to_string()))
+    }};
+}
+
+macro_rules! put_accumulator {
+    ($proc:ident, $acc:expr) => {{
+        $proc = $proc.put($acc)
+    }};
+}
+
 pub fn run(
     storage: &StorageWorkerSender,
     user: &str,
     database: &str,
     instructions: Vec<Instruction>,
+) -> Result<Option<Response>, Error> {
+    let mut rollback = vec![];
+    run_internal(storage, user, database, instructions, &mut rollback).map_err(|err| {
+        run_internal(storage, user, database, rollback, &mut vec![]).ok();
+        err
+    })
+}
+
+fn run_internal(
+    storage: &StorageWorkerSender,
+    user: &str,
+    database: &str,
+    instructions: Vec<Instruction>,
+    rollback: &mut Vec<Instruction>,
 ) -> Result<Option<Response>, Error> {
     macro_rules! load_perms {
         ($e:expr) => {
@@ -429,6 +457,81 @@ pub fn run(
             // --------------------------------------------------------------------------------------------------------
             // TABLE CRUD
             // --------------------------------------------------------------------------------------------------------
+            Instruction::StageIndex {
+                database: db_name,
+                table,
+            } => {
+                let database = db_name.unwrap_or_else(|| database.to_string());
+                rollback.push(Instruction::RejectStagedIndex {
+                    database: Some(database.clone()),
+                    table: table.clone(),
+                });
+                flatten_result(
+                    storage
+                        .send(StorageRequest::StageIndex { database, table })
+                        .recv(),
+                )?;
+            }
+            Instruction::AcceptStagedIndex {
+                database: db_name,
+                table,
+            } => {
+                let database = db_name.unwrap_or_else(|| database.to_string());
+                flatten_result(
+                    storage
+                        .send(StorageRequest::AcceptIndex { database, table })
+                        .recv(),
+                )?;
+            }
+            Instruction::RejectStagedIndex {
+                database: db_name,
+                table,
+            } => {
+                let database = db_name.unwrap_or_else(|| database.to_string());
+                flatten_result(
+                    storage
+                        .send(StorageRequest::RejectIndex { database, table })
+                        .recv(),
+                )?;
+            }
+            Instruction::StageMetadata {
+                database: db_name,
+                table,
+            } => {
+                let database = db_name.unwrap_or_else(|| database.to_string());
+                rollback.push(Instruction::RejectStagedMetadata {
+                    database: Some(database.clone()),
+                    table: table.clone(),
+                });
+                flatten_result(
+                    storage
+                        .send(StorageRequest::StageTableMetadata { database, table })
+                        .recv(),
+                )?;
+            }
+            Instruction::AcceptStagedMetadata {
+                database: db_name,
+                table,
+            } => {
+                let database = db_name.unwrap_or_else(|| database.to_string());
+                flatten_result(
+                    storage
+                        .send(StorageRequest::AcceptTableMetadata { database, table })
+                        .recv(),
+                )?;
+            }
+            Instruction::RejectStagedMetadata {
+                database: db_name,
+                table,
+            } => {
+                let database = db_name.unwrap_or_else(|| database.to_string());
+                flatten_result(
+                    storage
+                        .send(StorageRequest::RejectTableMetadata { database, table })
+                        .recv(),
+                )?;
+            }
+
             Instruction::CreateTable {
                 database: db_name,
                 table,
@@ -537,27 +640,46 @@ pub fn run(
                         Error::Invalid(format!("Column {}.{} does not exist", &table, &field))
                     })?;
                 target.set_name(to);
-                flatten_result(
-                    storage
-                        .send(StorageRequest::WriteTableMetadata {
-                            database: database.clone(),
-                            table,
-                            buffer: table_md.serialize(),
-                        })
-                        .recv(),
-                )?;
+                update_metadata(storage, database, table, table_md)?;
             }
-            Instruction::AlterTableField {
+            Instruction::AlterFieldType {
                 database: db_name,
                 table,
-                field,
-                metadata,
+                column,
+                data_type,
             } => {
                 let database = db_name.unwrap_or_else(|| database.to_string());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .update());
-                unimplemented!()
+
+                let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
+                let found = table_md
+                    .fields_mut()
+                    .iter_mut()
+                    .find(|field| field.name() == column)
+                    .ok_or_else(|| {
+                        Error::Invalid(format!("Column {}.{} does not exist", &table, &column))
+                    })?;
+                found.set_data_type(data_type);
+                update_metadata(storage, database.clone(), table.clone(), table_md)?;
+
+                let acc = take_accumulator!(proc)?;
+
+                let identifier = Identifier::Compound(table.clone(), column.clone());
+                let fields = acc
+                    .fields()
+                    .iter()
+                    .map(|field| {
+                        let mut field = field.clone();
+                        if field.identifier() == &identifier {
+                            field.set_data_type(data_type);
+                        }
+                        field
+                    })
+                    .collect::<Vec<_>>();
+
+                put_accumulator!(proc, ConvertRecordIterator::create(acc, fields));
             }
             Instruction::AddTableField {
                 database: db_name,
@@ -570,15 +692,7 @@ pub fn run(
                     .update());
                 let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
                 table_md.fields_mut().push(field);
-                flatten_result(
-                    storage
-                        .send(StorageRequest::WriteTableMetadata {
-                            database: database.clone(),
-                            table,
-                            buffer: table_md.serialize(),
-                        })
-                        .recv(),
-                )?;
+                update_metadata(storage, database, table, table_md)?;
             }
             Instruction::SetTableKey {
                 database: db_name,
@@ -650,16 +764,7 @@ pub fn run(
                         })
                         .recv(),
                 )?;
-
-                flatten_result(
-                    storage
-                        .send(StorageRequest::WriteTableMetadata {
-                            database: database.clone(),
-                            table,
-                            buffer: table_md.serialize(),
-                        })
-                        .recv(),
-                )?;
+                update_metadata(storage, database, table, table_md)?;
             }
             Instruction::DropColumn {
                 database: db_name,
@@ -1110,6 +1215,35 @@ fn retrieve_metadata(
 
     Table::deserialize(&metadata_bytes)
         .map_err(|err| Error::Invalid(format!("Could not decode table metadata: {:?}", err)))
+}
+
+fn update_metadata(
+    storage: &StorageWorkerSender,
+    database: String,
+    table: String,
+    mut metadata: Table,
+) -> Result<(), Error> {
+    metadata.update();
+    create_metadata(storage, database, table, metadata)
+}
+
+fn create_metadata(
+    storage: &StorageWorkerSender,
+    database: String,
+    table: String,
+    metadata: Table,
+) -> Result<(), Error> {
+    flatten_result(
+        storage
+            .send(StorageRequest::WriteTableMetadata {
+                database,
+                table,
+                buffer: metadata.serialize(),
+            })
+            .recv(),
+    )?;
+
+    Ok(())
 }
 
 struct PermissionCache {

@@ -73,9 +73,9 @@ impl Field {
         self.data_type
     }
 
-    // pub fn set_data_type(&mut self, data_type: DataType) {
-    //     self.data_type = data_type
-    // }
+    pub fn set_data_type(&mut self, data_type: DataType) {
+        self.data_type = data_type
+    }
 }
 
 impl Serializable for Field {

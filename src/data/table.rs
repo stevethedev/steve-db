@@ -1,3 +1,4 @@
+use crate::data::timestamp::parse as parse_timestamp;
 use crate::data::{get_timestamp, DataType, DataValue, PrimaryKey, Record};
 use crate::data::{Field, Identifier, QueryField};
 use crate::serdes::{self, BufBuilder, BufReader, Error};
@@ -21,6 +22,10 @@ impl Table {
             primary_key,
             fields,
         }
+    }
+
+    pub fn update(&mut self) {
+        self.updated_at = get_timestamp();
     }
 
     pub fn fields(&self) -> &[Field] {
@@ -66,17 +71,15 @@ impl Table {
             (
                 None,
                 vec![
-                    DataValue::String("Metadata".to_string()),
                     DataValue::String("Created".to_string()),
-                    DataValue::Null,
+                    DataValue::String(format!("{:?}", parse_timestamp(self.created_at))),
                 ],
             ),
             (
                 None,
                 vec![
-                    DataValue::String("Metadata".to_string()),
                     DataValue::String("Updated".to_string()),
-                    DataValue::Null,
+                    DataValue::String(format!("{:?}", parse_timestamp(self.updated_at))),
                 ],
             ),
         ];

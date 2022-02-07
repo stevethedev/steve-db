@@ -1,5 +1,6 @@
 mod antijoin;
 mod cartesian;
+mod convert;
 mod delete;
 mod difference;
 mod intersect;
@@ -12,10 +13,10 @@ mod union;
 
 pub use self::{
     antijoin::AntijoinRecordIterator, cartesian::CartesianRecordIterator,
-    delete::DeleteRecordIterator, difference::DifferenceRecordIterator,
-    intersect::IntersectRecordIterator, overwrite::OverwriteRecordIterator,
-    project::ProjectRecordIterator, read::ReadRecordIterator, select::SelectRecordIterator,
-    simple::SimpleRecordIterator, union::UnionRecordIterator,
+    convert::ConvertRecordIterator, delete::DeleteRecordIterator,
+    difference::DifferenceRecordIterator, intersect::IntersectRecordIterator,
+    overwrite::OverwriteRecordIterator, project::ProjectRecordIterator, read::ReadRecordIterator,
+    select::SelectRecordIterator, simple::SimpleRecordIterator, union::UnionRecordIterator,
 };
 
 use crate::data::{PrimaryKey, QueryField, Record};
@@ -30,6 +31,7 @@ pub trait RecordIterator: Clone + Iterator<Item = (Option<PrimaryKey>, Record)> 
 
 #[derive(Clone, PartialEq)]
 pub enum UniversalRecordIterator {
+    Convert(ConvertRecordIterator),
     Cartesian(CartesianRecordIterator),
     Difference(DifferenceRecordIterator),
     Intersect(IntersectRecordIterator),
@@ -57,6 +59,7 @@ impl std::fmt::Debug for UniversalRecordIterator {
             Self::Project(a) => write!(f, "{:?}", a),
             Self::Delete(d) => write!(f, "{:?}", d),
             Self::Overwrite(o) => write!(f, "{:?}", o),
+            Self::Convert(o) => write!(f, "{:?}", o),
         }
     }
 }
@@ -75,6 +78,7 @@ impl RecordIterator for UniversalRecordIterator {
             Self::Project(p) => p.fields(),
             Self::Delete(d) => d.fields(),
             Self::Overwrite(o) => o.fields(),
+            Self::Convert(o) => o.fields(),
         }
     }
 
@@ -91,6 +95,7 @@ impl RecordIterator for UniversalRecordIterator {
             Self::Project(p) => p.restart(),
             Self::Delete(d) => d.restart(),
             Self::Overwrite(o) => o.restart(),
+            Self::Convert(o) => o.restart(),
         }
     }
 }
@@ -111,6 +116,7 @@ impl Iterator for UniversalRecordIterator {
             Self::Project(a) => a.next(),
             Self::Delete(d) => d.next(),
             Self::Overwrite(o) => o.next(),
+            Self::Convert(o) => o.next(),
         }
     }
 }

@@ -4,7 +4,7 @@
 
 Progress: 
 ```
-[==================================o-]
+[====================================]
 ```
 
 1. ☑ Queries are a subset of the ANSI SQL Standard.
@@ -20,13 +20,13 @@ Progress:
     6. ☑ Create tables.
     7. ☑ Delete tables.
     8. ☑ Modify tables.
-4. ☐ Fields
+4. ☑ Fields
     1. ☑ Field names.
     2. ☑ Field data types (Integer + Char)
     3. ☑ Field length in bytes.
     4. ☒ Field starting position.
     5. ☒ Whether the field is part of the file. 
-    6. ☐ Alter field type.
+    6. ☑ Alter field type.
 5. ☑ The database supports manipulation (DDL).
     1. ☑ Insert tuples.
     2. ☑ Delete tuples.

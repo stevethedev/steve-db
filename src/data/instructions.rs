@@ -1,4 +1,4 @@
-use crate::data::{DataValue, Expression, Field, Identifier, Permission, Role};
+use crate::data::{DataType, DataValue, Expression, Field, Identifier, Permission, Role};
 
 #[derive(Debug, PartialEq)]
 pub enum Instruction {
@@ -125,11 +125,37 @@ pub enum Instruction {
         table: String,
         field: Field,
     },
-    AlterTableField {
+    AlterFieldType {
         database: Option<String>,
         table: String,
-        field: String,
-        metadata: Field,
+        column: String,
+        data_type: DataType,
+    },
+
+    StageIndex {
+        database: Option<String>,
+        table: String,
+    },
+    AcceptStagedIndex {
+        database: Option<String>,
+        table: String,
+    },
+    RejectStagedIndex {
+        database: Option<String>,
+        table: String,
+    },
+
+    StageMetadata {
+        database: Option<String>,
+        table: String,
+    },
+    AcceptStagedMetadata {
+        database: Option<String>,
+        table: String,
+    },
+    RejectStagedMetadata {
+        database: Option<String>,
+        table: String,
     },
 
     Push,

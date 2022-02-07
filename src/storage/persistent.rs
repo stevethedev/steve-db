@@ -2,7 +2,9 @@ use crate::crypto::password_hash;
 use crate::data::{Database, Permission, PrimaryKey, Role};
 use crate::index::{Index, SerialIndex};
 use crate::serdes::{Deserializable, Serializable};
-use crate::storage::types::{DatabaseManager, PermissionManager, RecordManager, RoleManager};
+use crate::storage::types::{
+    DatabaseManager, PermissionManager, RecordManager, RoleManager, StagingManager,
+};
 use crate::storage::{Error, Manager, Result, TableManager};
 use std::fs::OpenOptions;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -17,8 +19,11 @@ const DATABASE_INDEX_FILE: &str = "db.index";
 const DATABASE_META_FILE: &str = "db.meta";
 const TABLE_INDEX_FILE: &str = "table.index";
 const TABLE_META_FILE: &str = "table.meta";
-const TABLE_DATA_FILE: &str = "record.data";
+const TABLE_META_FILE_BAK: &str = "table.meta.bak";
+
+const RECORD_DATA_FILE: &str = "record.data";
 const RECORD_INDEX_FILE: &str = "record.index";
+const RECORD_INDEX_FILE_BAK: &str = "record.index.bak";
 
 const ROLE_PERMS_FILE: &str = "role.perm";
 const DATABASE_PERMS_FILE: &str = "db.perm";
@@ -37,12 +42,16 @@ fn get_data_root() -> PathBuf {
 
 pub struct Persistent {
     data_root: std::path::PathBuf,
+    temp_index: u128,
 }
 
 impl Default for Persistent {
     fn default() -> Self {
         let data_root = get_data_root();
-        let mut db = Self { data_root };
+        let mut db = Self {
+            data_root,
+            temp_index: 0,
+        };
 
         db.initialize().unwrap_or_else(|_| {
             panic!(
@@ -58,7 +67,10 @@ impl Default for Persistent {
 impl Persistent {
     pub fn new(data_root: impl Into<PathBuf>) -> Self {
         let data_root = data_root.into();
-        let mut db = Self { data_root };
+        let mut db = Self {
+            data_root,
+            temp_index: 0,
+        };
 
         db.initialize().unwrap_or_else(|_| {
             panic!(
@@ -72,6 +84,10 @@ impl Persistent {
 }
 
 impl Persistent {
+    fn is_file(&self, path: &Path) -> bool {
+        self.data_root.join(path).is_file()
+    }
+
     fn ensure_dir(&self, path: &Path) -> Result<()> {
         let path = self.data_root.join(path);
         std::fs::create_dir_all(&path).map_err(|err| {
@@ -91,6 +107,22 @@ impl Persistent {
         }
 
         self.write_file(&path, default().as_ref())?;
+
+        Ok(())
+    }
+
+    fn copy_file(&self, from: &Path, to: &Path) -> Result<()> {
+        let from = self.data_root.join(from);
+        let to = self.data_root.join(to);
+
+        std::fs::copy(&from, &to).map_err(|err| {
+            Error::Write(format!(
+                "Could not copy file {} to {} - {}",
+                from.to_string_lossy(),
+                to.to_string_lossy(),
+                err
+            ))
+        })?;
 
         Ok(())
     }
@@ -286,9 +318,25 @@ impl Persistent {
             ))
         })
     }
+
+    fn remove_file(&self, path: &Path) -> Result<()> {
+        let path = self.data_root.join(path);
+        std::fs::remove_file(&path).map_err(|err| {
+            Error::Delete(format!(
+                "Could not remove file {} - {}",
+                path.to_string_lossy(),
+                err
+            ))
+        })
+    }
 }
 
 impl Persistent {
+    fn is_db_file(&self, db_id: u128, path: &Path) -> bool {
+        let path = PathBuf::from(format!("{}", db_id)).join(path);
+        self.is_file(&path)
+    }
+
     fn ensure_db_file(
         &self,
         db_id: u128,
@@ -307,6 +355,11 @@ impl Persistent {
             Some(p) => file_path.join(p),
         };
         self.ensure_dir(&file_path)
+    }
+
+    fn copy_db_file(&self, db_id: u128, from: &Path, to: &Path) -> Result<()> {
+        let db_path = PathBuf::from(format!("{}", db_id));
+        self.copy_file(&db_path.join(from), &db_path.join(to))
     }
 
     fn write_db_file(&self, db_id: u128, path: impl AsRef<Path>, bytes: &[u8]) -> Result<()> {
@@ -363,9 +416,18 @@ impl Persistent {
     ) -> Result<(usize, usize)> {
         self.append_file(&PathBuf::from(format!("{}", db_id)).join(path), bytes)
     }
+
+    fn remove_db_file(&self, db_id: u128, path: &Path) -> Result<()> {
+        self.remove_file(&PathBuf::from(format!("{}", db_id)).join(path))
+    }
 }
 
 impl Persistent {
+    fn is_table_file(&self, db_id: u128, table: u128, path: &Path) -> bool {
+        let path = PathBuf::from(format!("{}", table)).join(path);
+        self.is_db_file(db_id, &path)
+    }
+
     fn ensure_table_file(
         &self,
         db_id: u128,
@@ -386,6 +448,11 @@ impl Persistent {
             Some(p) => file_path.join(p),
         };
         self.ensure_db_dir(db_id, Some(&file_path))
+    }
+
+    fn copy_table_file(&self, db_id: u128, table_id: u128, from: &Path, to: &Path) -> Result<()> {
+        let table_path = PathBuf::from(format!("{}", table_id));
+        self.copy_db_file(db_id, &table_path.join(from), &table_path.join(to))
     }
 
     fn write_table_file(
@@ -423,7 +490,7 @@ impl Persistent {
         )
     }
 
-    fn remove_table_file(&self, db_id: u128, table: u128, path: Option<&Path>) -> Result<()> {
+    fn remove_table_path(&self, db_id: u128, table: u128, path: Option<&Path>) -> Result<()> {
         let file_path = PathBuf::from(format!("{}", table));
         let file_path = match path {
             None => file_path,
@@ -456,6 +523,10 @@ impl Persistent {
             &PathBuf::from(format!("{}", table)).join(path),
             bytes,
         )
+    }
+
+    fn remove_table_file(&self, db_id: u128, table: u128, path: &Path) -> Result<()> {
+        self.remove_db_file(db_id, &PathBuf::from(format!("{}", table)).join(path))
     }
 }
 
@@ -921,7 +992,7 @@ impl TableManager for Persistent {
             .ok_or_else(|| Error::Read(format!("Could not read table {}.{}", database, table)))?;
         self.ensure_table_dir(db_id, table_id, None)?;
         self.write_table_file(db_id, table_id, TABLE_META_FILE, &buffer)?;
-        self.ensure_table_file(db_id, table_id, TABLE_DATA_FILE, || 0u128.serialize())?;
+        self.ensure_table_file(db_id, table_id, RECORD_DATA_FILE, || 0u128.serialize())?;
         Ok(())
     }
 
@@ -953,7 +1024,7 @@ impl TableManager for Persistent {
         tbl_mgr.delete(&table.to_string());
         self.save_table_mgr(database, tbl_mgr)?;
 
-        self.remove_table_file(db_id, table_id, None)
+        self.remove_table_path(db_id, table_id, None)
     }
 
     fn move_table(&mut self, database: &str, table: &str, to: &str) -> Result<()> {
@@ -1055,13 +1126,13 @@ impl RecordManager for Persistent {
         // File format:
         // [u8; 16] stores the current index count, followed by all of the records in serial
         // without any delimiters.
-        self.ensure_table_file(db_id, table_id, TABLE_DATA_FILE, || 0u128.serialize())?;
+        self.ensure_table_file(db_id, table_id, RECORD_DATA_FILE, || 0u128.serialize())?;
 
         // The number of records in the file
         let counter = u128::deserialize(&self.read_table_file_at(
             db_id,
             table_id,
-            TABLE_DATA_FILE,
+            RECORD_DATA_FILE,
             0..0u128.serialize_len(),
         )?)
         .map_err(|_| {
@@ -1073,12 +1144,12 @@ impl RecordManager for Persistent {
 
         // The location where the record starts
         let (insert_location, insert_size) =
-            self.append_table_file(db_id, table_id, TABLE_DATA_FILE, &buffer)?;
+            self.append_table_file(db_id, table_id, RECORD_DATA_FILE, &buffer)?;
 
         self.write_table_file_at(
             db_id,
             table_id,
-            TABLE_DATA_FILE,
+            RECORD_DATA_FILE,
             0,
             &(counter + 1).serialize(),
         )?;
@@ -1117,7 +1188,7 @@ impl RecordManager for Persistent {
 
         Ok(Some((
             key,
-            self.read_table_file_at(db_id, table_id, TABLE_DATA_FILE, start..start + size)?,
+            self.read_table_file_at(db_id, table_id, RECORD_DATA_FILE, start..start + size)?,
         )))
     }
 
@@ -1141,7 +1212,7 @@ impl RecordManager for Persistent {
 
         Ok(Some((
             key,
-            self.read_table_file_at(db_id, table_id, TABLE_DATA_FILE, start..start + size)?,
+            self.read_table_file_at(db_id, table_id, RECORD_DATA_FILE, start..start + size)?,
         )))
     }
 
@@ -1172,7 +1243,7 @@ impl RecordManager for Persistent {
         Ok(Some(self.read_table_file_at(
             db_id,
             table_id,
-            TABLE_DATA_FILE,
+            RECORD_DATA_FILE,
             read_location..read_location + read_len,
         )?))
     }
@@ -1194,7 +1265,7 @@ impl RecordManager for Persistent {
 
         let new_key = new_key.unwrap_or_else(|| old_key.clone());
         let (insert_location, insert_size) =
-            self.append_table_file(db_id, table_id, TABLE_DATA_FILE, &buffer)?;
+            self.append_table_file(db_id, table_id, RECORD_DATA_FILE, &buffer)?;
 
         // The counter is used as an index, here
         let mut index_mgr = self.get_index_mgr(database, table);
@@ -1217,6 +1288,117 @@ impl RecordManager for Persistent {
         let mut index_mgr = self.get_index_mgr(database, table);
         index_mgr.delete(key);
         self.save_index_mgr(database, table, index_mgr)?;
+        Ok(())
+    }
+}
+
+impl StagingManager for Persistent {
+    /// Creates a staged index file that can be accepted or discarded later.
+    fn create_staged_index(&mut self, database: &str, table: &str) -> Result<()> {
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
+
+        self.ensure_table_file(db_id, table_id, RECORD_INDEX_FILE, Vec::new);
+        self.copy_table_file(
+            db_id,
+            table_id,
+            RECORD_INDEX_FILE.as_ref(),
+            RECORD_INDEX_FILE_BAK.as_ref(),
+        )
+    }
+
+    /// Deletes the backup index file and makes the staged one permanent.
+    fn accept_staged_index(&mut self, database: &str, table: &str) -> Result<()> {
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
+
+        self.remove_table_file(db_id, table_id, RECORD_INDEX_FILE_BAK.as_ref())
+    }
+
+    /// Discards the staged index and restores the backup index file.
+    fn discard_staged_index(&mut self, database: &str, table: &str) -> Result<()> {
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
+
+        if !self.is_table_file(db_id, table_id, RECORD_INDEX_FILE_BAK.as_ref()) {
+            return Ok(());
+        }
+
+        self.remove_table_file(db_id, table_id, RECORD_INDEX_FILE.as_ref())
+            .ok();
+        self.copy_table_file(
+            db_id,
+            table_id,
+            RECORD_INDEX_FILE_BAK.as_ref(),
+            RECORD_INDEX_FILE.as_ref(),
+        )?;
+        self.remove_table_file(db_id, table_id, RECORD_INDEX_FILE_BAK.as_ref())?;
+
+        Ok(())
+    }
+
+    // --
+
+    fn create_staged_metadata(&mut self, database: &str, table: &str) -> Result<()> {
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
+
+        self.copy_table_file(
+            db_id,
+            table_id,
+            TABLE_META_FILE.as_ref(),
+            TABLE_META_FILE_BAK.as_ref(),
+        )
+    }
+
+    fn accept_staged_metadata(&mut self, database: &str, table: &str) -> Result<()> {
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
+
+        self.remove_table_file(db_id, table_id, TABLE_META_FILE_BAK.as_ref())
+    }
+
+    fn discard_staged_metadata(&mut self, database: &str, table: &str) -> Result<()> {
+        let db_id = self
+            .get_database_id(database)
+            .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+        let table_id = self
+            .get_table_id(database, table)
+            .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
+
+        if !self.is_table_file(db_id, table_id, TABLE_META_FILE_BAK.as_ref()) {
+            return Ok(());
+        }
+
+        self.remove_table_file(db_id, table_id, TABLE_META_FILE.as_ref())
+            .ok();
+        self.copy_table_file(
+            db_id,
+            table_id,
+            TABLE_META_FILE_BAK.as_ref(),
+            TABLE_META_FILE.as_ref(),
+        )?;
+        self.remove_table_file(db_id, table_id, TABLE_META_FILE_BAK.as_ref())?;
         Ok(())
     }
 }
@@ -2359,6 +2541,65 @@ mod tests {
         assert_eq!(
             dbs.get_local_table_permissions(role_id + 1, db_id, tid),
             Ok(perms)
+        );
+    }
+
+    /// Creates a temporary table for the given database and table pair.
+    #[test]
+    fn test_temp_table_processing() {
+        let (_, mut dbs) = get_dbs();
+
+        let table_md = Table::create(
+            vec![Field::create(String::from("field_a"), DataType::Integer)],
+            vec![],
+        );
+        dbs.write_table_md(DEFAULT_DB, "tablename", table_md.serialize())
+            .expect("Table written");
+
+        dbs.add_record(
+            DEFAULT_DB,
+            "tablename",
+            Some(vec![1, 2, 3, 4]),
+            vec![DataType::Integer
+                .serialize_value(&DataValue::Integer(1))
+                .expect("Serialization")]
+            .serialize(),
+        )
+        .expect("Add record");
+
+        dbs.create_staged_index(DEFAULT_DB, "tablename")
+            .expect("Retrieve temp-table-ID");
+        dbs.truncate_table(DEFAULT_DB, "tablename")
+            .expect("Truncate table");
+
+        dbs.add_record(
+            DEFAULT_DB,
+            "tablename",
+            Some(vec![2, 2, 3, 4]),
+            vec![DataType::Integer
+                .serialize_value(&DataValue::Integer(1))
+                .expect("Serialization")]
+            .serialize(),
+        )
+        .expect("Add record");
+
+        dbs.accept_staged_index(DEFAULT_DB, "tablename")
+            .expect("Staged index is saved");
+
+        dbs.read_record(DEFAULT_DB, "tablename", &vec![1, 2, 3, 4])
+            .expect_err("Should not fail to get the record");
+
+        let record = dbs
+            .read_record(DEFAULT_DB, "tablename", &vec![2, 2, 3, 4])
+            .expect("Retrieve the record")
+            .expect("Unwrap the record");
+
+        assert_eq!(
+            record,
+            vec![DataType::Integer
+                .serialize_value(&DataValue::Integer(1))
+                .expect("Serialization")]
+            .serialize()
         );
     }
 }
