@@ -105,6 +105,10 @@ where
         expect_token(tokens, &Reserved::Select.into())?;
         let second = parse_internal(tokens)?;
         Command::Intersect(Box::new(select), Box::new(second))
+    } else if take_if_token(tokens, &Reserved::Difference.into()) {
+        expect_token(tokens, &Reserved::Select.into())?;
+        let second = parse_internal(tokens)?;
+        Command::Difference(Box::new(select), Box::new(second))
     } else {
         select
     })

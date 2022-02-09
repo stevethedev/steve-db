@@ -110,6 +110,15 @@ pub fn generate(commands: Vec<Command>) -> Vec<Instruction> {
                 instructions.append(&mut second);
                 instructions.push(Instruction::Intersect);
             }
+            Command::Difference(first, second) => {
+                let mut first = generate(vec![*first]);
+                let mut second = generate(vec![*second]);
+
+                instructions.append(&mut first);
+                instructions.push(Instruction::Push);
+                instructions.append(&mut second);
+                instructions.push(Instruction::Difference);
+            }
 
             Command::Delete {
                 database,

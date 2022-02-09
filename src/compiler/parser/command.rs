@@ -43,6 +43,7 @@ pub enum Command {
     },
     Union(Box<Command>, Box<Command>),
     Intersect(Box<Command>, Box<Command>),
+    Difference(Box<Command>, Box<Command>),
 }
 
 #[derive(Debug, PartialEq)]
