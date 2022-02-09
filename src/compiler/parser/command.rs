@@ -42,6 +42,7 @@ pub enum Command {
         filter: Option<Expression>,
     },
     Union(Box<Command>, Box<Command>),
+    Intersect(Box<Command>, Box<Command>),
 }
 
 #[derive(Debug, PartialEq)]

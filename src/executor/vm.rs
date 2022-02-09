@@ -4,8 +4,9 @@ use crate::data::{
 };
 use crate::executor::iterators::{
     AntijoinRecordIterator, CartesianRecordIterator, ConvertRecordIterator, DeleteRecordIterator,
-    DifferenceRecordIterator, OverwriteRecordIterator, ProjectRecordIterator, ReadRecordIterator,
-    RecordIterator, SelectRecordIterator, SimpleRecordIterator, UnionRecordIterator,
+    DifferenceRecordIterator, IntersectRecordIterator, OverwriteRecordIterator,
+    ProjectRecordIterator, ReadRecordIterator, RecordIterator, SelectRecordIterator,
+    SimpleRecordIterator, UnionRecordIterator,
 };
 use crate::executor::processor::Processor;
 use crate::serdes::{Deserializable, Serializable};
@@ -58,6 +59,12 @@ macro_rules! take_accumulator {
         $proc = $proc.take(&mut acc);
         acc.ok_or_else(|| Error::Invalid("No accumulator on the stack".to_string()))
     }};
+}
+
+macro_rules! pop_accumulator {
+    ($proc: ident) => {
+        $proc = $proc.pop()
+    };
 }
 
 macro_rules! put_accumulator {
@@ -1065,6 +1072,16 @@ fn run_internal(
                     .ok_or_else(|| Error::Runtime(String::from("Could not create union")))?;
 
                 proc = proc.put(union);
+            }
+            Instruction::Intersect => {
+                let first = take_accumulator!(proc)?;
+                pop_accumulator!(proc);
+                let second = take_accumulator!(proc)?;
+
+                let intersect = IntersectRecordIterator::create(first, second)
+                    .ok_or_else(|| Error::Runtime(String::from("Could not create intersection")))?;
+
+                put_accumulator!(proc, intersect);
             }
             Instruction::CopyColumns => {
                 let mut copy_from = None;

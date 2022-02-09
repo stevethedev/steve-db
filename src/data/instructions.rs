@@ -167,6 +167,7 @@ pub enum Instruction {
     Cross,
     Difference,
     Union,
+    Intersect,
 
     /// Copies the columns from the previous iterator on the stack.
     CopyColumns,
