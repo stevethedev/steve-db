@@ -92,6 +92,16 @@ pub fn generate(commands: Vec<Command>) -> Vec<Instruction> {
                 select::generate(&mut instructions, database, table, columns, join, filter);
             }
 
+            Command::Union(first, second) => {
+                let mut first = generate(vec![*first]);
+                let mut second = generate(vec![*second]);
+
+                instructions.append(&mut first);
+                instructions.push(Instruction::Push);
+                instructions.append(&mut second);
+                instructions.push(Instruction::Union);
+            }
+
             Command::Delete {
                 database,
                 table,

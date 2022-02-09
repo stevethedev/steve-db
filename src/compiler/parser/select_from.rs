@@ -11,6 +11,16 @@ pub fn parse<T>(tokens: &mut Peekable<T>) -> Result<Command>
 where
     T: Iterator<Item = Token>,
 {
+    let select = parse_internal(tokens)?;
+    expect_token(tokens, &Token::Semicolon)?;
+
+    Ok(select)
+}
+
+pub fn parse_internal<T>(tokens: &mut Peekable<T>) -> Result<Command>
+where
+    T: Iterator<Item = Token>,
+{
     let columns = if take_if_token(tokens, &Token::Asterisk) {
         None
     } else {
@@ -76,17 +86,23 @@ where
         None
     };
 
-    expect_token(tokens, &Token::Semicolon)?;
-
     // TODO: Include the database on this stack.
     // let columns = columns.clone();
 
-    Ok(Command::Select {
+    let select = Command::Select {
         database,
         table,
         columns,
         join,
         filter,
+    };
+
+    Ok(if take_if_token(tokens, &Reserved::Union.into()) {
+        expect_token(tokens, &Reserved::Select.into())?;
+        let second = parse_internal(tokens)?;
+        Command::Union(Box::new(select), Box::new(second))
+    } else {
+        select
     })
 }
 

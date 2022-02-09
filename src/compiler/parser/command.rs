@@ -41,6 +41,7 @@ pub enum Command {
         table: String,
         filter: Option<Expression>,
     },
+    Union(Box<Command>, Box<Command>),
 }
 
 #[derive(Debug, PartialEq)]
