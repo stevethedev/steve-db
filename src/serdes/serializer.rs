@@ -4,7 +4,12 @@ use crate::serdes::{buffer::get_buffer_mut, BufBuilder, Error};
 pub trait Serializable: Sized {
     fn serialize_len(&self) -> usize;
 
-    fn serialize(&self) -> Vec<u8>;
+    fn serialize(&self) -> Vec<u8> {
+        let mut buffer = vec![0u8; self.serialize_len()];
+        self.serialize_into(&mut buffer)
+            .expect("Buffer is exactly the right size");
+        buffer
+    }
 
     fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error>;
 }
@@ -99,13 +104,6 @@ where
             .fold(0, |size, item| size + item.serialize_len())
     }
 
-    fn serialize(&self) -> Vec<u8> {
-        let mut buffer = vec![0u8; self.serialize_len()];
-        self.serialize_into(&mut buffer)
-            .expect("Buffer should be exactly the right size");
-        buffer
-    }
-
     fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
         let mut builder = BufBuilder::using(target);
 
@@ -133,14 +131,6 @@ where
             + self
                 .iter()
                 .fold(0, |size, item| size + item.serialize_len())
-    }
-
-    fn serialize(&self) -> Vec<u8> {
-        let mut buffer = vec![0u8; self.serialize_len()];
-        self.serialize_into(&mut buffer)
-            .expect("Buffer should be exactly the right size");
-
-        buffer
     }
 
     fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
@@ -211,13 +201,6 @@ where
         }
     }
 
-    fn serialize(&self) -> Vec<u8> {
-        let mut buffer = vec![0u8; self.serialize_len()];
-        self.serialize_into(&mut buffer)
-            .expect("Buffer should be exactly the right size");
-        buffer
-    }
-
     fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
         let mut builder = BufBuilder::using(target);
 
@@ -238,12 +221,7 @@ where
     fn serialize_len(&self) -> usize {
         self.0.serialize_len() + self.1.serialize_len()
     }
-    fn serialize(&self) -> Vec<u8> {
-        let mut buffer = vec![0u8; self.serialize_len()];
-        self.serialize_into(&mut buffer)
-            .expect("Exact sized buffer");
-        buffer
-    }
+
     fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
         Ok(BufBuilder::using(target)
             .put(&self.0)?

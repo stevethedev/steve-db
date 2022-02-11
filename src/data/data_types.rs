@@ -187,12 +187,6 @@ impl Serializable for DataType {
         std::mem::size_of::<u8>() + std::mem::size_of::<u64>()
     }
 
-    fn serialize(&self) -> Vec<u8> {
-        let mut buffer = vec![0u8; self.serialize_len()];
-        self.serialize_into(&mut buffer).unwrap();
-        buffer
-    }
-
     fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
         let (code, size) = self.get_data_type();
         Ok(BufBuilder::using(target).put(&code)?.put(&size)?.cursor())

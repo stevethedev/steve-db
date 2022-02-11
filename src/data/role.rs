@@ -100,13 +100,6 @@ impl Serializable for Role {
             + self.is_superuser.serialize_len()
     }
 
-    fn serialize(&self) -> Vec<u8> {
-        let mut buffer = vec![0u8; self.serialize_len()];
-        self.serialize_into(&mut buffer)
-            .expect("The buffer is exactly the right size.");
-        buffer
-    }
-
     fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
         Ok(BufBuilder::using(target)
             .put(&self.name)?

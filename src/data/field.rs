@@ -83,12 +83,6 @@ impl Serializable for Field {
         self.name.serialize_len() + self.data_type.serialize_len()
     }
 
-    fn serialize(&self) -> Vec<u8> {
-        let mut buffer = vec![0u8; self.serialize_len()];
-        self.serialize_into(&mut buffer).unwrap();
-        buffer
-    }
-
     fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
         Ok(BufBuilder::using(target)
             .put(&self.name)?

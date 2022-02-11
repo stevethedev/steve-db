@@ -130,12 +130,6 @@ impl serdes::Serializable for Table {
             + self.fields.serialize_len()
     }
 
-    fn serialize(&self) -> Vec<u8> {
-        let mut buffer = vec![0u8; self.serialize_len()];
-        self.serialize_into(&mut buffer).unwrap();
-        buffer
-    }
-
     fn serialize_into(&self, target: &mut [u8]) -> Result<usize, serdes::Error> {
         let buffer_len = self.serialize_len();
 
