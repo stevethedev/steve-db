@@ -1,12 +1,7 @@
-use super::error::{Error, Result};
-use crate::compiler::parser::command::{Alterable, Command, DatabaseAlteration, TableAlteration};
-use crate::compiler::parser::parse_field::{parse_data_type, parse_field};
-use crate::compiler::parser::parse_primary_key::parse_primary_key;
-use crate::compiler::parser::util::{
-    expect_identifier, expect_reserved_token, expect_simple_identifier, expect_token, take_if_token,
-};
+use super::error::Result;
+use crate::compiler::parser::command::{Alterable, Command, DatabaseAlteration};
+use crate::compiler::parser::util::{expect_simple_identifier, expect_token};
 use crate::compiler::{Reserved, Token};
-use crate::data::{Field, Identifier};
 use std::iter::Peekable;
 
 pub fn parse<T>(tokens: &mut Peekable<T>) -> Result<Command>
