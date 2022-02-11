@@ -180,7 +180,15 @@ pub fn generate(commands: Vec<Command>) -> Vec<Instruction> {
                     table: table.to_string(),
                     values,
                 });
-                instructions.push(Instruction::Write { database, table });
+                instructions.push(Instruction::StageIndex {
+                    database: database.clone(),
+                    table: table.clone(),
+                });
+                instructions.push(Instruction::Write {
+                    database: database.clone(),
+                    table: table.clone(),
+                });
+                instructions.push(Instruction::AcceptStagedIndex { database, table });
             }
             Command::Update {
                 database,
@@ -200,7 +208,15 @@ pub fn generate(commands: Vec<Command>) -> Vec<Instruction> {
                     fields: columns,
                     values,
                 });
-                instructions.push(Instruction::Write { database, table });
+                instructions.push(Instruction::StageIndex {
+                    database: database.clone(),
+                    table: table.clone(),
+                });
+                instructions.push(Instruction::Write {
+                    database: database.clone(),
+                    table: table.clone(),
+                });
+                instructions.push(Instruction::AcceptStagedIndex { database, table });
             }
 
             Command::Alter(alterable) => match alterable {
@@ -291,12 +307,28 @@ pub fn generate(commands: Vec<Command>) -> Vec<Instruction> {
                             database: database.clone(),
                             table: table.clone(),
                         });
+                        instructions.push(Instruction::StageMetadata {
+                            database: database.clone(),
+                            table: table.clone(),
+                        });
                         instructions.push(Instruction::DropColumn {
                             database: database.clone(),
                             table: table.clone(),
                             column,
                         });
-                        instructions.push(Instruction::Write { database, table });
+                        instructions.push(Instruction::StageIndex {
+                            database: database.clone(),
+                            table: table.clone(),
+                        });
+                        instructions.push(Instruction::Write {
+                            database: database.clone(),
+                            table: table.clone(),
+                        });
+                        instructions.push(Instruction::AcceptStagedMetadata {
+                            database: database.clone(),
+                            table: table.clone(),
+                        });
+                        instructions.push(Instruction::AcceptStagedIndex { database, table });
                     }
                 },
             },

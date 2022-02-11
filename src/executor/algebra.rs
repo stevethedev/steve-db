@@ -59,6 +59,7 @@ fn replace_operand<'a>(
     operand: &'a Operand,
 ) -> &'a DataValue {
     match operand {
+        // TODO: In comparisons, null columns should throw an error.
         Operand::Identifier(ident) => fields
             .iter()
             .enumerate()

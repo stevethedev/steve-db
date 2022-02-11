@@ -1012,9 +1012,15 @@ impl TableManager for Persistent {
     }
 
     fn move_table(&mut self, database: &str, table: &str, to: &str) -> Result<()> {
+        if !self.get_table_id(database, table).is_some() {
+            return Err(Error::Index(format!(
+                "Table {}.{} does not exist",
+                database, table
+            )));
+        }
         if self.get_table_id(database, to).is_some() {
             return Err(Error::Read(format!(
-                "Could not read table {}.{}",
+                "Table {}.{} already exists",
                 database, table
             )));
         }

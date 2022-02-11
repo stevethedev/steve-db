@@ -523,6 +523,12 @@ fn run_internal(
             } => {
                 let database = db_name.unwrap_or_else(|| database.to_string());
                 ensure_perms!(perm_cache.get_db_table_permission(&database).create());
+                if retrieve_metadata(storage, database.clone(), table.clone()).is_ok() {
+                    Err(Error::Runtime(format!(
+                        "Table {}.{} already exists!",
+                        database, table
+                    )))?;
+                }
                 storage_request!(
                     storage,
                     StorageRequest::WriteTableMetadata {
@@ -597,8 +603,17 @@ fn run_internal(
                     .get_local_table_permission(&database, &table)
                     .update());
                 let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
+                if table_md.get_field_by_name(&to).is_some() {
+                    Err(Error::Invalid(format!(
+                        "Table {}.{} already has a column named {}",
+                        database, table, to
+                    )))?;
+                }
                 let found = table_md.get_field_by_name_mut(&field).ok_or_else(|| {
-                    Error::Invalid(format!("Column {}.{} does not exist", &table, &field))
+                    Error::Invalid(format!(
+                        "Table {}.{} does not have a column named {}",
+                        &database, &table, &field
+                    ))
                 })?;
                 found.set_name(to);
                 update_metadata(storage, database, table, &mut table_md)?;
@@ -648,6 +663,14 @@ fn run_internal(
                     .get_local_table_permission(&database, &table)
                     .update());
                 let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
+                if table_md.get_field_by_name(field.name()).is_some() {
+                    Err(Error::Invalid(format!(
+                        "Table {}.{} already has a field named {}",
+                        database,
+                        table,
+                        field.name()
+                    )))?;
+                }
                 table_md.fields_mut().push(field);
                 update_metadata(storage, database, table, &mut table_md)?;
             }
@@ -732,6 +755,7 @@ fn run_internal(
                     .get_local_table_permission(&database, &table)
                     .update());
                 let acc = take_accumulator!(proc)?;
+                let mut found = false;
                 let fields = acc
                     .fields()
                     .iter()
@@ -739,12 +763,19 @@ fn run_internal(
                         if field.identifier()
                             == &Identifier::Compound(table.clone(), column.clone())
                         {
+                            found = true;
                             None
                         } else {
                             Some(field.clone())
                         }
                     })
                     .collect::<Vec<_>>();
+                if !found {
+                    Err(Error::Invalid(format!(
+                        "The table {}.{} does not have a column named {}",
+                        database, table, column
+                    )))?;
+                }
                 let project_iter = ProjectRecordIterator::create(
                     acc,
                     fields
