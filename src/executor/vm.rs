@@ -73,6 +73,27 @@ macro_rules! put_accumulator {
     }};
 }
 
+macro_rules! push_accumulator {
+    ($proc:ident) => {{
+        $proc = $proc.push()
+    }};
+}
+
+macro_rules! storage_request {
+    ($storage:ident, $payload: expr) => {{
+        flatten_result($storage.send($payload).recv())
+    }};
+}
+
+macro_rules! storage_request_bytes {
+    ($storage:ident, $payload:expr) => {{
+        storage_request!($storage, $payload).map(|response| match response {
+            StorageResponse::Bytes(bytes) => bytes,
+            _ => vec![],
+        })
+    }};
+}
+
 pub fn run(
     storage: &StorageWorkerSender,
     user: &str,
@@ -324,18 +345,12 @@ fn run_internal(
             // --------------------------------------------------------------------------------------------------------
             Instruction::CreateRole { role } => {
                 ensure_perms!(perm_cache.get_role_permission().create());
-                flatten_result(storage.send(StorageRequest::CreateRole { role }).recv())?;
+                storage_request!(storage, StorageRequest::CreateRole { role })?;
             }
 
             Instruction::ShowRoles => {
                 ensure_perms!(perm_cache.get_role_permission().read());
-                let roles = flatten_result(storage.send(StorageRequest::ShowRoles).recv()).map(
-                    |roles| match roles {
-                        StorageResponse::Bytes(bytes) => bytes,
-                        _ => vec![],
-                    },
-                )?;
-
+                let roles = storage_request_bytes!(storage, StorageRequest::ShowRoles)?;
                 let roles = Vec::<String>::deserialize(&roles)
                     .unwrap()
                     .into_iter()
@@ -346,46 +361,32 @@ fn run_internal(
                     DataType::Char(250),
                 )];
 
-                proc = proc.put(SimpleRecordIterator::create(fields, roles));
+                put_accumulator!(proc, SimpleRecordIterator::create(fields, roles));
             }
 
             Instruction::ShowRole { role } => {
                 ensure_perms!(role == user || perm_cache.get_role_permission().read());
-                let bytes = flatten_result(
-                    storage
-                        .send(StorageRequest::GetRoleMetadata { role })
-                        .recv(),
-                )
-                .map(|response| match response {
-                    StorageResponse::Bytes(bytes) => bytes,
-                    _ => vec![],
-                })?;
+                let bytes =
+                    storage_request_bytes!(storage, StorageRequest::GetRoleMetadata { role })?;
                 let role = Role::deserialize(&bytes)
                     .map_err(|err| Error::Runtime(format!("{:?}", err)))?;
-
                 let (fields, records) = role.get_pseudo_table();
-
-                proc = proc.put(SimpleRecordIterator::create(fields, records));
+                put_accumulator!(proc, SimpleRecordIterator::create(fields, records));
             }
             Instruction::RenameRole { role, name } => {
                 ensure_perms!(perm_cache.is_superuser());
-                flatten_result(
-                    storage
-                        .send(StorageRequest::ChangeRoleName { role, name })
-                        .recv(),
-                )?;
+                storage_request!(storage, StorageRequest::ChangeRoleName { role, name })?;
             }
             Instruction::ChangeRolePassword { role, password } => {
                 ensure_perms!(role == user || perm_cache.is_superuser());
-                flatten_result(
-                    storage
-                        .send(StorageRequest::ChangeRolePassword { role, password })
-                        .recv(),
+                storage_request!(
+                    storage,
+                    StorageRequest::ChangeRolePassword { role, password }
                 )?;
             }
             Instruction::DropRole { role } => {
                 ensure_perms!(perm_cache.get_role_permission().delete());
-                flatten_result(storage.send(StorageRequest::DropRole { role }).recv())?;
+                storage_request!(storage, StorageRequest::DropRole { role })?;
             }
 
             // --------------------------------------------------------------------------------------------------------
@@ -393,12 +394,11 @@ fn run_internal(
             // --------------------------------------------------------------------------------------------------------
             Instruction::CreateDatabase { database, buffer } => {
                 ensure_perms!(perm_cache.get_local_database_permission(&database).create());
-                let response = flatten_result(
-                    storage
-                        .send(StorageRequest::ReadDatabaseMetadata {
-                            database: database.clone(),
-                        })
-                        .recv(),
+                let response = storage_request!(
+                    storage,
+                    StorageRequest::ReadDatabaseMetadata {
+                        database: database.clone(),
+                    }
                 );
                 if response.is_ok() {
                     return Err(Error::Runtime(format!(
@@ -406,21 +406,21 @@ fn run_internal(
                         database
                     )));
                 }
-                flatten_result(
-                    storage
-                        .send(StorageRequest::WriteDatabaseMetadata { database, buffer })
-                        .recv(),
+                storage_request!(
+                    storage,
+                    StorageRequest::WriteDatabaseMetadata { database, buffer }
                 )?;
             }
             Instruction::ShowDatabases => {
                 ensure_perms!(perm_cache.get_global_db_permission().read());
-                let names = flatten_result(storage.send(StorageRequest::ReadDatabaseNames).recv())
-                    .and_then(|result| match result {
+                let names = storage_request!(storage, StorageRequest::ReadDatabaseNames).and_then(
+                    |result| match result {
                         StorageResponse::Bytes(bytes) => {
                             Ok(Vec::<String>::deserialize(&bytes).unwrap())
                         }
                         _ => Err(Error::Invalid("Unexpected response value".to_string())),
-                    })?;
+                    },
+                )?;
 
                 let names = names
                     .into_iter()
@@ -431,42 +431,26 @@ fn run_internal(
                     DataType::Char(250),
                 )];
 
-                proc = proc.put(SimpleRecordIterator::create(fields, names));
+                put_accumulator!(proc, SimpleRecordIterator::create(fields, names));
             }
             Instruction::ShowDatabase { database } => {
                 ensure_perms!(perm_cache.get_local_database_permission(&database).read());
-                let bytes = flatten_result(
-                    storage
-                        .send(StorageRequest::ReadDatabaseMetadata { database })
-                        .recv(),
-                )
-                .map(|result| match result {
-                    StorageResponse::Bytes(bytes) => bytes,
-                    _ => vec![],
-                })?;
-
+                let bytes = storage_request_bytes!(
+                    storage,
+                    StorageRequest::ReadDatabaseMetadata { database }
+                )?;
                 let database = Database::deserialize(&bytes)
                     .map_err(|err| Error::Runtime(format!("{:?}", err)))?;
-
                 let (fields, records) = database.get_pseudo_table();
-
-                proc = proc.put(SimpleRecordIterator::create(fields, records));
+                put_accumulator!(proc, SimpleRecordIterator::create(fields, records));
             }
             Instruction::RenameDatabase { database, name } => {
                 ensure_perms!(perm_cache.get_local_database_permission(&database).update());
-                flatten_result(
-                    storage
-                        .send(StorageRequest::RenameDatabase { database, name })
-                        .recv(),
-                )?;
+                storage_request!(storage, StorageRequest::RenameDatabase { database, name })?;
             }
             Instruction::DropDatabase { database } => {
                 ensure_perms!(perm_cache.get_local_database_permission(&database).delete());
-                flatten_result(
-                    storage
-                        .send(StorageRequest::DropDatabase { database })
-                        .recv(),
-                )?;
+                storage_request!(storage, StorageRequest::DropDatabase { database })?;
             }
 
             // --------------------------------------------------------------------------------------------------------
@@ -481,33 +465,21 @@ fn run_internal(
                     database: Some(database.clone()),
                     table: table.clone(),
                 });
-                flatten_result(
-                    storage
-                        .send(StorageRequest::StageIndex { database, table })
-                        .recv(),
-                )?;
+                storage_request!(storage, StorageRequest::StageIndex { database, table })?;
             }
             Instruction::AcceptStagedIndex {
                 database: db_name,
                 table,
             } => {
                 let database = db_name.unwrap_or_else(|| database.to_string());
-                flatten_result(
-                    storage
-                        .send(StorageRequest::AcceptIndex { database, table })
-                        .recv(),
-                )?;
+                storage_request!(storage, StorageRequest::AcceptIndex { database, table })?;
             }
             Instruction::RejectStagedIndex {
                 database: db_name,
                 table,
             } => {
                 let database = db_name.unwrap_or_else(|| database.to_string());
-                flatten_result(
-                    storage
-                        .send(StorageRequest::RejectIndex { database, table })
-                        .recv(),
-                )?;
+                storage_request!(storage, StorageRequest::RejectIndex { database, table })?;
             }
             Instruction::StageMetadata {
                 database: db_name,
@@ -518,10 +490,9 @@ fn run_internal(
                     database: Some(database.clone()),
                     table: table.clone(),
                 });
-                flatten_result(
-                    storage
-                        .send(StorageRequest::StageTableMetadata { database, table })
-                        .recv(),
+                storage_request!(
+                    storage,
+                    StorageRequest::StageTableMetadata { database, table }
                 )?;
             }
             Instruction::AcceptStagedMetadata {
@@ -529,10 +500,9 @@ fn run_internal(
                 table,
             } => {
                 let database = db_name.unwrap_or_else(|| database.to_string());
-                flatten_result(
-                    storage
-                        .send(StorageRequest::AcceptTableMetadata { database, table })
-                        .recv(),
+                storage_request!(
+                    storage,
+                    StorageRequest::AcceptTableMetadata { database, table }
                 )?;
             }
             Instruction::RejectStagedMetadata {
@@ -540,10 +510,9 @@ fn run_internal(
                 table,
             } => {
                 let database = db_name.unwrap_or_else(|| database.to_string());
-                flatten_result(
-                    storage
-                        .send(StorageRequest::RejectTableMetadata { database, table })
-                        .recv(),
+                storage_request!(
+                    storage,
+                    StorageRequest::RejectTableMetadata { database, table }
                 )?;
             }
 
@@ -554,24 +523,22 @@ fn run_internal(
             } => {
                 let database = db_name.unwrap_or_else(|| database.to_string());
                 ensure_perms!(perm_cache.get_db_table_permission(&database).create());
-                flatten_result(
-                    storage
-                        .send(StorageRequest::WriteTableMetadata {
-                            database: database.clone(),
-                            table,
-                            buffer,
-                        })
-                        .recv(),
+                storage_request!(
+                    storage,
+                    StorageRequest::WriteTableMetadata {
+                        database: database.clone(),
+                        table,
+                        buffer,
+                    }
                 )?;
             }
             Instruction::ShowTables => {
                 ensure_perms!(perm_cache.get_db_table_permission(database).read());
-                let result = flatten_result(
-                    storage
-                        .send(StorageRequest::ReadTableNames {
-                            database: database.to_string(),
-                        })
-                        .recv(),
+                let result = storage_request!(
+                    storage,
+                    StorageRequest::ReadTableNames {
+                        database: database.to_string(),
+                    }
                 )?;
                 let names = match result {
                     StorageResponse::Bytes(bytes) => Vec::<String>::deserialize(&bytes).unwrap(),
@@ -587,7 +554,7 @@ fn run_internal(
                     DataType::Char(250),
                 )];
 
-                proc = proc.put(SimpleRecordIterator::create(fields, names));
+                put_accumulator!(proc, SimpleRecordIterator::create(fields, names));
             }
             Instruction::ShowTable {
                 database: db_name,
@@ -597,25 +564,9 @@ fn run_internal(
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .read());
-                let bytes = flatten_result(
-                    storage
-                        .send(StorageRequest::ReadTableMetadata {
-                            database: database.clone(),
-                            table,
-                        })
-                        .recv(),
-                )
-                .map(|result| match result {
-                    StorageResponse::Bytes(bytes) => bytes,
-                    _ => vec![],
-                })?;
-
-                let table = Table::deserialize(&bytes)
-                    .map_err(|err| Error::Runtime(format!("{:?}", err)))?;
-
+                let table = retrieve_metadata(storage, database.clone(), table.clone())?;
                 let (fields, records) = table.get_pseudo_table();
-
-                proc = proc.put(SimpleRecordIterator::create(fields, records));
+                put_accumulator!(proc, SimpleRecordIterator::create(fields, records));
             }
             Instruction::RenameTable {
                 database: db_name,
@@ -626,14 +577,13 @@ fn run_internal(
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .update());
-                flatten_result(
-                    storage
-                        .send(StorageRequest::MoveTable {
-                            database: database.clone(),
-                            table,
-                            to: name,
-                        })
-                        .recv(),
+                storage_request!(
+                    storage,
+                    StorageRequest::MoveTable {
+                        database: database.clone(),
+                        table,
+                        to: name,
+                    }
                 )?;
             }
             Instruction::RenameTableField {
@@ -762,14 +712,13 @@ fn run_internal(
                 .collect::<Option<Vec<(_, _)>>>()
                 .ok_or_else(|| Error::Invalid(format!("Could not rekey table {}", &table)))?;
 
-                flatten_result(
-                    storage
-                        .send(StorageRequest::RekeyTable {
-                            database: database.clone(),
-                            table: table.clone(),
-                            keymap,
-                        })
-                        .recv(),
+                storage_request!(
+                    storage,
+                    StorageRequest::RekeyTable {
+                        database: database.clone(),
+                        table: table.clone(),
+                        keymap,
+                    }
                 )?;
                 update_metadata(storage, database, table, &mut table_md)?;
             }
@@ -782,11 +731,7 @@ fn run_internal(
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .update());
-                let mut acc = None;
-                proc = proc.take(&mut acc);
-                let acc = acc.ok_or_else(|| {
-                    Error::Runtime(format!("Table {} could not be loaded", table))
-                })?;
+                let acc = take_accumulator!(proc)?;
                 let fields = acc
                     .fields()
                     .iter()
@@ -800,14 +745,14 @@ fn run_internal(
                         }
                     })
                     .collect::<Vec<_>>();
-
-                proc = proc.put(ProjectRecordIterator::create(
+                let project_iter = ProjectRecordIterator::create(
                     acc,
                     fields
                         .iter()
                         .map(|field| field.identifier().clone())
                         .collect(),
-                ));
+                );
+                put_accumulator!(proc, project_iter);
 
                 let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
                 // Ensure the selected fields aren't part of the key.
@@ -830,14 +775,13 @@ fn run_internal(
                     })
                     .collect();
                 let buffer = table_md.serialize();
-                flatten_result(
-                    storage
-                        .send(StorageRequest::WriteTableMetadata {
-                            database: database.clone(),
-                            table,
-                            buffer,
-                        })
-                        .recv(),
+                storage_request!(
+                    storage,
+                    StorageRequest::WriteTableMetadata {
+                        database: database.clone(),
+                        table,
+                        buffer,
+                    }
                 )?;
             }
             Instruction::DropTable {
@@ -848,13 +792,12 @@ fn run_internal(
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
                     .delete());
-                flatten_result(
-                    storage
-                        .send(StorageRequest::DropTable {
-                            database: database.clone(),
-                            table,
-                        })
-                        .recv(),
+                storage_request!(
+                    storage,
+                    StorageRequest::DropTable {
+                        database: database.clone(),
+                        table,
+                    }
                 )?;
             }
 
@@ -866,11 +809,7 @@ fn run_internal(
                 table,
             } => {
                 let database = db_name.unwrap_or_else(|| database.to_string());
-                let mut acc = None;
-                proc = proc.take(&mut acc);
-                let acc =
-                    acc.ok_or_else(|| Error::Invalid("No accumulator on the stack".to_string()))?;
-
+                let acc = take_accumulator!(proc)?;
                 let metadata = retrieve_metadata(storage, database.clone(), table.to_string())?;
                 let fields = metadata.fields();
 
@@ -886,31 +825,30 @@ fn run_internal(
                 .ok_or_else(|| Error::Runtime(String::from("Failed to encode records")))?
                 .into_iter()
                 .map(|(cursor, pkey, buffer)| {
-                    flatten_result(
-                        storage
-                            .send(if let Some(key) = cursor {
-                                ensure_perms!(perm_cache
-                                    .get_table_record_permission(&database, &table)
-                                    .update());
-                                StorageRequest::UpdateRecord {
-                                    database: database.clone(),
-                                    table: table.clone(),
-                                    old_key: key,
-                                    new_key: pkey,
-                                    buffer,
-                                }
-                            } else {
-                                ensure_perms!(perm_cache
-                                    .get_table_record_permission(&database, &table)
-                                    .create());
-                                StorageRequest::AddRecord {
-                                    database: database.clone(),
-                                    table: table.clone(),
-                                    pkey,
-                                    buffer,
-                                }
-                            })
-                            .recv(),
+                    storage_request!(
+                        storage,
+                        if let Some(key) = cursor {
+                            ensure_perms!(perm_cache
+                                .get_table_record_permission(&database, &table)
+                                .update());
+                            StorageRequest::UpdateRecord {
+                                database: database.clone(),
+                                table: table.clone(),
+                                old_key: key,
+                                new_key: pkey,
+                                buffer,
+                            }
+                        } else {
+                            ensure_perms!(perm_cache
+                                .get_table_record_permission(&database, &table)
+                                .create());
+                            StorageRequest::AddRecord {
+                                database: database.clone(),
+                                table: table.clone(),
+                                pkey,
+                                buffer,
+                            }
+                        }
                     )
                 })
                 .collect::<Result<Vec<_>, _>>()?;
@@ -924,34 +862,12 @@ fn run_internal(
                 ensure_perms!(perm_cache
                     .get_table_record_permission(&database, &table)
                     .read());
-                let metadata_bytes = flatten_result(
-                    storage
-                        .send(StorageRequest::ReadTableMetadata {
-                            database: database.clone(),
-                            table: table.to_string(),
-                        })
-                        .recv(),
-                )
-                .map(|storage_response| match storage_response {
-                    StorageResponse::Bytes(bytes) => Some(bytes),
-                    _ => None,
-                })
-                .ok()
-                .flatten()
-                .ok_or_else(|| Error::Invalid(String::from("No such table")))?;
-
-                let metadata = Table::deserialize(&metadata_bytes).map_err(|err| {
-                    Error::Invalid(format!("Could not decode table metadata: {:?}", err))
-                })?;
-
+                let metadata = retrieve_metadata(storage, database.clone(), table.clone())?;
                 let fields = to_query_fields!(metadata.fields(), table.clone());
-
-                proc = proc.put(ReadRecordIterator::create(
-                    storage.clone(),
-                    database.clone(),
-                    table,
-                    fields,
-                ));
+                put_accumulator!(
+                    proc,
+                    ReadRecordIterator::create(storage.clone(), database.clone(), table, fields,)
+                );
             }
 
             Instruction::Delete {
@@ -962,18 +878,11 @@ fn run_internal(
                 ensure_perms!(perm_cache
                     .get_table_record_permission(&database, &table)
                     .delete());
-                let mut source = None;
-                proc = proc.take(&mut source);
-                let source = source.ok_or_else(|| {
-                    Error::Runtime(String::from("Attempted to read from a nonexistent stack"))
-                })?;
-
-                proc = proc.put(DeleteRecordIterator::create(
-                    storage.clone(),
-                    database.clone(),
-                    table,
-                    source,
-                ));
+                let source = take_accumulator!(proc)?;
+                put_accumulator!(
+                    proc,
+                    DeleteRecordIterator::create(storage.clone(), database.clone(), table, source,)
+                );
             }
 
             // --------------------------------------------------------------------------------------------------------
@@ -987,83 +896,53 @@ fn run_internal(
                 let database = db_name.unwrap_or_else(|| database.to_string());
                 let metadata = retrieve_metadata(storage, database.clone(), table.clone())?;
                 let fields = to_query_fields!(metadata.fields(), table.clone());
-                proc = proc.put(SimpleRecordIterator::create(fields, vec![(None, values)]));
+                put_accumulator!(
+                    proc,
+                    SimpleRecordIterator::create(fields, vec![(None, values)])
+                );
             }
             Instruction::Push => {
-                proc = proc.push();
+                push_accumulator!(proc);
             }
             Instruction::Pop => {
-                proc = proc.pop();
+                pop_accumulator!(proc);
             }
             Instruction::Clone => {
-                let mut target = None;
-
-                proc = proc.pop().take(&mut target);
-
-                let target = target.ok_or_else(|| {
-                    Error::Runtime(String::from("Attempted to clone a nonexistent iterator"))
-                })?;
-
-                proc = proc.put(target.clone()).push().put(target.clone());
+                pop_accumulator!(proc);
+                let target = take_accumulator!(proc)?;
+                put_accumulator!(proc, target.clone());
+                push_accumulator!(proc);
+                put_accumulator!(proc, target);
             }
             Instruction::Swap => {
-                let mut first = None;
-                let mut second = None;
-
-                proc = proc.take(&mut first).pop().take(&mut second);
-
-                let first = first.ok_or_else(|| {
-                    Error::Runtime(String::from("Attempted to swap a nonexistent value"))
-                })?;
-                let second = second.ok_or_else(|| {
-                    Error::Runtime(String::from("Attempted to swap a nonexistent value"))
-                })?;
-
-                proc = proc.put(first).push().put(second);
+                let first = take_accumulator!(proc)?;
+                pop_accumulator!(proc);
+                let second = take_accumulator!(proc)?;
+                put_accumulator!(proc, first);
+                push_accumulator!(proc);
+                put_accumulator!(proc, second);
             }
 
             // --------------------------------------------------------------------------------------------------------
             // VM RECORDSET OPERATIONS
             // --------------------------------------------------------------------------------------------------------
             Instruction::Select { expression } => {
-                let mut target = None;
-                proc = proc.take(&mut target);
-                let select = target
-                    .map(|target| SelectRecordIterator::create(target, expression))
-                    .ok_or_else(|| {
-                        Error::Runtime(String::from("Attempted to read from a nonexistent stack"))
-                    })?;
-                proc = proc.put(select);
+                let target = take_accumulator!(proc)?;
+                put_accumulator!(proc, SelectRecordIterator::create(target, expression));
             }
             Instruction::Project { columns } => {
-                let mut source = None;
-                proc = proc.take(&mut source);
-                let source = source.ok_or_else(|| {
-                    Error::Runtime(String::from("Attempted to read from a nonexistent stack"))
-                })?;
-                proc = proc.put(ProjectRecordIterator::create(source, columns));
+                let source = take_accumulator!(proc)?;
+                put_accumulator!(proc, ProjectRecordIterator::create(source, columns));
             }
             Instruction::Union => {
-                let mut after = None;
-                let mut before = None;
-
-                proc = proc.take(&mut after).pop().take(&mut before);
-
-                let after = after.ok_or_else(|| {
-                    Error::Runtime(String::from(
-                        "Attempted to read from a nonexistent iterator",
-                    ))
-                })?;
-                let before = before.ok_or_else(|| {
-                    Error::Runtime(String::from(
-                        "Attempted to read from a nonexistent iterator",
-                    ))
-                })?;
+                let after = take_accumulator!(proc)?;
+                pop_accumulator!(proc);
+                let before = take_accumulator!(proc)?;
 
                 let union = UnionRecordIterator::create(before, after)
                     .ok_or_else(|| Error::Runtime(String::from("Could not create union")))?;
 
-                proc = proc.put(union);
+                put_accumulator!(proc, union);
             }
             Instruction::Intersect => {
                 let first = take_accumulator!(proc)?;
@@ -1076,23 +955,9 @@ fn run_internal(
                 put_accumulator!(proc, intersect);
             }
             Instruction::CopyColumns => {
-                let mut copy_from = None;
-                let mut copy_into = None;
-
-                proc = proc.take(&mut copy_into);
-                proc = proc.pop();
-                proc = proc.take(&mut copy_from);
-
-                let copy_from = copy_from.ok_or_else(|| {
-                    Error::Runtime(String::from(
-                        "Attempted to read from a nonexistent iterator",
-                    ))
-                })?;
-                let copy_into = copy_into.ok_or_else(|| {
-                    Error::Runtime(String::from(
-                        "Attempted to read from a nonexistent iterator",
-                    ))
-                })?;
+                let copy_into = take_accumulator!(proc)?;
+                pop_accumulator!(proc);
+                let copy_from = take_accumulator!(proc)?;
 
                 let fields = copy_from
                     .fields()
@@ -1102,82 +967,40 @@ fn run_internal(
 
                 let copy_over = ProjectRecordIterator::create(copy_into, fields);
 
-                proc = proc.put(copy_from);
-                proc = proc.push();
-                proc = proc.put(copy_over);
+                put_accumulator!(proc, copy_from);
+                push_accumulator!(proc);
+                put_accumulator!(proc, copy_over);
             }
             Instruction::Cross => {
-                let mut left = None;
-                let mut right = None;
-
-                proc = proc.take(&mut right).pop().take(&mut left);
-
-                let left = left.ok_or_else(|| {
-                    Error::Runtime(String::from(
-                        "Invalid cross-join execution missing left hand side",
-                    ))
-                })?;
-                let right = right.ok_or_else(|| {
-                    Error::Runtime(String::from(
-                        "Invalid cross-join execution missing right hand side",
-                    ))
-                })?;
-
-                proc = proc.put(CartesianRecordIterator::create(left, right));
+                let right = take_accumulator!(proc)?;
+                pop_accumulator!(proc);
+                let left = take_accumulator!(proc)?;
+                put_accumulator!(proc, CartesianRecordIterator::create(left, right));
             }
             Instruction::Antijoin { expression } => {
-                let mut left = None;
-                let mut right = None;
-
-                proc = proc.take(&mut right).pop().take(&mut left);
-
-                let left = left.ok_or_else(|| {
-                    Error::Runtime(String::from(
-                        "Invalid antijoin execution missing left hand side",
-                    ))
-                })?;
-                let right = right.ok_or_else(|| {
-                    Error::Runtime(String::from(
-                        "Invalid antijoin execution missing right hand side",
-                    ))
-                })?;
-
-                proc = proc.put(AntijoinRecordIterator::create(left, right, expression));
+                let right = take_accumulator!(proc)?;
+                pop_accumulator!(proc);
+                let left = take_accumulator!(proc)?;
+                put_accumulator!(
+                    proc,
+                    AntijoinRecordIterator::create(left, right, expression)
+                );
             }
             Instruction::Difference => {
-                let mut left = None;
-                let mut right = None;
-
-                proc = proc.take(&mut right);
-                proc = proc.pop();
-                proc = proc.take(&mut left);
-
-                let left = left.ok_or_else(|| {
-                    Error::Runtime(String::from(
-                        "Invalid cross-join execution missing left hand side",
-                    ))
-                })?;
-                let right = right.ok_or_else(|| {
-                    Error::Runtime(String::from(
-                        "Invalid cross-join execution missing right hand side",
-                    ))
-                })?;
-
-                proc = proc.put(
-                    DifferenceRecordIterator::create(left, right)
-                        .ok_or_else(|| Error::Runtime(String::from("")))?,
-                );
+                let right = take_accumulator!(proc)?;
+                pop_accumulator!(proc);
+                let left = take_accumulator!(proc)?;
+                let diff = DifferenceRecordIterator::create(left, right)
+                    .ok_or_else(|| Error::Runtime(String::from("")))?;
+                put_accumulator!(proc, diff);
             }
             Instruction::Overwrite { fields, values } => {
                 let fields = fields
                     .into_iter()
                     .map(Identifier::Simple)
                     .collect::<Vec<_>>();
-                let mut acc = None;
-                proc = proc.take(&mut acc);
-                let acc =
-                    acc.ok_or_else(|| Error::Invalid("No accumulator on the stack".to_string()))?;
-                proc = proc.put(OverwriteRecordIterator::create(acc, &fields, &values));
+                let acc = take_accumulator!(proc)?;
+                put_accumulator!(proc, OverwriteRecordIterator::create(acc, &fields, &values));
             }
         }
     }
@@ -1219,10 +1042,9 @@ fn retrieve_metadata(
     database: String,
     table: String,
 ) -> Result<Table, Error> {
-    let metadata_bytes = flatten_result(
-        storage
-            .send(StorageRequest::ReadTableMetadata { database, table })
-            .recv(),
+    let metadata_bytes = storage_request!(
+        storage,
+        StorageRequest::ReadTableMetadata { database, table }
     )
     .map(|storage_response| match storage_response {
         StorageResponse::Bytes(bytes) => Some(bytes),
@@ -1250,14 +1072,13 @@ fn create_metadata(
     table: String,
     metadata: &Table,
 ) -> Result<(), Error> {
-    flatten_result(
-        storage
-            .send(StorageRequest::WriteTableMetadata {
-                database,
-                table,
-                buffer: metadata.serialize(),
-            })
-            .recv(),
+    storage_request!(
+        storage,
+        StorageRequest::WriteTableMetadata {
+            database,
+            table,
+            buffer: metadata.serialize(),
+        }
     )?;
 
     Ok(())
@@ -1272,10 +1093,9 @@ struct PermissionCache {
 
 impl PermissionCache {
     pub fn new(storage: StorageWorkerSender, role: String) -> Self {
-        let is_superuser = flatten_result(
-            storage
-                .send(StorageRequest::GetRoleIsSuperuser { role: role.clone() })
-                .recv(),
+        let is_superuser = storage_request!(
+            storage,
+            StorageRequest::GetRoleIsSuperuser { role: role.clone() }
         )
         .map(|x| matches!(x, StorageResponse::Success))
         .unwrap_or(false);
