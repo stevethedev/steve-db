@@ -5,6 +5,7 @@ use crate::index::{Index, SerialIndex};
 use crate::serdes::{Deserializable, Serializable};
 use crate::storage::types::{
     DatabaseManager, Manager, PermissionManager, RecordManager, RoleManager, StagingManager,
+    TupleLen, TupleStart,
 };
 use crate::storage::Error;
 use std::collections::HashMap;
@@ -524,7 +525,7 @@ impl MemoryManager {
 }
 
 impl RecordManager for MemoryManager {
-    type IndexManager = SerialIndex<IndexKey, (usize, usize)>;
+    type IndexManager = SerialIndex<IndexKey, (TupleStart, TupleLen)>;
 
     fn get_index_mgr(&mut self, database: &str, table: &str) -> Self::IndexManager {
         let db_id = match self.get_database_id(database) {

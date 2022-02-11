@@ -44,9 +44,7 @@ where
 
     let metadata = table_builder.build().map_err(|err| {
         Error::Validation(match err {
-            TableBuilderError::Name => String::from("Invalid table name"),
-            TableBuilderError::Fields => String::from("Invalid table fields"),
-            TableBuilderError::PrimaryKey => String::from("Invalid table primary key"),
+            TableBuilderError::Fields(message) | TableBuilderError::PrimaryKey(message) => message,
         })
     })?;
     Ok(Command::Create(Creatable::Table {

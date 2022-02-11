@@ -3,7 +3,8 @@ use crate::data::{Database, Permission, PrimaryKey, Role};
 use crate::index::{Index, SerialIndex};
 use crate::serdes::{Deserializable, Serializable};
 use crate::storage::types::{
-    DatabaseManager, PermissionManager, RecordManager, RoleManager, StagingManager,
+    DatabaseManager, PermissionManager, RecordManager, RoleManager, StagingManager, TupleLen,
+    TupleStart,
 };
 use crate::storage::{Error, Manager, Result, TableManager};
 use std::fs::OpenOptions;
@@ -42,16 +43,12 @@ fn get_data_root() -> PathBuf {
 
 pub struct Persistent {
     data_root: std::path::PathBuf,
-    temp_index: u128,
 }
 
 impl Default for Persistent {
     fn default() -> Self {
         let data_root = get_data_root();
-        let mut db = Self {
-            data_root,
-            temp_index: 0,
-        };
+        let mut db = Self { data_root };
 
         db.initialize().unwrap_or_else(|_| {
             panic!(
@@ -67,10 +64,7 @@ impl Default for Persistent {
 impl Persistent {
     pub fn new(data_root: impl Into<PathBuf>) -> Self {
         let data_root = data_root.into();
-        let mut db = Self {
-            data_root,
-            temp_index: 0,
-        };
+        let mut db = Self { data_root };
 
         db.initialize().unwrap_or_else(|_| {
             panic!(
@@ -208,7 +202,7 @@ impl Persistent {
         Ok(())
     }
 
-    fn append_file(&self, path: impl AsRef<Path>, bytes: &[u8]) -> Result<(usize, usize)> {
+    fn append_file(&self, path: impl AsRef<Path>, bytes: &[u8]) -> Result<(TupleStart, TupleLen)> {
         let path = self.data_root.join(path.as_ref());
         let mut file = OpenOptions::new().append(true).open(&path).map_err(|err| {
             Error::Write(format!(
@@ -413,7 +407,7 @@ impl Persistent {
         db_id: u128,
         path: impl AsRef<Path>,
         bytes: &[u8],
-    ) -> Result<(usize, usize)> {
+    ) -> Result<(TupleStart, TupleLen)> {
         self.append_file(&PathBuf::from(format!("{}", db_id)).join(path), bytes)
     }
 
@@ -517,7 +511,7 @@ impl Persistent {
         table: u128,
         path: impl AsRef<Path>,
         bytes: &[u8],
-    ) -> Result<(usize, usize)> {
+    ) -> Result<(TupleStart, TupleLen)> {
         self.append_db_file(
             db_id,
             &PathBuf::from(format!("{}", table)).join(path),
@@ -1044,7 +1038,7 @@ impl TableManager for Persistent {
 }
 
 impl RecordManager for Persistent {
-    type IndexManager = SerialIndex<PrimaryKey, (usize, usize)>;
+    type IndexManager = SerialIndex<PrimaryKey, (TupleStart, TupleLen)>;
 
     fn get_index_mgr(&mut self, database: &str, table: &str) -> Self::IndexManager {
         let db_id = match self.get_database_id(database) {
@@ -1302,7 +1296,7 @@ impl StagingManager for Persistent {
             .get_table_id(database, table)
             .ok_or_else(|| Error::Read(format!("Could not get table {}.{}", database, table)))?;
 
-        self.ensure_table_file(db_id, table_id, RECORD_INDEX_FILE, Vec::new);
+        self.ensure_table_file(db_id, table_id, RECORD_INDEX_FILE, Vec::new)?;
         self.copy_table_file(
             db_id,
             table_id,

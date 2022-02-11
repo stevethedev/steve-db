@@ -655,7 +655,7 @@ fn run_internal(
                         Error::Invalid(format!("Column {}.{} does not exist", &table, &field))
                     })?;
                 target.set_name(to);
-                update_metadata(storage, database, table, table_md)?;
+                update_metadata(storage, database, table, &mut table_md)?;
             }
             Instruction::AlterFieldType {
                 database: db_name,
@@ -677,7 +677,7 @@ fn run_internal(
                         Error::Invalid(format!("Column {}.{} does not exist", &table, &column))
                     })?;
                 found.set_data_type(data_type);
-                update_metadata(storage, database.clone(), table.clone(), table_md)?;
+                update_metadata(storage, database.clone(), table.clone(), &mut table_md)?;
 
                 let acc = take_accumulator!(proc)?;
 
@@ -707,7 +707,7 @@ fn run_internal(
                     .update());
                 let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
                 table_md.fields_mut().push(field);
-                update_metadata(storage, database, table, table_md)?;
+                update_metadata(storage, database, table, &mut table_md)?;
             }
             Instruction::SetTableKey {
                 database: db_name,
@@ -779,7 +779,7 @@ fn run_internal(
                         })
                         .recv(),
                 )?;
-                update_metadata(storage, database, table, table_md)?;
+                update_metadata(storage, database, table, &mut table_md)?;
             }
             Instruction::DropColumn {
                 database: db_name,
@@ -1246,7 +1246,7 @@ fn update_metadata(
     storage: &StorageWorkerSender,
     database: String,
     table: String,
-    mut metadata: Table,
+    metadata: &mut Table,
 ) -> Result<(), Error> {
     metadata.update();
     create_metadata(storage, database, table, metadata)
@@ -1256,7 +1256,7 @@ fn create_metadata(
     storage: &StorageWorkerSender,
     database: String,
     table: String,
-    metadata: Table,
+    metadata: &Table,
 ) -> Result<(), Error> {
     flatten_result(
         storage

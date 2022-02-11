@@ -74,7 +74,7 @@ impl Field {
     }
 
     pub fn set_data_type(&mut self, data_type: DataType) {
-        self.data_type = data_type
+        self.data_type = data_type;
     }
 }
 

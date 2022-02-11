@@ -182,6 +182,7 @@ mod tests {
     use crate::data::DataType;
     use crate::serdes::{Deserializable, Serializable};
 
+    //noinspection SpellCheckingInspection
     #[test]
     fn test_serdes() {
         let md = Table {

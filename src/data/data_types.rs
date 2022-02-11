@@ -37,7 +37,7 @@ pub enum DataValue {
 }
 
 impl DataValue {
-    pub fn is_null(&self) -> bool {
+    pub const fn is_null(&self) -> bool {
         !matches!(self, Self::String(_) | Self::Integer(_))
     }
 }
