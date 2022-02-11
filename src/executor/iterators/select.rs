@@ -60,7 +60,7 @@ mod tests {
     use crate::executor::iterators::SimpleRecordIterator;
 
     #[test]
-    fn test_select_opreations() {
+    fn test_select_operations() {
         let first = SimpleRecordIterator::create(
             vec![QueryField::new(
                 Identifier::Simple("same_field".to_string()),

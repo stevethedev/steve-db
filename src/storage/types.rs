@@ -279,7 +279,11 @@ pub trait TableManager {
     type TableIndex: Index<String, u128>;
 
     fn generate_table_id(&mut self, database: &str) -> Result<u128>;
-    fn get_table_id(&self, database: &str, table: &str) -> Option<u128>;
+
+    fn get_table_id(&self, database: &str, table: &str) -> Option<u128> {
+        self.get_table_mgr(database).ok()?.get(&table.to_string())
+    }
+
     fn get_table_mgr(&self, database: &str) -> Result<Self::TableIndex>;
     fn save_table_mgr(&mut self, database: &str, table_mgr: Self::TableIndex) -> Result<()>;
 
@@ -290,7 +294,11 @@ pub trait TableManager {
     /// returns `Error::ReadError`.
     fn read_table_md(&mut self, database: &str, table: &str) -> Result<Vec<u8>>;
 
-    fn list_table_names(&mut self, database: &str) -> Result<Vec<String>>;
+    fn list_table_names(&mut self, database: &str) -> Result<Vec<String>> {
+        let table_mgr = self.get_table_mgr(database)?;
+        let result = table_mgr.map(|(key, _)| key.to_string());
+        Ok(result)
+    }
 
     /// Drops a table and all of its data.
     fn drop_table(&mut self, database: &str, table: &str) -> Result<()>;
@@ -318,7 +326,30 @@ pub trait RecordManager {
         database: &str,
         table: &str,
         reset: Vec<(PrimaryKey, PrimaryKey)>,
-    ) -> Result<()>;
+    ) -> Result<()> {
+        let old_index_mgr = self.get_index_mgr(database, table);
+        let mut new_index_mgr = Self::IndexManager::default();
+
+        for (old_pkey, new_pkey) in reset {
+            let value = old_index_mgr.get(&old_pkey).ok_or_else(|| {
+                Error::Index(format!(
+                    "Could not get record key {:?} from {}.{}",
+                    old_pkey, database, table
+                ))
+            })?;
+            if new_index_mgr.has(&new_pkey) {
+                return Err(Error::Index(format!(
+                    "Could not rekey record {:?} to conflicting key {:?}",
+                    old_pkey, new_pkey
+                )));
+            }
+            new_index_mgr
+                .set(new_pkey.clone(), value)
+                .ok_or_else(|| Error::Index(format!("Could not insert index {:?}", new_pkey)))?;
+        }
+
+        self.save_index_mgr(database, table, new_index_mgr)
+    }
 
     fn add_record(
         &mut self,

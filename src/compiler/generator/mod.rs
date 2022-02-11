@@ -266,7 +266,7 @@ pub fn generate(commands: Vec<Command>) -> Vec<Instruction> {
                         instructions.push(Instruction::AlterFieldType {
                             database: database.clone(),
                             table: table.clone(),
-                            column,
+                            field: column,
                             data_type,
                         });
                         instructions.push(Instruction::StageIndex {

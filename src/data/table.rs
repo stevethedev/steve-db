@@ -60,6 +60,14 @@ impl Table {
 }
 
 impl Table {
+    pub fn get_field_by_name_mut(&mut self, name: &str) -> Option<&mut Field> {
+        self.fields_mut()
+            .iter_mut()
+            .find(|field| field.name() == name)
+    }
+}
+
+impl Table {
     pub fn get_pseudo_table(&self) -> (Vec<QueryField>, Vec<(Option<PrimaryKey>, Record)>) {
         let fields = vec![
             QueryField::new(Identifier::Simple("Type".to_string()), DataType::Char(250)),

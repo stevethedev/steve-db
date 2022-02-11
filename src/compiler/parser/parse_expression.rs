@@ -39,9 +39,9 @@ where
             }
         };
 
-        let oper = next_token(tokens)?;
+        let operation = next_token(tokens)?;
 
-        if oper == Token::Reserved(Reserved::Is) {
+        if operation == Token::Reserved(Reserved::Is) {
             let is_not = take_if_token(tokens, &Reserved::Not.into());
             expect_token(tokens, &Reserved::Null.into())?;
 
@@ -53,7 +53,7 @@ where
                 expr
             })
         } else {
-            match oper {
+            match operation {
                 Token::LessThan
                 | Token::GreaterThanEqual
                 | Token::GreaterThan
@@ -76,7 +76,7 @@ where
                 }
             };
 
-            Some(Expression::SimpleExpression(match oper {
+            Some(Expression::SimpleExpression(match operation {
                 Token::LessThan => SimpleExpression::LessThan(left, right),
                 Token::GreaterThanEqual => SimpleExpression::GreaterEqualTo(left, right),
                 Token::GreaterThan => SimpleExpression::GreaterThan(left, right),

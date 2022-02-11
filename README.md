@@ -91,7 +91,7 @@ names are centrally stored in the base data-root directory, so directory travers
 
 ### Table Storage Strategy
 
-This DMBS stores tables in separate directories, which are then indexed by `table.index` using the
+This DBMS stores tables in separate directories, which are then indexed by `table.index` using the
 table's name as a key.
 
 ### Record Storage Strategy

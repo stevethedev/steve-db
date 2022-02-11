@@ -647,20 +647,16 @@ fn run_internal(
                     .get_local_table_permission(&database, &table)
                     .update());
                 let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
-                let target = table_md
-                    .fields_mut()
-                    .iter_mut()
-                    .find(|x| x.name() == field)
-                    .ok_or_else(|| {
-                        Error::Invalid(format!("Column {}.{} does not exist", &table, &field))
-                    })?;
-                target.set_name(to);
+                let found = table_md.get_field_by_name_mut(&field).ok_or_else(|| {
+                    Error::Invalid(format!("Column {}.{} does not exist", &table, &field))
+                })?;
+                found.set_name(to);
                 update_metadata(storage, database, table, &mut table_md)?;
             }
             Instruction::AlterFieldType {
                 database: db_name,
                 table,
-                column,
+                field,
                 data_type,
             } => {
                 let database = db_name.unwrap_or_else(|| database.to_string());
@@ -669,19 +665,15 @@ fn run_internal(
                     .update());
 
                 let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
-                let found = table_md
-                    .fields_mut()
-                    .iter_mut()
-                    .find(|field| field.name() == column)
-                    .ok_or_else(|| {
-                        Error::Invalid(format!("Column {}.{} does not exist", &table, &column))
-                    })?;
+                let found = table_md.get_field_by_name_mut(&field).ok_or_else(|| {
+                    Error::Invalid(format!("Column {}.{} does not exist", &table, &field))
+                })?;
                 found.set_data_type(data_type);
                 update_metadata(storage, database.clone(), table.clone(), &mut table_md)?;
 
                 let acc = take_accumulator!(proc)?;
 
-                let identifier = Identifier::Compound(table.clone(), column.clone());
+                let identifier = Identifier::Compound(table.clone(), field.clone());
                 let fields = acc
                     .fields()
                     .iter()

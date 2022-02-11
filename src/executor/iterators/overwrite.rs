@@ -84,7 +84,7 @@ mod tests {
     use crate::executor::iterators::SimpleRecordIterator;
 
     #[test]
-    fn test_overwrite_opreations() {
+    fn test_overwrite_operations() {
         let first = SimpleRecordIterator::create(
             vec![QueryField::new(
                 Identifier::Simple("change_field".to_string()),

@@ -132,7 +132,7 @@ pub enum Instruction {
     AlterFieldType {
         database: Option<String>,
         table: String,
-        column: String,
+        field: String,
         data_type: DataType,
     },
 
