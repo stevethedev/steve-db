@@ -5,7 +5,7 @@ use crate::crypto::env_variables::{
     get_time_cost, get_variant, get_version,
 };
 use crate::data::get_timestamp;
-use argon2::{self, Config, ThreadMode, Variant, Version};
+use argon2::{self, Config};
 use rand_chacha::rand_core::{RngCore, SeedableRng};
 
 pub fn password_hash(password: &str) -> Result<String, String> {

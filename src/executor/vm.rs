@@ -1060,15 +1060,40 @@ fn run_internal(
     proc.take(&mut acc);
 
     Ok(acc.map(|acc| {
-        // TODO: Use the least-specific field-name possible.
-        let fields = acc
-            .fields()
-            .iter()
-            .map(|field| Field::create(format!("{}", field.identifier()), field.data_type()))
-            .collect();
+        let fields = simplify_fields(acc.fields());
         let values = acc.map(|(_, record)| record).collect::<Vec<_>>();
         (fields, values)
     }))
+}
+
+/// Simplify the field names down to the minimum specificity necessary to differentiate them.
+fn simplify_fields(query_fields: &[QueryField]) -> Vec<Field> {
+    let mut fields = vec![];
+
+    // This isn't very efficient, but it's unlikely to be the biggest bottleneck. O(n^2) is
+    // pretty insignificant when there are only a few columns to iterate over.
+    'outer: for (i, i_field) in query_fields.iter().enumerate() {
+        let identifier = i_field.identifier();
+        let data_type = i_field.data_type();
+
+        for (j, j_field) in query_fields.iter().enumerate() {
+            if j == i {
+                // skip comparisons to self
+                continue;
+            }
+            if identifier.simple_eq(j_field.identifier()) {
+                fields.push(Field::create(format!("{}", identifier), data_type));
+                continue 'outer;
+            }
+        }
+
+        fields.push(Field::create(
+            format!("{}", identifier.clone().into_simple()),
+            data_type,
+        ));
+    }
+
+    fields
 }
 
 fn serialize_pkey(metadata: &Table, record: &Record) -> Option<PrimaryKey> {

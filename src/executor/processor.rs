@@ -8,7 +8,6 @@ pub struct Processor {
     acc: Option<UniversalRecordIterator>,
 }
 
-// TODO: Support registers, so values can be move not into the stack.
 impl Processor {
     /// Create a new processor.
     pub const fn new() -> Self {
