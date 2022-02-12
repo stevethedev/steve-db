@@ -9,6 +9,7 @@ where
     T: Iterator<Item = Token>,
 {
     let expression = if take_if_token(tokens, &Token::LeftParen) {
+        // Handle parenthesized conditions.
         let mut expr = parse_expression(tokens)?;
         expect_token(tokens, &Token::RightParen)?;
 
@@ -27,7 +28,14 @@ where
         }
 
         Some(expr)
+    } else if take_if_token(tokens, &Reserved::Not.into()) {
+        // Handle the "NOT" keyword.
+        let expr = parse_expression(tokens)?;
+        Some(Expression::ComplexExpression(ComplexExpression::Not(
+            Box::new(expr),
+        )))
     } else {
+        // Handle everything else.
         let left = match next_token(tokens)? {
             Token::Identifier(ident) => Operand::Identifier(ident),
             Token::Literal(Literal::String(str)) => Operand::DataValue(DataValue::String(str)),

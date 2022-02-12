@@ -71,7 +71,7 @@ fn replace_operand<'a>(
     operand: &'a Operand,
 ) -> &'a DataValue {
     match operand {
-        // TODO: In comparisons, null columns should throw an error.
+        // Null columns can sometimes occur with schema updates.
         Operand::Identifier(ident) => fields
             .iter()
             .enumerate()
