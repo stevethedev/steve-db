@@ -29,7 +29,7 @@ where
         grant_itemized(tokens)?
     };
 
-    let role = parse_user(tokens)?;
+    let role = parse_user(tokens, Reserved::To)?;
 
     expect_token(tokens, &Token::Semicolon)?;
 
@@ -54,7 +54,7 @@ where
         grant_itemized(tokens)?
     };
 
-    let role = parse_user(tokens)?;
+    let role = parse_user(tokens, Reserved::From)?;
 
     expect_token(tokens, &Token::Semicolon)?;
 
@@ -92,11 +92,11 @@ where
     })
 }
 
-fn parse_user<T>(tokens: &mut Peekable<T>) -> Result<String>
+fn parse_user<T>(tokens: &mut Peekable<T>, prefix: Reserved) -> Result<String>
 where
     T: Iterator<Item = Token>,
 {
-    expect_token(tokens, &Reserved::To.into())?;
+    expect_token(tokens, &prefix.into())?;
 
     // Permission user
     expect_simple_identifier(tokens, "role name")
@@ -139,6 +139,10 @@ where
     let mut perms = WidePermissions::default();
     loop {
         match expect_reserved_token(tokens)? {
+            Reserved::GrantRole => perms.role.set_grant(true),
+            Reserved::GrantDB => perms.db.set_grant(true),
+            Reserved::GrantTable => perms.table.set_grant(true),
+            Reserved::GrantRecord => perms.record.set_grant(true),
             Reserved::CreateRole => perms.role.set_create(true),
             Reserved::ReadRole => perms.role.set_read(true),
             Reserved::UpdateRole => perms.role.set_update(true),

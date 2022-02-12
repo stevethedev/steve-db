@@ -2,11 +2,6 @@
 
 ## Requirements
 
-Progress: 
-```
-[====================================]
-```
-
 1. ☑ Queries are a subset of the ANSI SQL Standard.
 2. ☑ The database can be initialized.
     1. ☑ Provide the relation's name.
@@ -15,7 +10,7 @@ Progress:
     1. ☑ Relation names.
     2. ☑ Creation date.
     3. ☑ Updated date.
-    4. ☒ Number of fields in the relation.
+    4. ☒ Number of fields in the relation (stored, but not explicitly shown to user).
     5. ☑ Primary keys.
     6. ☑ Create tables.
     7. ☑ Delete tables.
@@ -24,8 +19,8 @@ Progress:
     1. ☑ Field names.
     2. ☑ Field data types (Integer + Char)
     3. ☑ Field length in bytes.
-    4. ☒ Field starting position.
-    5. ☒ Whether the field is part of the file. 
+    4. ☒ Field starting position (calculated, but not explicitly shown to the user).
+    5. ☒ Whether the field is part of the file (calculated, but not explicitly shown to the user).
     6. ☑ Alter field type.
 5. ☑ The database supports manipulation (DDL).
     1. ☑ Insert tuples.
@@ -137,25 +132,201 @@ is more commonly known as `VARCHAR`.
 
 ## Supported Language Features
 
-### Database Initialization
+### Roles
 
-A default database is initialized on the application's first execution. New databases can be
-created using the command:
+Interactions with the DBMS are moderated through `ROLE` objects. Each role is assigned a
+unique username and is protected by a password of zero (or more) characters.
+
+#### Create a role
+
+Creating a role requires the `CREATEROLE` permission.
 
 ```sql
-CREATE DATABASE dbname;
+-- Create a new role
+CREATE ROLE role_name [PASSWORD 'pass_text'];
 ```
 
-To create a database, you must be either a superuser or have the `CREATEDB` permission.
+- `role_name` indicates the name of the role to create. If a role with the given name already
+  exists, then an error is thrown.
+- `pass_text` indicates the plain-text password to use for the created user. If no password is
+  provided, then this is the equivalent of a blank password.
 
-#### Parameters
+#### Read role information
+
+Reading role information about a role requires the `READROLE` permission.
+
+```sql
+-- Show the list of roles
+SHOW ROLES;
+
+-- Show details about a specific role.
+SHOW ROLE role_name;
+```
+
+- `role_name` indicates the name of the role to show detailed information about.
+
+#### Update role information
+
+Modifying a role requires the `UPDATEROLE` permission.
+
+```sql
+-- Change the role's name
+ALTER ROLE role_name RENAME TO new_role_name;
+
+-- Change the role's password
+ALTER ROLE role_name PASSWORD 'pass_text';
+```
+
+- `role_name` indicates the name of the role to create. If a role with the given name already
+  exists, then an error is thrown.
+- `pass_text` indicates the plain-text password to use for the created user. If no password is
+  provided, then this is the equivalent of a blank password.
+
+#### Delete a role
+
+Deleting a role requires the `DELETEROLE` permission.
+
+```sql
+-- Remove a role from the database
+DROP ROLE role_name;
+```
+
+- `role_name` indicates the name of the role to be deleted. If the role does not exist or
+  has superuser permissions, then an error will be thrown.
+
+### Permissions
+
+Permissions can be granted to (or revoked from) individual roles at various levels to
+control what activities that role may perform within the database. A newly created role
+will have no permissions to do anything unless they are either explicitly granted those
+permissions or are granted the `SUPERUSER` state.
+
+Any role may be designated as a superuser, which bypasses all permission-checks when
+performing actions within the DBMS.
+
+#### Superuser
+
+```sql
+-- Mark a user as a superuser
+GRANT SUPERUSER TO role_name;
+```
+
+- `role_name` indicates the name of the user to receive the permissions.
+
+#### Configuring permissions
+
+```sql
+-- Grant permissions
+GRANT (ALL | perm_name [, ...]) ON ALL TO role_name;
+GRANT (...) ON DATABASE dbname TO role_name;
+GRANT (...) ON TABLE [dbname.]tab_name TO role_name;
+
+-- Revoke permissions
+REVOKE (ALL | perm_name [, ...]) ON ALL FROM role_name;
+REVOKE (...) ON DATABASE dbname FROM role_name;
+REVOKE (...) ON TABLE [dbname.]tab_name FROM role_name;
+```
+
+- `ALL` indicates that the full set of permissions or scopes should be included in the operation.
+- `perm_name` indicates the name of the permission to include in the operation.
+- `perm_scope` indicates the scope that the operation should be applied within.
+- `role_name` indicates the name of the role that the operation should be applied against.
+
+#### Role permissions
+
+- `CreateRole` allows users to create new roles (`CREATE ROLE`).
+- `ReadRole` allows users to read role metadata (`SHOW ROLE`).
+- `UpdateRole` allows users to modify role metadata (`ALTER ROLE`).
+- `DeleteRole` allows users to remove existing roles (`DROP ROLE`).
+- `GrantRole` allows users to update role-related permissions (`GRANT`).
+
+#### Database permissions
+
+- `CreateDatabase` allows users to create new databases (`CREATE DATABASE`).
+- `ReadDatabase` allows users to read database metadata (`SHOW DATABASE`).
+- `UpdateDatabase` allows users to modify database metadata (`ALTER DATABASE`).
+- `DeleteDatabase` allows users to delete existing databases (`DROP DATABASE`).
+- `GrantDatabase` allows users to update database-related permissions (`GRANT`).
+
+#### Table permissions
+
+- `CreateTable` allows users to create new tables (`CREATE TABLE`).
+- `ReadTable` allows users to read table metadata (`SHOW TABLE`).
+- `UpdateTable` allows users to update table metadata (`ALTER TABLE`).
+- `DeleteTable` allows users to delete existing tables (`DROP TABLE`).
+- `GrantTable` allows users to update table-related permissions (`GRANT`).
+
+#### Record permissions
+
+- `CreateRecord` allows users to create new records (`INSERT ...`).
+- `ReadRecord` allows users to read record data (`SELECT ...`).
+- `UpdateRecord` allows users to update existing records (`UPDATE ...`).
+- `DeleteRecord` allows users to delete existing records (`DELETE ...`).
+- `GrantRecord` allows users to update record-related permissions (`GRANT`).
+
+#### Permission scope
+
+- `ALL` grants global permissions that override any permissions at a lower level.
+- `DATABASE` grants permissions within the given database, that overrides
+  permissions at lower levels.
+- `TABLE` grants permissions within the given table.
+
+### Databases
+
+Databases are collections of information that can be grouped together.
+
+A default database (named: `default`) is initialized on the application's first run.
+
+#### Create a database
+
+Creating a new database requires the `CREATEDB` permission.
+
+```sql
+-- Create a new database
+CREATE DATABASE dbname;
+```
 
 - `dbname` indicates the name of the database to create. If a database with the given name
   already exists, then an error message will be returned and no action will be taken.
 
-### Create Tables
+#### Read database information
 
-The `CREATE TABLE` command is used to create new relations within a database.
+Reading database information requires the `READDB` permission.
+
+```sql
+-- Show the list of databases
+SHOW DATABASES;
+
+-- Show information about one database
+SHOW DATABASE dbname;
+```
+
+- `dbname` indicates the name of the database to read information about. If no database
+  with the given name exists, then an error will be thrown.
+
+#### Update database information
+
+Updating database information requires the `UPDATEDB` permission.
+
+```sql
+-- Rename the database
+ALTER DATABASE dbname RENAME TO new_dbname;
+```
+
+- `dbname` indicates the name of the database to be altered. If no such database exists,
+  then an error is thrown.
+- `new_dbname` indicates the new name of the database to be assigned. If a database with
+  this name already exists, then an error will be thrown.
+
+### Tables
+
+Relations within this DBMS are represented as tables. Each table is separated into columns
+(also referred to as "fields" and "attributes"), and may have an optional primary-key to
+uniquely identify each record within the relation.
+
+#### Create a table
+
+Creating a table requires the `CREATETABLE` permission.
 
 ```sql
 CREATE TABLE tab_name (col_name DATA_TYPE [, col_name DATA_TYPE, ...]);
@@ -164,11 +335,6 @@ CREATE TABLE tab_name(col_name DATA_TYPE [, ...] [, PRIMARY KEY (col_name [, col
 
 CREATE TABLE dbname.tab_name(col_name DATA_TYPE, ...);
 ```
-
-To create a table, you must either be a superuser or have the `CREATETABLE` permission
-within the database that will host the table.
-
-#### Parameters
 
 - `tab_name` indicates the name of the relation. If another relation within the given
   database already exists, then an error will be thrown and the command will be discarded.
@@ -182,13 +348,30 @@ within the database that will host the table.
   is optional.
 - `dbname` is an optional parameter that allows users to create tables in other databases.
 
-### Alter Tables
+#### Read table information
 
-To alter the structure of a table, the `ALTER TABLE` command should be used.
+Reading a table's name and metadata requires the `READTABLE` permission.
+
+```sql
+-- Show the list of tables
+SHOW TABLES;
+
+-- Show an individual table's metadata
+SHOW TABLE tab_name;
+SHOW TABLE dbname.tab_name;
+```
+
+- `tab_name` indicates the name of the table to show information about.
+- `dbname` allows reading information from a database other than the one the user is
+  currently connected to.
+
+####  Update table information
+
+Modifying a table's metadata requires the `UPDATETABLE` permission.
 
 ```sql
 -- Use the database name
-ALTER TABLE dbname.tab_name ...;
+ALTER TABLE dbname.tab_name (...);
 
 -- Rename the table
 ALTER TABLE tab_name RENAME TO new_name;
@@ -212,10 +395,6 @@ ALTER TABLE tab_name ADD PRIMARY KEY (col_name, ...);
 ALTER TABLE tab_name DROP PRIMARY KEY;
 ```
 
-You must have the `UPDATETABLE` permission to make modifications to the table's structure.
-
-#### Parameters
-
 - `tab_name` indicates the name of the table to modify. If the table does not exist, then
   an error will be thrown.
 - `new_name` indicates the new name for the renamed table. If a table with that name already
@@ -225,37 +404,38 @@ You must have the `UPDATETABLE` permission to make modifications to the table's 
 - `new_col_name` indicates the name to assign to the renamed column. If the old column name
   does not exist, or the new column name is a duplicate, then this will throw an error.
 
-### Delete Tables
+#### Delete a table
 
-To remove a table from a database, the `DROP TABLE` command should be used.
+Removing a table from the database requires the `DELETETABLE` permission.
 
 ```sql
+-- Remove a table from the current database
 DROP TABLE tab_name;
 
+-- Remove a table from another database
 DROP TABLE dbname.tab_name;
 ```
-
-You must have the `DELETETABLE` permission to remove tables from the database.
-
-### Parameters
 
 - `tab_name` indicates the name of the table to remove from the database.
 - `dbname` is an optional parameter that allows tables to be removed from other databases.
 
-### Create Records
+### Records
 
-To insert records into a table, the `INSERT INTO` command should be used. Note that the
-primary keys must be unique, and any conflicts will result in an error being thrown.
+Records are collections of user-defined data from `TABLE` elements. They may also be referred
+to as "tuples" and "rows". If a table has a defined Primary Key, then all records within the
+table must have a unique, non-null primary key associated with them. This rule is enforced
+during insertions and updates, as well as during `ALTER TABLE` operations that affect the
+primary key.
+
+#### Create records
+
+Creating (inserting) records into a table requires the `CREATERECORD` permission.
 
 ```sql
+-- Insert values into the table.
 INSERT INTO tab_name VALUES (val, ...);
-
 INSERT INTO dbname.tab_name VALUES (val, ...);
 ```
-
-You must have the `CREATERECORD` permission to add records to a table.
-
-#### Parameters
 
 - `tab_name` indicates the name of the table that records will be inserted into.
 - `dbname` is an optional parameter that allows insertions to be done into other databases.
@@ -263,29 +443,34 @@ You must have the `CREATERECORD` permission to add records to a table.
   the database currently only supports full-tuples to be inserted in the order that
   they are defined in the table's metadata.
 
-### Read Records
+#### Read records
 
-To read records from a table, the `SELECT` command should be used.
+Reading (selecting) records from a table requires the `READRECORD` permission on every
+table that is included in the query.
 
 ```sql
+-- Read records from a table
 SELECT (* | col_name [, ...]) FROM tab_name;
+SELECT (...) FROM dbname.tab_name;
 
-SELECT ... FROM dbname.tab_name;
+-- Perform a Cartesian product between two tables
+SELECT (...) FROM tab_name CROSS JOIN rhs_table;
 
-SELECT ... FROM tab_name CROSS JOIN rhs_table;
+-- Perform a more traditional join between two tables
+SELECT (...) FROM tab_name (LEFT | RIGHT | INNER | OUTER) JOIN rhs_table ON col_a = col_b;
 
-SELECT ... FROM tab_name (LEFT | RIGHT | INNER | OUTER) JOIN rhs_table ON col_a = col_b;
+-- Filter the query's results using some criteria 
+SELECT (...) WHERE criteria;
 
-SELECT ... FROM tab_name [...] WHERE criteria;
+-- Concatenate two SELECT statements together
+SELECT (...) UNION SELECT (...);
 
-SELECT ... UNION SELECT ...;
+-- Calculate the difference between two SELECT statements
+SELECT (...) DIFFERENCE SELECT (...);
 
-SELECT ... DIFFERENCE SELECT ...;
-
-SELECT ... INTERSECT SELECT ...;
+-- Calculate the intersection between two SELECT statements
+SELECT (...) INTERSECT SELECT (...);
 ```
-
-#### Parameters
 
 - `tab_name` indicates the name of the table that will be read.
 - `dbname` allows tables to be read from other databases.
@@ -296,8 +481,6 @@ SELECT ... INTERSECT SELECT ...;
   the query. Note that these may also be prefixed with database names.
 - `col_a = col_b` indicates the condition for joining tables.
 - `criteria` indicates the conditional criteria for filtering results.
-
-#### Conditional Criteria
 
 When filtering results, criteria may be applied according to the following rules:
 
@@ -310,6 +493,31 @@ When filtering results, criteria may be applied according to the following rules
    3. `NOT (A)` indicates that the value of `A` must be `false`.
 3. Null operators `IS [NOT] NULL` checks whether a value is null.
 
-### Update Records
+#### Update records
 
-### Delete Records
+Updating records requires the `UPDATERECORD` permission.
+
+```sql
+-- Update records within the provided table
+UPDATE tab_name SET col_name = col_val [, ...] [WHERE criteria];
+UPDATE dbname.tab_name SET (...);
+```
+
+- `tab_name` indicates the name of the table where the updated records reside.
+- `dbname` allows records to be updated in another database's table.
+- `col_name = col_val` indicates the column to set and the value to apply.
+- `criteria` allows the update to filter which records should be updated.
+
+#### Delete records
+
+Deleting records requires the `DELETERECORD` permission.
+
+```sql
+-- Remove records within the provided table
+DELETE FROM tab_name [WHERE criteria];
+DELETE FROM dbname.tab_name (...);
+```
+
+- `tab_name` indicates the name of the table which records will be removed from.
+- `dbname` allows records to be deleted from another database's table.
+- `criteria` allows the operation to filter which records should be deleted.

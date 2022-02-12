@@ -118,6 +118,10 @@ pub enum Reserved {
     Drop,
     From,
     Grant,
+    GrantDB,
+    GrantRecord,
+    GrantRole,
+    GrantTable,
     Inner,
     Insert,
     Integer,
@@ -202,6 +206,10 @@ impl TryFrom<&str> for Reserved {
             "drop" => Ok(Self::Drop),
             "from" => Ok(Self::From),
             "grant" => Ok(Self::Grant),
+            "grantdb" => Ok(Self::GrantDB),
+            "grantrecord" => Ok(Self::GrantRecord),
+            "grantrole" => Ok(Self::GrantRole),
+            "granttable" => Ok(Self::GrantTable),
             "inner" => Ok(Self::Inner),
             "insert" => Ok(Self::Insert),
             "integer" => Ok(Self::Integer),
@@ -275,6 +283,10 @@ impl AsRef<str> for Reserved {
             Self::Drop => "DROP",
             Self::From => "FROM",
             Self::Grant => "GRANT",
+            Self::GrantDB => "GRANTDB",
+            Self::GrantRecord => "GRANTRECORD",
+            Self::GrantRole => "GRANTROLE",
+            Self::GrantTable => "GRANTTABLE",
             Self::Inner => "INNER",
             Self::Insert => "INSERT",
             Self::Integer => "INTEGER",
@@ -367,7 +379,7 @@ fn lex_next_token(chars: &mut Peekable<Chars>) -> Result<Token, Error> {
             }
             _ => Token::GreaterThan,
         },
-        Some('"') => lex_string(chars)?,
+        Some('\'') => lex_string(chars)?,
         Some(c) if c == '-' || c == '+' || c.is_numeric() => lex_number(chars, c)?,
         Some(c) if c.is_alphabetic() => lex_word(chars, c)?,
         Some(c) => {
@@ -391,7 +403,7 @@ fn lex_string(chars: &mut Peekable<Chars>) -> Result<Token, Error> {
                     Error::InvalidCharacter(String::from("after escaped character"))
                 })?);
             }
-            '"' => {
+            '\'' => {
                 break;
             }
             c => {

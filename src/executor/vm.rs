@@ -295,7 +295,7 @@ fn run_internal(
                 let database = db_opt.unwrap_or_else(|| database.to_string());
                 ensure_perms!(perm_cache
                     .get_local_table_permission(&database, &table)
-                    .update());
+                    .grant());
                 let perms = load_perms!(StorageRequest::GetLocalTablePermission {
                     role: role.clone(),
                     table: table.clone(),
@@ -386,6 +386,14 @@ fn run_internal(
             }
             Instruction::DropRole { role } => {
                 ensure_perms!(perm_cache.get_role_permission().delete());
+                let is_superuser = storage_request!(
+                    storage,
+                    StorageRequest::GetRoleIsSuperuser { role: role.clone() }
+                )
+                .map(|x| matches!(x, StorageResponse::Success))?;
+                if is_superuser || &role == user {
+                    Err(Error::AccessDenied)?;
+                }
                 storage_request!(storage, StorageRequest::DropRole { role })?;
             }
 

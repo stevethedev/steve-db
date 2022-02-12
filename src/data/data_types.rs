@@ -57,7 +57,7 @@ impl std::fmt::Display for DataValue {
         match self {
             DataValue::Null => write!(f, "NULL"),
             DataValue::Integer(int) => write!(f, "{}", int),
-            DataValue::String(str) => write!(f, "\"{}\"", str),
+            DataValue::String(str) => write!(f, "'{}'", str),
         }
     }
 }
