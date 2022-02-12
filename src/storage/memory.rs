@@ -467,7 +467,7 @@ impl TableManager for MemoryManager {
     }
 
     fn move_table(&mut self, database: &str, table: &str, to: &str) -> Result<()> {
-        if !self.get_table_id(database, table).is_some() {
+        if self.get_table_id(database, table).is_none() {
             return Err(Error::Index(format!(
                 "Table {}.{} does not exist",
                 database, table
@@ -585,12 +585,8 @@ impl RecordManager for MemoryManager {
 
         // The number of records in the file
         let counter = u128::deserialize(&file).unwrap_or(0);
-        u128::serialize_into(&(counter + 1), &mut file).map_err(|err| {
-            Error::Write(format!(
-                "Could not serialize record counter: {}",
-                err.to_string()
-            ))
-        })?;
+        u128::serialize_into(&(counter + 1), &mut file)
+            .map_err(|err| Error::Write(format!("Could not serialize record counter: {}", err)))?;
 
         let pkey = pkey.unwrap_or_else(|| counter.serialize());
 

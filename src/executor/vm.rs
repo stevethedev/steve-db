@@ -45,6 +45,18 @@ pub enum Error {
     AccessDenied,
 }
 
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Recv(err) => write!(f, "{}", err),
+            Self::Storage(err) => write!(f, "{}", err),
+            Self::Invalid(str) => write!(f, "Validation Error: {}", str),
+            Self::Runtime(str) => write!(f, "Runtime Error: {}", str),
+            Self::AccessDenied => write!(f, "Access Denied"),
+        }
+    }
+}
+
 fn flatten_result<T>(result: Result<Result<T, StorageError>, RecvError>) -> Result<T, Error> {
     result
         .map_err(Error::Recv)
@@ -368,8 +380,8 @@ fn run_internal(
                 ensure_perms!(role == user || perm_cache.get_role_permission().read());
                 let bytes =
                     storage_request_bytes!(storage, StorageRequest::GetRoleMetadata { role })?;
-                let role = Role::deserialize(&bytes)
-                    .map_err(|err| Error::Runtime(format!("{:?}", err)))?;
+                let role =
+                    Role::deserialize(&bytes).map_err(|err| Error::Runtime(err.to_string()))?;
                 let (fields, records) = role.get_pseudo_table();
                 put_accumulator!(proc, SimpleRecordIterator::create(fields, records));
             }
@@ -391,8 +403,8 @@ fn run_internal(
                     StorageRequest::GetRoleIsSuperuser { role: role.clone() }
                 )
                 .map(|x| matches!(x, StorageResponse::Success))?;
-                if is_superuser || &role == user {
-                    Err(Error::AccessDenied)?;
+                if is_superuser || role == user {
+                    return Err(Error::AccessDenied);
                 }
                 storage_request!(storage, StorageRequest::DropRole { role })?;
             }
@@ -447,8 +459,8 @@ fn run_internal(
                     storage,
                     StorageRequest::ReadDatabaseMetadata { database }
                 )?;
-                let database = Database::deserialize(&bytes)
-                    .map_err(|err| Error::Runtime(format!("{:?}", err)))?;
+                let database =
+                    Database::deserialize(&bytes).map_err(|err| Error::Runtime(err.to_string()))?;
                 let (fields, records) = database.get_pseudo_table();
                 put_accumulator!(proc, SimpleRecordIterator::create(fields, records));
             }
@@ -532,10 +544,10 @@ fn run_internal(
                 let database = db_name.unwrap_or_else(|| database.to_string());
                 ensure_perms!(perm_cache.get_db_table_permission(&database).create());
                 if retrieve_metadata(storage, database.clone(), table.clone()).is_ok() {
-                    Err(Error::Runtime(format!(
+                    return Err(Error::Runtime(format!(
                         "Table {}.{} already exists!",
                         database, table
-                    )))?;
+                    )));
                 }
                 storage_request!(
                     storage,
@@ -612,10 +624,10 @@ fn run_internal(
                     .update());
                 let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
                 if table_md.get_field_by_name(&to).is_some() {
-                    Err(Error::Invalid(format!(
+                    return Err(Error::Invalid(format!(
                         "Table {}.{} already has a column named {}",
                         database, table, to
-                    )))?;
+                    )));
                 }
                 let found = table_md.get_field_by_name_mut(&field).ok_or_else(|| {
                     Error::Invalid(format!(
@@ -672,12 +684,12 @@ fn run_internal(
                     .update());
                 let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
                 if table_md.get_field_by_name(field.name()).is_some() {
-                    Err(Error::Invalid(format!(
+                    return Err(Error::Invalid(format!(
                         "Table {}.{} already has a field named {}",
                         database,
                         table,
                         field.name()
-                    )))?;
+                    )));
                 }
                 table_md.fields_mut().push(field);
                 update_metadata(storage, database, table, &mut table_md)?;
@@ -779,10 +791,10 @@ fn run_internal(
                     })
                     .collect::<Vec<_>>();
                 if !found {
-                    Err(Error::Invalid(format!(
+                    return Err(Error::Invalid(format!(
                         "The table {}.{} does not have a column named {}",
                         database, table, column
-                    )))?;
+                    )));
                 }
                 let project_iter = ProjectRecordIterator::create(
                     acc,

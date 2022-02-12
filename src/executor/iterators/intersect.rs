@@ -4,7 +4,8 @@ use crate::data::{PrimaryKey, QueryField, Record};
 
 /// The `IntersectRecordIterator` combines two so that only the records
 /// that appear in both iterators are returned.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub struct IntersectRecordIterator {
     fields: Vec<QueryField>,
     left: Box<UniversalRecordIterator>,

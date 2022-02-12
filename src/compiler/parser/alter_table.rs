@@ -113,6 +113,6 @@ where
         Reserved::Column => {
             TableAlteration::DropColumn(expect_simple_identifier(tokens, "column name")?)
         }
-        token => return Err(Error::InvalidToken(format!("{:?}", token))),
+        token => return Err(Error::InvalidToken(format!("{}", token))),
     })
 }

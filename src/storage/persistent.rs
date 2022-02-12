@@ -1012,7 +1012,7 @@ impl TableManager for Persistent {
     }
 
     fn move_table(&mut self, database: &str, table: &str, to: &str) -> Result<()> {
-        if !self.get_table_id(database, table).is_some() {
+        if self.get_table_id(database, table).is_none() {
             return Err(Error::Index(format!(
                 "Table {}.{} does not exist",
                 database, table

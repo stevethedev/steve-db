@@ -2,7 +2,9 @@ use super::RecordIterator;
 use crate::data::{PrimaryKey, QueryField, Record};
 use crate::executor::iterators::UniversalRecordIterator;
 
-#[derive(Clone, Debug, PartialEq)]
+/// Converts some designated fields from one data type to another.
+#[derive(Clone, PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub struct ConvertRecordIterator {
     source: Box<UniversalRecordIterator>,
     fields: Vec<QueryField>,

@@ -60,6 +60,6 @@ fn run_query(
     match executor::run(storage, role, database, instructions) {
         Ok(Some((fields, values))) => Ok((fields, values)),
         Ok(None) => Ok((vec![], vec![])),
-        Err(err) => Err(format!("{:?}", err)),
+        Err(err) => Err(format!("{}", err)),
     }
 }

@@ -5,7 +5,8 @@ use crate::data::{DataType, DataValue, Identifier, PrimaryKey, QueryField, Recor
 /// The `ProjectRecordIterator` accepts a record iterator and a list of fields,
 /// and includes only the provided fields. If a provided field does not exist
 /// in the underlying data, then those values are added as "null" values.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub struct ProjectRecordIterator {
     fields: Vec<QueryField>,
     reorder: Vec<Option<usize>>,

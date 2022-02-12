@@ -11,6 +11,17 @@ pub enum Error {
     Delete(String),
 }
 
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Index(msg) => write!(f, "Indexing Error: {}", msg),
+            Self::Write(msg) => write!(f, "Write Error: {}", msg),
+            Self::Read(msg) => write!(f, "Read Error: {}", msg),
+            Self::Delete(msg) => write!(f, "Delete Error: {}", msg),
+        }
+    }
+}
+
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// The `StorageManager` trait ensures that the storage providers have been implemented.

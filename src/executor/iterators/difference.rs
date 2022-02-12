@@ -4,7 +4,8 @@ use crate::executor::iterators::UniversalRecordIterator;
 
 /// The `DifferenceRecordIterator` combines two so that only the records
 /// that appear in one or the other is returned.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub struct DifferenceRecordIterator {
     fields: Vec<QueryField>,
     left: Box<UniversalRecordIterator>,

@@ -95,13 +95,13 @@ pub fn start(tx: &Sender<ReplRequest>, rx: &Receiver<ReplResponse>) {
             database: database.clone(),
             query_string: user_input,
         }) {
-            eprintln!("Error: {:?}", err);
+            eprintln!("{}", err);
         }
         if let Err(err) = rx.recv().map(|val| match val {
             ReplResponse::QuerySuccess { fields, records } => print_records(&fields, &records),
-            val => println!("{:?}", val),
+            val => println!("{}", val),
         }) {
-            eprintln!("Error: {:?}", err);
+            eprintln!("{}", err);
         }
     }
 }

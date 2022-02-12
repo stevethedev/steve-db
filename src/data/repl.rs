@@ -17,7 +17,6 @@ pub enum Request {
     },
 }
 
-#[derive(Debug)]
 pub enum Response {
     SelectedRole(String),
     SelectedDatabase(String),
@@ -28,4 +27,17 @@ pub enum Response {
     Failure {
         message: String,
     },
+}
+
+impl std::fmt::Display for Response {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::SelectedRole(role) => write!(f, "Selected role: {}", role),
+            Self::SelectedDatabase(database) => write!(f, "Selected database: {}", database),
+            Self::QuerySuccess { records, .. } => {
+                write!(f, "Query success ({} records)", records.len())
+            }
+            Self::Failure { message } => write!(f, "{}", message),
+        }
+    }
 }

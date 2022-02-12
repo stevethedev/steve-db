@@ -5,12 +5,12 @@ pub enum Error {
     Conversion,
 }
 
-impl ToString for Error {
-    fn to_string(&self) -> String {
-        String::from(match self {
-            Self::OutOfBounds => "Buffer index was out-of-bounds",
-            Self::InvalidData => "Buffer contained invalid data",
-            Self::Conversion => "A data-conversion error occurred",
-        })
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::OutOfBounds => write!(f, "Buffer index was out-of-bounds"),
+            Self::InvalidData => write!(f, "Buffer contained invalid data"),
+            Self::Conversion => write!(f, "A data-conversion error occurred"),
+        }
     }
 }

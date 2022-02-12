@@ -3,7 +3,8 @@ use crate::data::{PrimaryKey, QueryField, Record};
 
 /// Converts two `RecordIterators` into a single iterator, which performs the
 /// Cartesian Product (Cross-Join) on two iterators.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub struct CartesianRecordIterator {
     fields: Vec<QueryField>,
     left: Box<UniversalRecordIterator>,

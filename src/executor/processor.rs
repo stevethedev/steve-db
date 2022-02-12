@@ -2,7 +2,7 @@ use super::UniversalRecordIterator;
 
 /// The `Processor` provides the virtual machine's stack and accumulator,
 /// which are used when executing the process's instructions.
-#[derive(Debug)]
+#[cfg_attr(test, derive(Debug))]
 pub struct Processor {
     stack: Vec<UniversalRecordIterator>,
     acc: Option<UniversalRecordIterator>,

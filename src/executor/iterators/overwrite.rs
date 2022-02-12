@@ -4,7 +4,8 @@ use crate::data::{DataValue, Identifier, PrimaryKey, QueryField, Record};
 
 /// The `OverwriteRecordIterator` changes the provided values in all of the
 /// upstream records.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub struct OverwriteRecordIterator {
     source: Box<UniversalRecordIterator>,
     values: Vec<Option<DataValue>>,

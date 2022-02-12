@@ -5,7 +5,8 @@ use crate::executor::algebra::check_filters;
 
 /// The `AntijoinRecordIterator` takes all of the `left` records at the intersection
 /// of `left` and `right` for which no record matches `expression`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub struct AntijoinRecordIterator {
     left: Box<UniversalRecordIterator>,
     right: Box<UniversalRecordIterator>,
