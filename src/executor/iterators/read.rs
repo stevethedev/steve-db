@@ -3,7 +3,6 @@ use crate::data::{deserialize_field_values, PrimaryKey, QueryField, Record};
 use crate::executor::iterators::UniversalRecordIterator;
 use crate::storage::StorageRequest::{ReadFirstRecord, ReadRecord};
 use crate::storage::{StorageReceiver, StorageRequest, StorageResponse, StorageWorkerSender};
-use std::fmt::{Debug, Formatter};
 
 /// The `UnionRecordIterator` combines two iterators in serial, so that
 /// when the first iterator finishes processing, the last iterator can
@@ -48,8 +47,9 @@ impl PartialEq for ReadRecordIterator {
     }
 }
 
-impl Debug for ReadRecordIterator {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+#[cfg(test)]
+impl std::fmt::Debug for ReadRecordIterator {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "ReadRecordIterator {{ receiver: <<receiver>>, requester: <<requester>>, table: {:?}, fields: {:?} }}", self.table, self.fields)
     }
 }

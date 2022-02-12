@@ -3,7 +3,8 @@ use std::iter::Peekable;
 use std::str::Chars;
 
 /// Meaningful grammar tokens
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum Token {
     /// *
     Asterisk,
@@ -46,6 +47,27 @@ pub enum Token {
 
     /// Values for literals
     Literal(Literal),
+}
+
+impl std::fmt::Display for Token {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Token::Asterisk => write!(f, "*"),
+            Token::LeftParen => write!(f, "("),
+            Token::RightParen => write!(f, ")"),
+            Token::Comma => write!(f, ","),
+            Token::Semicolon => write!(f, ";"),
+            Token::Equal => write!(f, "="),
+            Token::LessThan => write!(f, "<"),
+            Token::LessThanEqual => write!(f, "<="),
+            Token::GreaterThan => write!(f, ">"),
+            Token::GreaterThanEqual => write!(f, ">="),
+            Token::NotEqual => write!(f, "<>"),
+            Token::Reserved(reserved) => write!(f, "{}", reserved),
+            Token::Identifier(ident) => write!(f, "{}", ident),
+            Token::Literal(literal) => write!(f, "{}", literal),
+        }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -333,9 +355,18 @@ impl AsRef<str> for Reserved {
     }
 }
 
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum Error {
     InvalidCharacter(String),
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidCharacter(string) => write!(f, "Invalid character found - {}", string),
+        }
+    }
 }
 
 pub fn lex(source: &str) -> Result<Vec<Token>, Error> {
@@ -440,12 +471,12 @@ fn lex_word(chars: &mut Peekable<Chars>, first: char) -> Result<Token, Error> {
                     Token::Identifier(Identifier::Simple(simple)) => {
                         Ok(Identifier::Compound(token.into_iter().collect(), simple).into())
                     }
-                    c => Err(Error::InvalidCharacter(format!("split-word: {:?}", c))),
+                    c => Err(Error::InvalidCharacter(format!("split-word: {}", c))),
                 }
             }
             '_' => token.push(char),
             c if c.is_alphanumeric() => token.push(char),
-            c => return Err(Error::InvalidCharacter(format!("word: {:?}", c))),
+            c => return Err(Error::InvalidCharacter(format!("word: {}", c))),
         }
     }
 
@@ -476,7 +507,7 @@ mod tests {
     #[test]
     fn lex_tokens() {
         let input_string =
-            String::from("() , = < <= > >= <> CREATE \"Hello, world! \\\" foo bar\" 12345");
+            String::from("() , = < <= > >= <> CREATE 'Hello, world! \\' foo bar' 12345");
         let expected = vec![
             Token::LeftParen,
             Token::RightParen,
@@ -488,7 +519,7 @@ mod tests {
             Token::GreaterThanEqual,
             Token::NotEqual,
             Token::Reserved(Reserved::Create),
-            Token::Literal(Literal::from("Hello, world! \" foo bar")),
+            Token::Literal(Literal::from("Hello, world! ' foo bar")),
             Token::Literal(Literal::from(12345)),
         ];
         let actual = lex(&input_string);

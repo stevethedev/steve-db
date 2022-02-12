@@ -2,7 +2,6 @@ use super::RecordIterator;
 use crate::data::{PrimaryKey, QueryField, Record};
 use crate::executor::iterators::UniversalRecordIterator;
 use crate::storage::{StorageRequest, StorageWorkerSender};
-use std::fmt::{Debug, Formatter};
 
 /// The `UnionRecordIterator` combines two iterators in serial, so that
 /// when the first iterator finishes processing, the last iterator can
@@ -23,8 +22,9 @@ impl PartialEq for DeleteRecordIterator {
     }
 }
 
-impl Debug for DeleteRecordIterator {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+#[cfg(test)]
+impl std::fmt::Debug for DeleteRecordIterator {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
             "DeleteRecordIterator {{ requester: <<requester>>, table: {:?} }}",

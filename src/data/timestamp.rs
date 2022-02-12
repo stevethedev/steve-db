@@ -14,3 +14,9 @@ pub fn serialize(system_time: SystemTime) -> u64 {
         .map(|d| d.as_secs())
         .unwrap_or(0)
 }
+
+pub fn to_string(secs: u64) -> String {
+    i64::try_from(secs)
+        .map(|signed_secs| chrono::NaiveDateTime::from_timestamp(signed_secs, 0).to_string())
+        .unwrap_or_else(|_| String::from("<INVALID DATE>"))
+}

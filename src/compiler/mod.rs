@@ -9,8 +9,8 @@ use parser::parse;
 pub use parser::{Command, Creatable};
 
 pub fn compile(source: &str) -> Result<Vec<Instruction>, String> {
-    let tokens = lex(source).map_err(|err| format!("Lexing error: {:?}", err))?;
-    let commands = parse(tokens).map_err(|err| format!("Parsing error: {:?}", err))?;
+    let tokens = lex(source).map_err(|err| format!("Lexer Error: {}", err))?;
+    let commands = parse(tokens).map_err(|err| format!("Parser Error: {}", err))?;
     let instructions = generate(commands);
 
     Ok(instructions)
@@ -91,15 +91,31 @@ mod tests {
                     database: None,
                     table: String::from("foo")
                 },
+                Instruction::StageMetadata {
+                    database: None,
+                    table: String::from("foo")
+                },
                 Instruction::DropColumn {
                     database: None,
                     table: String::from("foo"),
                     column: String::from("bar")
                 },
+                Instruction::StageIndex {
+                    database: None,
+                    table: String::from("foo")
+                },
                 Instruction::Write {
                     database: None,
                     table: String::from("foo")
-                }
+                },
+                Instruction::AcceptStagedMetadata {
+                    database: None,
+                    table: String::from("foo")
+                },
+                Instruction::AcceptStagedIndex {
+                    database: None,
+                    table: String::from("foo")
+                },
             ])
         );
     }

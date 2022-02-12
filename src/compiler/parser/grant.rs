@@ -85,7 +85,7 @@ where
         Reserved::Table => Scope::Table(expect_identifier(tokens, "table name")?),
         token => {
             return Err(Error::InvalidToken(format!(
-                "Expected permission scope, found {:?}",
+                "Expected permission scope, found {}",
                 token
             )))
         }
@@ -161,7 +161,7 @@ where
             Reserved::DeleteRecord => perms.record.set_delete(true),
             token => {
                 return Err(Error::InvalidToken(format!(
-                    "Expected permission token, found {:?}",
+                    "Expected permission token, found {}",
                     token
                 )))
             }

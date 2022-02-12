@@ -1104,7 +1104,7 @@ fn retrieve_metadata(
     .ok_or_else(|| Error::Invalid(String::from("No such table")))?;
 
     Table::deserialize(&metadata_bytes)
-        .map_err(|err| Error::Invalid(format!("Could not decode table metadata: {:?}", err)))
+        .map_err(|err| Error::Invalid(format!("Could not decode table metadata: {}", err)))
 }
 
 fn update_metadata(

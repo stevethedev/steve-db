@@ -9,7 +9,7 @@ impl<TRequest: Clone, TResponse: Clone> WorkerSender<TRequest, TResponse> {
     pub fn send(&self, request: TRequest) -> ChannelReceiver<TResponse> {
         let (tx, rx) = channel();
         if let Err(err) = self.sender.send((tx, request)) {
-            eprint!("Send Error: {:?}", err);
+            eprint!("Send Error: {}", err);
         }
         rx
     }
@@ -57,7 +57,7 @@ where
 
     let terminator = move || {
         if let Err(err) = stop_sender.send(()) {
-            eprintln!("Error stopping worker: {:?}", err);
+            eprintln!("Error stopping worker: {}", err);
         }
         handle.join()
     };

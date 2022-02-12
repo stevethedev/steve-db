@@ -40,7 +40,7 @@ where
         }
         other => {
             return Err(Error::InvalidToken(format!(
-                "Expected a valid data-type, but found {:?}",
+                "Expected a valid data-type, but found {}",
                 other
             )))
         }

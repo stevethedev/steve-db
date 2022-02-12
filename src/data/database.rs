@@ -1,4 +1,4 @@
-use crate::data::timestamp::parse as parse_timestamp;
+use crate::data::timestamp::to_string;
 use crate::data::{get_timestamp, DataType, DataValue, Identifier, PrimaryKey, QueryField, Record};
 use crate::serdes::{BufBuilder, BufReader, Deserializable, Error, Serializable};
 
@@ -46,14 +46,14 @@ impl Database {
                 None,
                 vec![
                     DataValue::String("Created".to_string()),
-                    DataValue::String(format!("{:?}", parse_timestamp(self.created_at))),
+                    DataValue::String(to_string(self.created_at)),
                 ],
             ),
             (
                 None,
                 vec![
                     DataValue::String("Updated".to_string()),
-                    DataValue::String(format!("{:?}", parse_timestamp(self.updated_at))),
+                    DataValue::String(to_string(self.updated_at)),
                 ],
             ),
         ];

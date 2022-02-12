@@ -56,6 +56,28 @@ The default user is `dbuser` and the default password is `dbpass`. These can be 
 The default data directory is `$PWD/data`. This can be altered at runtime using the environment
 variable `DB_DATA_ROOT`.
 
+## Building the application
+
+This project is built using Rust 1.58, which can be installed using [RustUp](https://rustup.rs/).
+To the greatest extent practical, this project has been built to support both Windows 10 and Ubuntu,
+and to minimize the effort to install, build, and run the software. This has forced some design
+decisions that may not otherwise have been made&mdash;chiefly around dependencies and configuration.
+This section will explain how to build the application, as well as explain the design choices that
+were made for the sake of simplicity, and the consequences of those choices.
+
+### Dependencies
+
+Building this project should only require the Rust compiler and the Cargo command-line utility that
+is bundled with it. Clippy was used for quality-control, but is not strictly necessary for compilation.
+
+1. [rpassword](https://github.com/conradkleinespel/rpassword) (Apache-2.0 License) is a utility
+   library that allows the REPL to request passwords without printing them to the terminal. This
+   is an important part of any password-protected application's security.
+2. [chrono](https://github.com/chronotope/chrono) (MIT License) is a utility library that specializes
+   in date/time manipulation. Rust's built-in date/time support is extremely minimal and lacks any
+   standard utilities for extracting dates and times from numerical timestamps. The chrono library
+   is used to convert numerical timestamps into human-friendly formats.
+
 ## File Storage
 
 All file-paths are written relative to the DBMS data-root.

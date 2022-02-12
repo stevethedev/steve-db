@@ -599,9 +599,8 @@ impl RecordManager for MemoryManager {
         // The counter is used as an index, here
         let mut index_mgr = self.get_index_mgr(database, table);
         if index_mgr.has(&pkey) {
-            return Err(Error::Index(format!(
-                "Could not insert duplicate index {:?}",
-                pkey
+            return Err(Error::Index(String::from(
+                "Could not insert duplicate index",
             )));
         }
         index_mgr.set(pkey, (insert_location, insert_size));
@@ -650,8 +649,8 @@ impl RecordManager for MemoryManager {
         let (read_location, read_len) = match index_mgr.get(key) {
             None => {
                 return Err(Error::Read(format!(
-                    "Could not read record key {:?} from {}.{}",
-                    key, database, table
+                    "Could not read record key in {}.{}",
+                    database, table
                 )))
             }
             Some(s) => s,
@@ -692,10 +691,7 @@ impl RecordManager for MemoryManager {
         // The counter is used as an index, here
         let mut index_mgr = self.get_index_mgr(database, table);
         if old_key != new_key && index_mgr.has(&new_key) {
-            return Err(Error::Index(format!(
-                "Could not rekey {:?} to pre-existing {:?}",
-                old_key, new_key
-            )));
+            return Err(Error::Index(String::from("Could not rekey record")));
         }
 
         index_mgr.rekey(&old_key, new_key.clone());

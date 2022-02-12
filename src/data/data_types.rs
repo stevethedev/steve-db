@@ -29,7 +29,7 @@ impl PartialEq for DataType {
     }
 }
 
-#[derive(Clone, Debug, PartialOrd)]
+#[derive(Clone, Debug, PartialOrd, PartialEq)]
 pub enum DataValue {
     Null,
     Integer(i64),
@@ -39,16 +39,6 @@ pub enum DataValue {
 impl DataValue {
     pub const fn is_null(&self) -> bool {
         !matches!(self, Self::String(_) | Self::Integer(_))
-    }
-}
-
-impl PartialEq for DataValue {
-    fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Integer(x), Self::Integer(y)) => x == y,
-            (Self::String(x), Self::String(y)) => x == y,
-            _ => false,
-        }
     }
 }
 

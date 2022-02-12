@@ -344,19 +344,18 @@ pub trait RecordManager {
         for (old_pkey, new_pkey) in reset {
             let value = old_index_mgr.get(&old_pkey).ok_or_else(|| {
                 Error::Index(format!(
-                    "Could not get record key {:?} from {}.{}",
-                    old_pkey, database, table
+                    "Could not get record key from {}.{}",
+                    database, table
                 ))
             })?;
             if new_index_mgr.has(&new_pkey) {
-                return Err(Error::Index(format!(
-                    "Could not rekey record {:?} to conflicting key {:?}",
-                    old_pkey, new_pkey
+                return Err(Error::Index(String::from(
+                    "A conflicting key has prevented the operation",
                 )));
             }
             new_index_mgr
                 .set(new_pkey.clone(), value)
-                .ok_or_else(|| Error::Index(format!("Could not insert index {:?}", new_pkey)))?;
+                .ok_or_else(|| Error::Index(String::from("Could not insert index")))?;
         }
 
         self.save_index_mgr(database, table, new_index_mgr)

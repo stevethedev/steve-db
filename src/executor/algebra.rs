@@ -32,22 +32,34 @@ fn check_simple_expression(
 ) -> bool {
     match expr {
         SimpleExpression::LessThan(left, right) => {
-            replace_operand(fields, target, left) < replace_operand(fields, target, right)
+            let left = replace_operand(fields, target, left);
+            let right = replace_operand(fields, target, right);
+            !left.is_null() && !right.is_null() && left < right
         }
         SimpleExpression::LessEqualTo(left, right) => {
-            replace_operand(fields, target, left) <= replace_operand(fields, target, right)
+            let left = replace_operand(fields, target, left);
+            let right = replace_operand(fields, target, right);
+            !left.is_null() && !right.is_null() && left <= right
         }
         SimpleExpression::GreaterThan(left, right) => {
-            replace_operand(fields, target, left) > replace_operand(fields, target, right)
+            let left = replace_operand(fields, target, left);
+            let right = replace_operand(fields, target, right);
+            !left.is_null() && !right.is_null() && left > right
         }
         SimpleExpression::GreaterEqualTo(left, right) => {
-            replace_operand(fields, target, left) >= replace_operand(fields, target, right)
+            let left = replace_operand(fields, target, left);
+            let right = replace_operand(fields, target, right);
+            !left.is_null() && !right.is_null() && left >= right
         }
         SimpleExpression::EqualTo(left, right) => {
-            replace_operand(fields, target, left) == replace_operand(fields, target, right)
+            let left = replace_operand(fields, target, left);
+            let right = replace_operand(fields, target, right);
+            !left.is_null() && !right.is_null() && left == right
         }
         SimpleExpression::NotEqualTo(left, right) => {
-            replace_operand(fields, target, left) != replace_operand(fields, target, right)
+            let left = replace_operand(fields, target, left);
+            let right = replace_operand(fields, target, right);
+            !left.is_null() && !right.is_null() && left != right
         }
         SimpleExpression::IsNull(operand) => replace_operand(fields, target, operand).is_null(),
     }

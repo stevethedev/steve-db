@@ -65,19 +65,9 @@ where
             Reserved::Alter => parse_alter(tokens),
             Reserved::Grant => grant::parse(tokens),
             Reserved::Revoke => parse_revoke(tokens),
-            token => {
-                return Err(Error::InvalidToken(format!(
-                    "Unexpected token: {:?}",
-                    token
-                )))
-            }
+            token => return Err(Error::InvalidToken(format!("Unexpected token: {}", token))),
         },
-        token => {
-            return Err(Error::InvalidToken(format!(
-                "Unexpected token: {:?}",
-                token
-            )))
-        }
+        token => return Err(Error::InvalidToken(format!("Unexpected token: {}", token))),
     }
 }
 
@@ -90,7 +80,7 @@ where
         Token::Reserved(Reserved::Role) => create_role::parse(tokens),
         Token::Reserved(Reserved::Table) => create_table::parse(tokens),
         token => Err(Error::InvalidToken(format!(
-            "expected a DATABASE, ROLE, or TABLE, but found {:?}",
+            "expected a DATABASE, ROLE, or TABLE, but found {}",
             token
         ))),
     }
@@ -131,7 +121,7 @@ where
         }
         token => {
             return Err(Error::InvalidToken(format!(
-                "expected a DATABASE, ROLE, or TABLE, but found {:?}",
+                "expected a DATABASE, ROLE, or TABLE, but found {}",
                 token
             )))
         }
@@ -160,7 +150,7 @@ where
         )),
         token => {
             return Err(Error::InvalidToken(format!(
-                "expected a DATABASE, ROLE, or TABLE, but found {:?}",
+                "expected a DATABASE, ROLE, or TABLE, but found {}",
                 token
             )))
         }

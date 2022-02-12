@@ -20,7 +20,7 @@ where
         Ok(next)
     } else {
         Err(Error::InvalidToken(format!(
-            "Expected {:?}, but received {:?}",
+            "Expected {}, but received {}",
             token, next
         )))
     }
@@ -33,7 +33,7 @@ where
     match next_token(tokens)? {
         Token::Reserved(reserved) => Ok(reserved),
         t => Err(Error::InvalidToken(format!(
-            "Expected a reserved word, but got {:?}",
+            "Expected a reserved word, but got {}",
             t
         ))),
     }
@@ -53,7 +53,7 @@ where
     match next_token(tokens)? {
         Token::Identifier(ident) => Ok(ident),
         found => Err(Error::InvalidToken(format!(
-            "Expected {}, but found {:?}",
+            "Expected {}, but found {}",
             desc, found
         ))),
     }
@@ -66,7 +66,7 @@ where
     match expect_identifier(tokens, desc)? {
         Identifier::Simple(str) => Ok(str),
         found @ Identifier::Compound(..) => Err(Error::InvalidToken(format!(
-            "Expected {}, but found {:?}",
+            "Expected {}, but found {}",
             desc, found
         ))),
     }
@@ -79,7 +79,7 @@ where
     match next_token(tokens)? {
         Token::Literal(literal) => Ok(literal),
         found => Err(Error::InvalidToken(format!(
-            "Expected {}, but found {:?}",
+            "Expected {}, but found {}",
             desc, found
         ))),
     }
@@ -92,7 +92,7 @@ where
     match expect_literal(tokens, desc)? {
         Literal::String(string) => Ok(string),
         found @ Literal::Integer(_) => Err(Error::InvalidToken(format!(
-            "Expected {}, but found {:?}",
+            "Expected {}, but found {}",
             desc, found
         ))),
     }
