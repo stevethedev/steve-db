@@ -235,12 +235,12 @@ mod tests {
             Token::Semicolon,
         ];
         let expected = Command::Create(Creatable::Role {
-            role: Role::create(String::from("dbrole"), password_hash("")),
+            role: Role::create(String::from("dbrole"), String::from("")),
         });
 
-        let actual = parse(tokens);
+        let actual = parse(tokens).expect("Parsed commands");
 
-        assert_eq!(actual, Ok(vec![expected]));
+        assert_eq!(actual, vec![expected]);
     }
 
     #[test]
@@ -254,7 +254,7 @@ mod tests {
             Token::Semicolon,
         ];
         let expected = Command::Create(Creatable::Role {
-            role: Role::create(String::from("dbrole"), password_hash("pass")),
+            role: Role::create(String::from("dbrole"), String::from("pass")),
         });
 
         let actual = parse(tokens);

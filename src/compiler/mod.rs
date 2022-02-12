@@ -11,7 +11,7 @@ pub use parser::{Command, Creatable};
 pub fn compile(source: &str) -> Result<Vec<Instruction>, String> {
     let tokens = lex(source).map_err(|err| format!("Lexer Error: {}", err))?;
     let commands = parse(tokens).map_err(|err| format!("Parser Error: {}", err))?;
-    let instructions = generate(commands);
+    let instructions = generate(commands).map_err(|err| format!("Generator Error: {}", err))?;
 
     Ok(instructions)
 }

@@ -12,4 +12,6 @@ categories = ["database"]
 
 [dependencies]
 chrono = "0.4.19"
+rand_chacha = "0.3.1"
 rpassword = "5.0.1"
+rust-argon2 = "1.0.0"

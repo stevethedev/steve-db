@@ -521,10 +521,11 @@ impl Persistent {
         // Ensure the role index file exists.
         self.ensure_file(ROLE_INDEX_FILE, || {
             let mut role_mgr = <Self as RoleManager>::RoleIndex::default();
+            let hash =
+                password_hash(DEFAULT_PASS).expect("Could not generate default password hash");
             role_mgr.set(
                 0,
-                Role::create_superuser(DEFAULT_USER.to_string(), password_hash(DEFAULT_PASS))
-                    .serialize(),
+                Role::create_superuser(DEFAULT_USER.to_string(), hash).serialize(),
             );
 
             let mut bytes = 1u128.serialize();
@@ -1400,7 +1401,10 @@ mod tests {
             dbs.get_role(DEFAULT_USER),
             Some((
                 0,
-                Role::create_superuser(DEFAULT_USER.to_string(), password_hash("dbpass"))
+                Role::create_superuser(
+                    DEFAULT_USER.to_string(),
+                    password_hash("dbpass").expect("Generate password")
+                )
             ))
         );
     }
@@ -1412,8 +1416,11 @@ mod tests {
         let mut role_mgr = <Persistent as RoleManager>::RoleIndex::default();
         role_mgr.set(
             0,
-            Role::create_superuser(DEFAULT_USER.to_string(), password_hash(DEFAULT_PASS))
-                .serialize(),
+            Role::create_superuser(
+                DEFAULT_USER.to_string(),
+                password_hash(DEFAULT_PASS).expect("Generate password"),
+            )
+            .serialize(),
         );
 
         assert_eq!(dbs.get_role_mgr(), role_mgr);
@@ -1430,7 +1437,11 @@ mod tests {
         let mut role_mgr = dbs.get_role_mgr();
         role_mgr.set(
             1,
-            Role::create("foo".to_string(), password_hash("bar")).serialize(),
+            Role::create(
+                "foo".to_string(),
+                password_hash("bar").expect("Generate password"),
+            )
+            .serialize(),
         );
         dbs.save_role_mgr(role_mgr)
             .expect("Save the database role manager");
@@ -1481,7 +1492,7 @@ mod tests {
 
         dbs.create_role(Role::create(
             "newname".to_string(),
-            password_hash("testpass"),
+            password_hash("testpass").expect("Generate password"),
         ))
         .expect("Could not create new role");
 
@@ -1500,7 +1511,7 @@ mod tests {
 
         dbs.create_role(Role::create(
             "newname".to_string(),
-            password_hash("testpass"),
+            password_hash("testpass").expect("Generate password"),
         ))
         .expect("Could not create new role");
 
@@ -1516,7 +1527,10 @@ mod tests {
     fn test_create_role() {
         let (_, mut dbs) = get_dbs();
 
-        let role = Role::create("newname".to_string(), password_hash("testpass"));
+        let role = Role::create(
+            "newname".to_string(),
+            password_hash("testpass").expect("Generate password"),
+        );
         dbs.create_role(role.clone())
             .expect("Could not create new role");
 
@@ -1527,7 +1541,10 @@ mod tests {
     fn test_list_roles() {
         let (_, mut dbs) = get_dbs();
 
-        let role = Role::create("newname".to_string(), password_hash("testpass"));
+        let role = Role::create(
+            "newname".to_string(),
+            password_hash("testpass").expect("Generate password"),
+        );
         dbs.create_role(role).expect("Could not create new role");
 
         assert_eq!(
@@ -1540,7 +1557,10 @@ mod tests {
     fn test_drop_role() {
         let (_, mut dbs) = get_dbs();
 
-        let role = Role::create("newname".to_string(), password_hash("testpass"));
+        let role = Role::create(
+            "newname".to_string(),
+            password_hash("testpass").expect("Generate password"),
+        );
         dbs.create_role(role.clone())
             .expect("Could not create new role");
 
@@ -1628,8 +1648,11 @@ mod tests {
     #[test]
     fn test_check_db_access() {
         let (_, mut dbs) = get_dbs();
-        dbs.create_role(Role::create("foo".to_string(), password_hash("test")))
-            .expect("Create a new role");
+        dbs.create_role(Role::create(
+            "foo".to_string(),
+            password_hash("test").expect("Generate password"),
+        ))
+        .expect("Create a new role");
 
         assert_eq!(dbs.check_db_access(DEFAULT_DB, DEFAULT_USER), Ok(true));
         assert_eq!(dbs.check_db_access(DEFAULT_DB, "foo"), Ok(false));

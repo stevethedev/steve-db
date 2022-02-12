@@ -26,10 +26,10 @@ impl Default for MemoryManager {
 
         // Initialize the roles file.
         let mut role_mgr = <Self as RoleManager>::RoleIndex::default();
+        let hash = password_hash(DEFAULT_PASS).expect("Could not generate a default user password");
         role_mgr.set(
             0,
-            Role::create_superuser(DEFAULT_USER.to_string(), password_hash(DEFAULT_PASS))
-                .serialize(),
+            Role::create_superuser(DEFAULT_USER.to_string(), hash).serialize(),
         );
 
         let mut bytes = 1u128.serialize();

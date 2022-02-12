@@ -73,10 +73,50 @@ is bundled with it. Clippy was used for quality-control, but is not strictly nec
 1. [rpassword](https://github.com/conradkleinespel/rpassword) (Apache-2.0 License) is a utility
    library that allows the REPL to request passwords without printing them to the terminal. This
    is an important part of any password-protected application's security.
+
 2. [chrono](https://github.com/chronotope/chrono) (MIT License) is a utility library that specializes
    in date/time manipulation. Rust's built-in date/time support is extremely minimal and lacks any
    standard utilities for extracting dates and times from numerical timestamps. The chrono library
    is used to convert numerical timestamps into human-friendly formats.
+
+3. [rust-argon2](https://github.com/sru-systems/rust-argon2) (MIT License) is a cryptographic library
+   that manages password hashing and checking. This is not a validated library, but it was selected
+   because it was written in Rust (and can, therefore, is easily compiled).
+
+4. [rand_chacha](https://github.com/rust-random/rand/tree/master/rand_chacha) (MIT License) is
+   a cryptographically secure random number generator written in Rust. It is used to generate
+   salts for passwords.
+
+## Running the application
+
+### Environment variables
+
+- `DB_DATA_ROOT=./data` defines the directory where data files will be saved.
+
+- `PW_VARIANT=argon2id` defines which password hashing algorithm to use. This may be set to `argon2i`,
+  `argon2d`, or `argon2id`.
+
+- `PW_VERSION=13` defines which algorithm version to use. This may be set to `10` or `13`.
+
+- `PW_MEM_COST=1024` defines how many kilobytes to assign to the algorithm. Higher values take more
+  time to compute than lower values, but are more secure.
+
+- `PW_TIME_COST=2` defines the number of times the algorithm will be run. Higher values will take
+  more time to compute, but are more secure.
+
+- `PW_LANES=2` defines the number of threads to use when computing hashes. Higher values will take
+  more time to compute, but are more secure.
+
+- `PW_THREAD_MODE=parallel` indicates whether to use parallel or sequential algorithms when computing
+  hashes. This may be set to either `parallel` or `sequential`.
+
+- `PW_HASH_LEN=128` defines the length of the resulting password hashes.
+
+- `PW_SECRET_FILE` optionally defines a file whose contents will be used as part of the encryption
+  process. If this is not defined, then it defaults to an empty value.
+
+- `PW_AD_FILE` optionally defines a file whose contents will be used as part of the encryption
+  process. If this is not defined, then it defaults to an empty value.
 
 ## File Storage
 
@@ -130,9 +170,6 @@ table's name as a key. The metadata for each relation (stored in a file named `t
 the table's created-at date and updated-at date, as well as the name, type, size, and order of the
 table's attributes.
 
-7.   Any other kind of information related to database metadata.
-8.   Names of authorized users
-
 ### Record Storage Strategy
 
 This DBMS stores record data in `record.data`. Record insertions are done at the end of the file,
@@ -170,6 +207,7 @@ CREATE ROLE role_name [PASSWORD 'pass_text'];
 
 - `role_name` indicates the name of the role to create. If a role with the given name already
   exists, then an error is thrown.
+
 - `pass_text` indicates the plain-text password to use for the created user. If no password is
   provided, then this is the equivalent of a blank password.
 
@@ -201,6 +239,7 @@ ALTER ROLE role_name PASSWORD 'pass_text';
 
 - `role_name` indicates the name of the role to create. If a role with the given name already
   exists, then an error is thrown.
+
 - `pass_text` indicates the plain-text password to use for the created user. If no password is
   provided, then this is the equivalent of a blank password.
 
@@ -250,47 +289,68 @@ REVOKE (...) ON TABLE [dbname.]tab_name FROM role_name;
 ```
 
 - `ALL` indicates that the full set of permissions or scopes should be included in the operation.
+
 - `perm_name` indicates the name of the permission to include in the operation.
+
 - `perm_scope` indicates the scope that the operation should be applied within.
+
 - `role_name` indicates the name of the role that the operation should be applied against.
 
 #### Role permissions
 
 - `CreateRole` allows users to create new roles (`CREATE ROLE`).
+
 - `ReadRole` allows users to read role metadata (`SHOW ROLE`).
+
 - `UpdateRole` allows users to modify role metadata (`ALTER ROLE`).
+
 - `DeleteRole` allows users to remove existing roles (`DROP ROLE`).
+
 - `GrantRole` allows users to update role-related permissions (`GRANT`).
 
 #### Database permissions
 
 - `CreateDatabase` allows users to create new databases (`CREATE DATABASE`).
+
 - `ReadDatabase` allows users to read database metadata (`SHOW DATABASE`).
+
 - `UpdateDatabase` allows users to modify database metadata (`ALTER DATABASE`).
+
 - `DeleteDatabase` allows users to delete existing databases (`DROP DATABASE`).
+
 - `GrantDatabase` allows users to update database-related permissions (`GRANT`).
 
 #### Table permissions
 
 - `CreateTable` allows users to create new tables (`CREATE TABLE`).
+
 - `ReadTable` allows users to read table metadata (`SHOW TABLE`).
+
 - `UpdateTable` allows users to update table metadata (`ALTER TABLE`).
+
 - `DeleteTable` allows users to delete existing tables (`DROP TABLE`).
+
 - `GrantTable` allows users to update table-related permissions (`GRANT`).
 
 #### Record permissions
 
 - `CreateRecord` allows users to create new records (`INSERT ...`).
+
 - `ReadRecord` allows users to read record data (`SELECT ...`).
+
 - `UpdateRecord` allows users to update existing records (`UPDATE ...`).
+
 - `DeleteRecord` allows users to delete existing records (`DELETE ...`).
+
 - `GrantRecord` allows users to update record-related permissions (`GRANT`).
 
 #### Permission scope
 
 - `ALL` grants global permissions that override any permissions at a lower level.
+
 - `DATABASE` grants permissions within the given database, that overrides
   permissions at lower levels.
+
 - `TABLE` grants permissions within the given table.
 
 ### Databases
@@ -337,6 +397,7 @@ ALTER DATABASE dbname RENAME TO new_dbname;
 
 - `dbname` indicates the name of the database to be altered. If no such database exists,
   then an error is thrown.
+
 - `new_dbname` indicates the new name of the database to be assigned. If a database with
   this name already exists, then an error will be thrown.
 
@@ -360,14 +421,18 @@ CREATE TABLE dbname.tab_name(col_name DATA_TYPE, ...);
 
 - `tab_name` indicates the name of the relation. If another relation within the given
   database already exists, then an error will be thrown and the command will be discarded.
+
 - `col_name` indicates the name of a relation's attribute. If two attributes within the
   table have the same name, then an error will be thrown and the command will be discarded.
   At least one column must be defined, or else an error will be thrown.
+
 - `DATA_TYPE` indicates the data-type that the associated attribute contains. This may be
   either `INTEGER` or `CHAR(n)`.
+
 - `PRIMARY KEY (...)` indicates which columns are part of the primary key. These fields
   may not contain `NULL` values, and each set of values must be unique. This parameter
   is optional.
+
 - `dbname` is an optional parameter that allows users to create tables in other databases.
 
 #### Read table information
@@ -384,6 +449,7 @@ SHOW TABLE dbname.tab_name;
 ```
 
 - `tab_name` indicates the name of the table to show information about.
+
 - `dbname` allows reading information from a database other than the one the user is
   currently connected to.
 
@@ -419,10 +485,13 @@ ALTER TABLE tab_name DROP PRIMARY KEY;
 
 - `tab_name` indicates the name of the table to modify. If the table does not exist, then
   an error will be thrown.
+
 - `new_name` indicates the new name for the renamed table. If a table with that name already
   exists, then an error will be thrown.
+
 - `col_name` indicates the name of the column to rename, add, or drop. The column must exist
   for the `RENAME`, `DROP` and `ALTER` sub-commands to work.
+
 - `new_col_name` indicates the name to assign to the renamed column. If the old column name
   does not exist, or the new column name is a duplicate, then this will throw an error.
 
@@ -439,6 +508,7 @@ DROP TABLE dbname.tab_name;
 ```
 
 - `tab_name` indicates the name of the table to remove from the database.
+
 - `dbname` is an optional parameter that allows tables to be removed from other databases.
 
 ### Records
@@ -460,7 +530,9 @@ INSERT INTO dbname.tab_name VALUES (val, ...);
 ```
 
 - `tab_name` indicates the name of the table that records will be inserted into.
+
 - `dbname` is an optional parameter that allows insertions to be done into other databases.
+
 - `val` indicates the position that values may be inserted into the table. Note that
   the database currently only supports full-tuples to be inserted in the order that
   they are defined in the table's metadata.
@@ -495,13 +567,18 @@ SELECT (...) INTERSECT SELECT (...);
 ```
 
 - `tab_name` indicates the name of the table that will be read.
+
 - `dbname` allows tables to be read from other databases.
+
 - `col_name` allows specific columns to be selected for reading. Alternatively, the `*`
   token may be used to read all columns. Where convenient, these may be prefixed with
   the table's name. If no such column exists, then a `NULL` value will be returned.
+
 - `rhs_table` indicates that the name of another table that is being joined as part of
   the query. Note that these may also be prefixed with database names.
+
 - `col_a = col_b` indicates the condition for joining tables.
+
 - `criteria` indicates the conditional criteria for filtering results.
 
 When filtering results, criteria may be applied according to the following rules:
@@ -509,10 +586,15 @@ When filtering results, criteria may be applied according to the following rules
 1. Simple arithmetic operators may be used against constant values or against
    attribute values: `>` (more than), `<` (less than), `=` (equal to), `<>` (not equal to),
    `>=` (greater than or equal to), `<=` (less than or equal to).
+
 2. Boolean operators may be used to group comparisons together:
-   1. `(A OR B)` indicates that one or both of `A` and `B` must be `true`.
-   2. `(A AND B)` indicates that both `A` and `B` must be `true`.
-   3. `NOT (A)` indicates that the value of `A` must be `false`.
+   
+   2. `(A OR B)` indicates that one or both of `A` and `B` must be `true`.
+   
+   3. `(A AND B)` indicates that both `A` and `B` must be `true`.
+   
+   4. `NOT (A)` indicates that the value of `A` must be `false`.
+
 3. Null operators `IS [NOT] NULL` checks whether a value is null.
 
 #### Update records
@@ -526,8 +608,11 @@ UPDATE dbname.tab_name SET (...);
 ```
 
 - `tab_name` indicates the name of the table where the updated records reside.
+
 - `dbname` allows records to be updated in another database's table.
+
 - `col_name = col_val` indicates the column to set and the value to apply.
+
 - `criteria` allows the update to filter which records should be updated.
 
 #### Delete records
@@ -541,5 +626,7 @@ DELETE FROM dbname.tab_name (...);
 ```
 
 - `tab_name` indicates the name of the table which records will be removed from.
+
 - `dbname` allows records to be deleted from another database's table.
+
 - `criteria` allows the operation to filter which records should be deleted.

@@ -155,7 +155,7 @@ pub trait RoleManager {
 
     fn change_role_password(&mut self, username: &str, password: &str) -> Result<()> {
         let mut role_mgr = self.get_role_mgr();
-        let pass_hash = crate::crypto::password_hash(password);
+        let pass_hash = crate::crypto::password_hash(password).map_err(Error::Read)?;
 
         let (idx, role) = match self.get_role(username) {
             Some(x) => x,

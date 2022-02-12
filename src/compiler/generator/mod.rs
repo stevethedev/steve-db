@@ -1,6 +1,7 @@
 mod alter_permission;
 mod select;
 
+use crate::crypto::password_hash;
 use crate::{
     compiler::parser::{
         Alterable, Command, Creatable, DatabaseAlteration, Droppable, RoleAlteration, Showable,
@@ -11,11 +12,15 @@ use crate::{
 };
 
 #[derive(Debug, PartialEq)]
-pub enum Error {
-    // ColumnCountMismatch { columns: usize, values: usize },
+pub struct Error(String);
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
 }
 
-pub fn generate(commands: Vec<Command>) -> Vec<Instruction> {
+pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
     let mut instructions = vec![];
 
     for command in commands {
@@ -30,6 +35,9 @@ pub fn generate(commands: Vec<Command>) -> Vec<Instruction> {
             }
 
             Command::Create(Creatable::Role { role }) => {
+                let mut role = role;
+                let hash = password_hash(role.password()).map_err(Error)?;
+                role.set_password(hash);
                 instructions.push(Instruction::CreateRole { role });
             }
             Command::Show(Showable::Role { name }) => {
@@ -93,8 +101,8 @@ pub fn generate(commands: Vec<Command>) -> Vec<Instruction> {
             }
 
             Command::Union(first, second) => {
-                let mut first = generate(vec![*first]);
-                let mut second = generate(vec![*second]);
+                let mut first = generate(vec![*first])?;
+                let mut second = generate(vec![*second])?;
 
                 instructions.append(&mut first);
                 instructions.push(Instruction::Push);
@@ -102,8 +110,8 @@ pub fn generate(commands: Vec<Command>) -> Vec<Instruction> {
                 instructions.push(Instruction::Union);
             }
             Command::Intersect(first, second) => {
-                let mut first = generate(vec![*first]);
-                let mut second = generate(vec![*second]);
+                let mut first = generate(vec![*first])?;
+                let mut second = generate(vec![*second])?;
 
                 instructions.append(&mut first);
                 instructions.push(Instruction::Push);
@@ -111,8 +119,8 @@ pub fn generate(commands: Vec<Command>) -> Vec<Instruction> {
                 instructions.push(Instruction::Intersect);
             }
             Command::Difference(first, second) => {
-                let mut first = generate(vec![*first]);
-                let mut second = generate(vec![*second]);
+                let mut first = generate(vec![*first])?;
+                let mut second = generate(vec![*second])?;
 
                 instructions.append(&mut first);
                 instructions.push(Instruction::Push);
@@ -335,5 +343,5 @@ pub fn generate(commands: Vec<Command>) -> Vec<Instruction> {
         }
     }
 
-    instructions
+    Ok(instructions)
 }

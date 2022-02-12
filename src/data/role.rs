@@ -8,14 +8,14 @@ pub struct Role {
     name: String,
 
     /// The role's password, hashed.
-    password: Vec<u8>,
+    password: String,
 
     /// Indicates that the user should bypass all permission-checks.
     is_superuser: bool,
 }
 
 impl Role {
-    pub fn create(name: String, password: Vec<u8>) -> Self {
+    pub fn create(name: String, password: String) -> Self {
         Self {
             name,
             password,
@@ -23,7 +23,7 @@ impl Role {
         }
     }
 
-    pub fn create_superuser(name: String, password: Vec<u8>) -> Self {
+    pub fn create_superuser(name: String, password: String) -> Self {
         Self {
             name,
             password,
@@ -40,11 +40,11 @@ impl Role {
         self.name = name;
     }
 
-    pub fn password(&self) -> &[u8] {
+    pub fn password(&self) -> &str {
         &self.password
     }
 
-    pub fn set_password(&mut self, password: Vec<u8>) {
+    pub fn set_password(&mut self, password: String) {
         self.password = password;
     }
 
