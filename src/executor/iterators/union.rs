@@ -1,26 +1,26 @@
-use super::RecordIterator;
+use super::RecordIterator as RecordIteratorTrait;
 use crate::data::{PrimaryKey, QueryField, Record};
 use crate::executor::iterators::UniversalRecordIterator;
 
-/// The `UnionRecordIterator` combines two iterators in serial, so that
+/// The `RecordIterator` combines two iterators in serial, so that
 /// when the first iterator finishes processing, the last iterator can
 /// begin returning results. This iterator returns `None` when the final
 /// element is returned from the last iterator.
 #[derive(Clone, PartialEq)]
 #[cfg_attr(test, derive(Debug))]
-pub struct UnionRecordIterator {
+pub struct RecordIterator {
     fields: Vec<QueryField>,
     first: Box<UniversalRecordIterator>,
     last: Box<UniversalRecordIterator>,
 }
 
-impl From<UnionRecordIterator> for UniversalRecordIterator {
-    fn from(value: UnionRecordIterator) -> Self {
+impl From<RecordIterator> for UniversalRecordIterator {
+    fn from(value: RecordIterator) -> Self {
         Self::Union(value)
     }
 }
 
-impl UnionRecordIterator {
+impl RecordIterator {
     /// The specification calls for unions to only work if the fields are the same.
     /// If creation fails, then the constructor terminates and returns `None`.
     pub fn create(
@@ -53,7 +53,7 @@ impl UnionRecordIterator {
     }
 }
 
-impl Iterator for UnionRecordIterator {
+impl Iterator for RecordIterator {
     type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -64,7 +64,7 @@ impl Iterator for UnionRecordIterator {
     }
 }
 
-impl RecordIterator for UnionRecordIterator {
+impl RecordIteratorTrait for RecordIterator {
     fn fields(&self) -> &[QueryField] {
         self.fields.as_slice()
     }
@@ -104,7 +104,7 @@ mod tests {
             ],
         );
 
-        let union = UnionRecordIterator::create(first, last).expect("Union should join");
+        let union = RecordIterator::create(first, last).expect("Union should join");
 
         let result = union.collect::<Vec<_>>();
 
@@ -142,7 +142,7 @@ mod tests {
             ],
         );
 
-        let union = UnionRecordIterator::create(first, last);
+        let union = RecordIterator::create(first, last);
         assert!(union.is_none());
     }
 }

@@ -1,24 +1,24 @@
-use super::{RecordIterator, UniversalRecordIterator};
+use super::{RecordIterator as RecordIteratorTrait, UniversalRecordIterator};
 use crate::data::{PrimaryKey, QueryField, Record};
 
 /// Converts two `RecordIterators` into a single iterator, which performs the
 /// Cartesian Product (Cross-Join) on two iterators.
 #[derive(Clone, PartialEq)]
 #[cfg_attr(test, derive(Debug))]
-pub struct CartesianRecordIterator {
+pub struct RecordIterator {
     fields: Vec<QueryField>,
     left: Box<UniversalRecordIterator>,
     right: Box<UniversalRecordIterator>,
     cur_lhs: Option<Record>,
 }
 
-impl From<CartesianRecordIterator> for UniversalRecordIterator {
-    fn from(value: CartesianRecordIterator) -> Self {
+impl From<RecordIterator> for UniversalRecordIterator {
+    fn from(value: RecordIterator) -> Self {
         Self::Cartesian(value)
     }
 }
 
-impl CartesianRecordIterator {
+impl RecordIterator {
     pub fn create(
         left: impl Into<UniversalRecordIterator>,
         right: impl Into<UniversalRecordIterator>,
@@ -39,7 +39,7 @@ impl CartesianRecordIterator {
     }
 }
 
-impl Iterator for CartesianRecordIterator {
+impl Iterator for RecordIterator {
     type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -59,7 +59,7 @@ impl Iterator for CartesianRecordIterator {
     }
 }
 
-impl RecordIterator for CartesianRecordIterator {
+impl RecordIteratorTrait for RecordIterator {
     fn fields(&self) -> &[QueryField] {
         self.fields.as_slice()
     }
@@ -100,7 +100,7 @@ mod tests {
             ],
         );
 
-        let cartesian = CartesianRecordIterator::create(left, right);
+        let cartesian = RecordIterator::create(left, right);
 
         assert_eq!(
             cartesian.fields(),
@@ -143,7 +143,7 @@ mod tests {
 
     #[test]
     fn test_combining_cartesian_products() {
-        let left = CartesianRecordIterator::create(
+        let left = RecordIterator::create(
             SimpleRecordIterator::create(
                 vec![QueryField::new(
                     Identifier::Simple("llf".to_string()),
@@ -165,7 +165,7 @@ mod tests {
                 ],
             ),
         );
-        let right = CartesianRecordIterator::create(
+        let right = RecordIterator::create(
             SimpleRecordIterator::create(
                 vec![QueryField::new(
                     Identifier::Simple("rlf".to_string()),
@@ -188,7 +188,7 @@ mod tests {
             ),
         );
 
-        let cartesian = CartesianRecordIterator::create(left, right);
+        let cartesian = RecordIterator::create(left, right);
 
         assert_eq!(
             cartesian.fields(),

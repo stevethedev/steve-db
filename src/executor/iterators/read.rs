@@ -1,4 +1,4 @@
-use super::RecordIterator;
+use super::RecordIterator as RecordIteratorTrait;
 use crate::data::{deserialize_field_values, PrimaryKey, QueryField, Record};
 use crate::executor::iterators::UniversalRecordIterator;
 use crate::storage::StorageRequest::{ReadFirstRecord, ReadRecord};
@@ -8,7 +8,7 @@ use crate::storage::{StorageReceiver, StorageRequest, StorageResponse, StorageWo
 /// when the first iterator finishes processing, the last iterator can
 /// begin returning results. This iterator returns `None` when the final
 /// element is returned from the last iterator.
-pub struct ReadRecordIterator {
+pub struct RecordIterator {
     requester: StorageWorkerSender,
     receiver: StorageReceiver,
     database: String,
@@ -17,7 +17,7 @@ pub struct ReadRecordIterator {
     cur_key: Option<PrimaryKey>,
 }
 
-impl Clone for ReadRecordIterator {
+impl Clone for RecordIterator {
     fn clone(&self) -> Self {
         Self {
             database: self.database.clone(),
@@ -40,7 +40,7 @@ impl Clone for ReadRecordIterator {
     }
 }
 
-impl PartialEq for ReadRecordIterator {
+impl PartialEq for RecordIterator {
     fn eq(&self, other: &Self) -> bool {
         // no need to check `requester`, since it shouldn't matter where we are reading from.
         self.table == other.table && self.fields == other.fields && self.cur_key == other.cur_key
@@ -48,19 +48,19 @@ impl PartialEq for ReadRecordIterator {
 }
 
 #[cfg(test)]
-impl std::fmt::Debug for ReadRecordIterator {
+impl std::fmt::Debug for RecordIterator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "ReadRecordIterator {{ receiver: <<receiver>>, requester: <<requester>>, table: {:?}, fields: {:?} }}", self.table, self.fields)
+        write!(f, "RecordIterator {{ receiver: <<receiver>>, requester: <<requester>>, table: {:?}, fields: {:?} }}", self.table, self.fields)
     }
 }
 
-impl From<ReadRecordIterator> for UniversalRecordIterator {
-    fn from(value: ReadRecordIterator) -> Self {
+impl From<RecordIterator> for UniversalRecordIterator {
+    fn from(value: RecordIterator) -> Self {
         Self::Read(value)
     }
 }
 
-impl ReadRecordIterator {
+impl RecordIterator {
     pub fn create(
         requester: StorageWorkerSender,
         database: String,
@@ -83,7 +83,7 @@ impl ReadRecordIterator {
     }
 }
 
-impl Iterator for ReadRecordIterator {
+impl Iterator for RecordIterator {
     type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -111,7 +111,7 @@ impl Iterator for ReadRecordIterator {
     }
 }
 
-impl RecordIterator for ReadRecordIterator {
+impl RecordIteratorTrait for RecordIterator {
     fn fields(&self) -> &[QueryField] {
         self.fields.as_slice()
     }
@@ -133,7 +133,7 @@ impl RecordIterator for ReadRecordIterator {
 //
 //     #[test]
 //     fn test_iteration() {
-//         let simple = ReadRecordIterator::create(
+//         let simple = RecordIterator::create(
 //             vec![Field::create("same_field".to_string(), DataType::Integer)],
 //             vec![0i64.serialize(), 1i64.serialize()],
 //         );

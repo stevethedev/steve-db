@@ -1,24 +1,24 @@
-use super::RecordIterator;
+use super::RecordIterator as RecordIteratorTrait;
 use super::UniversalRecordIterator;
 use crate::data::{PrimaryKey, QueryField, Record};
 
-/// The `IntersectRecordIterator` combines two so that only the records
+/// The `RecordIterator` combines two so that only the records
 /// that appear in both iterators are returned.
 #[derive(Clone, PartialEq)]
 #[cfg_attr(test, derive(Debug))]
-pub struct IntersectRecordIterator {
+pub struct RecordIterator {
     fields: Vec<QueryField>,
     left: Box<UniversalRecordIterator>,
     right: Box<UniversalRecordIterator>,
 }
 
-impl From<IntersectRecordIterator> for UniversalRecordIterator {
-    fn from(value: IntersectRecordIterator) -> Self {
+impl From<RecordIterator> for UniversalRecordIterator {
+    fn from(value: RecordIterator) -> Self {
         Self::Intersect(value)
     }
 }
 
-impl IntersectRecordIterator {
+impl RecordIterator {
     pub fn create(
         left: impl Into<UniversalRecordIterator>,
         right: impl Into<UniversalRecordIterator>,
@@ -50,7 +50,7 @@ impl IntersectRecordIterator {
     }
 }
 
-impl Iterator for IntersectRecordIterator {
+impl Iterator for RecordIterator {
     type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -67,7 +67,7 @@ impl Iterator for IntersectRecordIterator {
     }
 }
 
-impl RecordIterator for IntersectRecordIterator {
+impl RecordIteratorTrait for RecordIterator {
     fn fields(&self) -> &[QueryField] {
         self.fields.as_slice()
     }
@@ -110,8 +110,7 @@ mod tests {
             ],
         );
 
-        let intersect =
-            IntersectRecordIterator::create(first, last).expect("Intersect should join");
+        let intersect = RecordIterator::create(first, last).expect("Intersect should join");
 
         let result = intersect.collect::<Vec<_>>();
 

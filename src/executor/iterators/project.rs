@@ -1,25 +1,25 @@
-use super::RecordIterator;
+use super::RecordIterator as RecordIteratorTrait;
 use super::UniversalRecordIterator;
 use crate::data::{DataType, DataValue, Identifier, PrimaryKey, QueryField, Record};
 
-/// The `ProjectRecordIterator` accepts a record iterator and a list of fields,
+/// The `RecordIterator` accepts a record iterator and a list of fields,
 /// and includes only the provided fields. If a provided field does not exist
 /// in the underlying data, then those values are added as "null" values.
 #[derive(Clone, PartialEq)]
 #[cfg_attr(test, derive(Debug))]
-pub struct ProjectRecordIterator {
+pub struct RecordIterator {
     fields: Vec<QueryField>,
     reorder: Vec<Option<usize>>,
     source: Box<UniversalRecordIterator>,
 }
 
-impl From<ProjectRecordIterator> for UniversalRecordIterator {
-    fn from(value: ProjectRecordIterator) -> Self {
+impl From<RecordIterator> for UniversalRecordIterator {
+    fn from(value: RecordIterator) -> Self {
         Self::Project(value)
     }
 }
 
-impl ProjectRecordIterator {
+impl RecordIterator {
     pub fn create(
         source: impl Into<UniversalRecordIterator>,
         field_names: Vec<Identifier>,
@@ -54,7 +54,7 @@ impl ProjectRecordIterator {
     }
 }
 
-impl Iterator for ProjectRecordIterator {
+impl Iterator for RecordIterator {
     type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -73,7 +73,7 @@ impl Iterator for ProjectRecordIterator {
     }
 }
 
-impl RecordIterator for ProjectRecordIterator {
+impl RecordIteratorTrait for RecordIterator {
     fn fields(&self) -> &[QueryField] {
         self.fields.as_slice()
     }
@@ -103,7 +103,7 @@ mod tests {
             ],
         );
 
-        let project = ProjectRecordIterator::create(
+        let project = RecordIterator::create(
             source,
             vec![
                 Identifier::Simple("before".to_string()),

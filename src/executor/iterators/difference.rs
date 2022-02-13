@@ -1,24 +1,24 @@
-use super::RecordIterator;
+use super::RecordIterator as RecordIteratorTrait;
 use crate::data::{PrimaryKey, QueryField, Record};
 use crate::executor::iterators::UniversalRecordIterator;
 
-/// The `DifferenceRecordIterator` combines two so that only the records
+/// The `RecordIterator` combines two so that only the records
 /// that appear in one or the other is returned.
 #[derive(Clone, PartialEq)]
 #[cfg_attr(test, derive(Debug))]
-pub struct DifferenceRecordIterator {
+pub struct RecordIterator {
     fields: Vec<QueryField>,
     left: Box<UniversalRecordIterator>,
     right: Box<UniversalRecordIterator>,
 }
 
-impl From<DifferenceRecordIterator> for UniversalRecordIterator {
-    fn from(value: DifferenceRecordIterator) -> Self {
+impl From<RecordIterator> for UniversalRecordIterator {
+    fn from(value: RecordIterator) -> Self {
         Self::Difference(value)
     }
 }
 
-impl DifferenceRecordIterator {
+impl RecordIterator {
     pub fn create(
         left: impl Into<UniversalRecordIterator>,
         right: impl Into<UniversalRecordIterator>,
@@ -67,7 +67,7 @@ fn find_next(
     None
 }
 
-impl Iterator for DifferenceRecordIterator {
+impl Iterator for RecordIterator {
     type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -75,7 +75,7 @@ impl Iterator for DifferenceRecordIterator {
     }
 }
 
-impl RecordIterator for DifferenceRecordIterator {
+impl RecordIteratorTrait for RecordIterator {
     fn fields(&self) -> &[QueryField] {
         self.fields.as_slice()
     }
@@ -118,10 +118,9 @@ mod tests {
             ],
         );
 
-        let lr_intersect = DifferenceRecordIterator::create(left.clone(), right.clone())
-            .expect("Intersect should join");
-        let rl_intersect =
-            DifferenceRecordIterator::create(right, left).expect("Intersect should join");
+        let lr_intersect =
+            RecordIterator::create(left.clone(), right.clone()).expect("Intersect should join");
+        let rl_intersect = RecordIterator::create(right, left).expect("Intersect should join");
 
         assert_eq!(
             lr_intersect.collect::<Vec<_>>(),

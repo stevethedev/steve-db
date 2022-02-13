@@ -1,22 +1,22 @@
-use super::RecordIterator;
+use super::RecordIterator as RecordIteratorTrait;
 use crate::data::{PrimaryKey, QueryField, Record};
 use crate::executor::iterators::UniversalRecordIterator;
 
 /// Converts some designated fields from one data type to another.
 #[derive(Clone, PartialEq)]
 #[cfg_attr(test, derive(Debug))]
-pub struct ConvertRecordIterator {
+pub struct RecordIterator {
     source: Box<UniversalRecordIterator>,
     fields: Vec<QueryField>,
 }
 
-impl From<ConvertRecordIterator> for UniversalRecordIterator {
-    fn from(value: ConvertRecordIterator) -> Self {
+impl From<RecordIterator> for UniversalRecordIterator {
+    fn from(value: RecordIterator) -> Self {
         Self::Convert(value)
     }
 }
 
-impl ConvertRecordIterator {
+impl RecordIterator {
     pub fn create(source: UniversalRecordIterator, fields: Vec<QueryField>) -> Self {
         Self {
             source: Box::from(source),
@@ -25,7 +25,7 @@ impl ConvertRecordIterator {
     }
 }
 
-impl Iterator for ConvertRecordIterator {
+impl Iterator for RecordIterator {
     type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -40,7 +40,7 @@ impl Iterator for ConvertRecordIterator {
     }
 }
 
-impl RecordIterator for ConvertRecordIterator {
+impl RecordIteratorTrait for RecordIterator {
     fn fields(&self) -> &[QueryField] {
         self.fields.as_slice()
     }
@@ -49,21 +49,3 @@ impl RecordIterator for ConvertRecordIterator {
         self.source.restart();
     }
 }
-//
-// #[cfg(test)]
-// mod tests {
-//     use super::*;
-//     use crate::data::DataType;
-//     use crate::serdes::Serializable;
-//
-//     #[test]
-//     fn test_iteration() {
-//         let simple = ReadRecordIterator::create(
-//             vec![Field::create("same_field".to_string(), DataType::Integer)],
-//             vec![0i64.serialize(), 1i64.serialize()],
-//         );
-//         let result = simple.collect::<Vec<_>>();
-//
-//         assert_eq!(result, vec![0i64.serialize(), 1i64.serialize()]);
-//     }
-// }

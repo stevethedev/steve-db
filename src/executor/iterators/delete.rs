@@ -1,4 +1,4 @@
-use super::RecordIterator;
+use super::RecordIterator as RecordIteratorTrait;
 use crate::data::{PrimaryKey, QueryField, Record};
 use crate::executor::iterators::UniversalRecordIterator;
 use crate::storage::{StorageRequest, StorageWorkerSender};
@@ -8,14 +8,14 @@ use crate::storage::{StorageRequest, StorageWorkerSender};
 /// begin returning results. This iterator returns `None` when the final
 /// element is returned from the last iterator.
 #[derive(Clone)]
-pub struct DeleteRecordIterator {
+pub struct RecordIterator {
     requester: StorageWorkerSender,
     database: String,
     table: String,
     source: Box<UniversalRecordIterator>,
 }
 
-impl PartialEq for DeleteRecordIterator {
+impl PartialEq for RecordIterator {
     fn eq(&self, other: &Self) -> bool {
         // no need to check `requester`, since it shouldn't matter where we are reading from.
         self.table == other.table && self.source == other.source
@@ -23,23 +23,23 @@ impl PartialEq for DeleteRecordIterator {
 }
 
 #[cfg(test)]
-impl std::fmt::Debug for DeleteRecordIterator {
+impl std::fmt::Debug for RecordIterator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "DeleteRecordIterator {{ requester: <<requester>>, table: {:?} }}",
+            "RecordIterator {{ requester: <<requester>>, table: {:?} }}",
             self.table
         )
     }
 }
 
-impl From<DeleteRecordIterator> for UniversalRecordIterator {
-    fn from(value: DeleteRecordIterator) -> Self {
+impl From<RecordIterator> for UniversalRecordIterator {
+    fn from(value: RecordIterator) -> Self {
         Self::Delete(value)
     }
 }
 
-impl DeleteRecordIterator {
+impl RecordIterator {
     pub fn create(
         requester: StorageWorkerSender,
         database: String,
@@ -55,7 +55,7 @@ impl DeleteRecordIterator {
     }
 }
 
-impl Iterator for DeleteRecordIterator {
+impl Iterator for RecordIterator {
     type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -78,7 +78,7 @@ impl Iterator for DeleteRecordIterator {
     }
 }
 
-impl RecordIterator for DeleteRecordIterator {
+impl RecordIteratorTrait for RecordIterator {
     fn fields(&self) -> &[QueryField] {
         self.source.fields()
     }
@@ -87,21 +87,3 @@ impl RecordIterator for DeleteRecordIterator {
         self.source.restart();
     }
 }
-//
-// #[cfg(test)]
-// mod tests {
-//     use super::*;
-//     use crate::data::DataType;
-//     use crate::serdes::Serializable;
-//
-//     #[test]
-//     fn test_iteration() {
-//         let simple = ReadRecordIterator::create(
-//             vec![Field::create("same_field".to_string(), DataType::Integer)],
-//             vec![0i64.serialize(), 1i64.serialize()],
-//         );
-//         let result = simple.collect::<Vec<_>>();
-//
-//         assert_eq!(result, vec![0i64.serialize(), 1i64.serialize()]);
-//     }
-// }

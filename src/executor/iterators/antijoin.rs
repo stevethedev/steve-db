@@ -1,19 +1,19 @@
-use super::RecordIterator;
+use super::RecordIterator as RecordIteratorTrait;
 use super::UniversalRecordIterator;
 use crate::data::{Expression, PrimaryKey, QueryField, Record};
 use crate::executor::algebra::check_filters;
 
-/// The `AntijoinRecordIterator` takes all of the `left` records at the intersection
+/// The `RecordIterator` takes all of the `left` records at the intersection
 /// of `left` and `right` for which no record matches `expression`.
 #[derive(Clone, PartialEq)]
 #[cfg_attr(test, derive(Debug))]
-pub struct AntijoinRecordIterator {
+pub struct RecordIterator {
     left: Box<UniversalRecordIterator>,
     right: Box<UniversalRecordIterator>,
     expression: Expression,
 }
 
-impl AntijoinRecordIterator {
+impl RecordIterator {
     pub fn create(
         left: impl Into<UniversalRecordIterator>,
         right: impl Into<UniversalRecordIterator>,
@@ -27,13 +27,13 @@ impl AntijoinRecordIterator {
     }
 }
 
-impl From<AntijoinRecordIterator> for UniversalRecordIterator {
-    fn from(value: AntijoinRecordIterator) -> Self {
+impl From<RecordIterator> for UniversalRecordIterator {
+    fn from(value: RecordIterator) -> Self {
         Self::Antijoin(value)
     }
 }
 
-impl Iterator for AntijoinRecordIterator {
+impl Iterator for RecordIterator {
     type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -62,7 +62,7 @@ impl Iterator for AntijoinRecordIterator {
     }
 }
 
-impl RecordIterator for AntijoinRecordIterator {
+impl RecordIteratorTrait for RecordIterator {
     fn fields(&self) -> &[QueryField] {
         self.left.fields()
     }
@@ -104,7 +104,7 @@ mod tests {
             ],
         );
 
-        let antijoin = AntijoinRecordIterator::create(
+        let antijoin = RecordIterator::create(
             left,
             right,
             Expression::SimpleExpression(SimpleExpression::EqualTo(

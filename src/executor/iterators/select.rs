@@ -1,4 +1,4 @@
-use super::RecordIterator;
+use super::RecordIterator as RecordIteratorTrait;
 use super::UniversalRecordIterator;
 use crate::data::{Expression, PrimaryKey, QueryField, Record};
 use crate::executor::algebra::check_filters;
@@ -7,12 +7,12 @@ use crate::executor::algebra::check_filters;
 /// that appear in both iterators are returned.
 #[derive(Clone, PartialEq)]
 #[cfg_attr(test, derive(Debug))]
-pub struct SelectRecordIterator {
+pub struct RecordIterator {
     target: Box<UniversalRecordIterator>,
     expression: Expression,
 }
 
-impl SelectRecordIterator {
+impl RecordIterator {
     pub fn create(target: impl Into<UniversalRecordIterator>, expression: Expression) -> Self {
         Self {
             target: Box::new(target.into()),
@@ -21,13 +21,13 @@ impl SelectRecordIterator {
     }
 }
 
-impl From<SelectRecordIterator> for UniversalRecordIterator {
-    fn from(value: SelectRecordIterator) -> Self {
+impl From<RecordIterator> for UniversalRecordIterator {
+    fn from(value: RecordIterator) -> Self {
         Self::Select(value)
     }
 }
 
-impl Iterator for SelectRecordIterator {
+impl Iterator for RecordIterator {
     type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -44,7 +44,7 @@ impl Iterator for SelectRecordIterator {
     }
 }
 
-impl RecordIterator for SelectRecordIterator {
+impl RecordIteratorTrait for RecordIterator {
     fn fields(&self) -> &[QueryField] {
         self.target.fields()
     }
@@ -74,7 +74,7 @@ mod tests {
             ],
         );
 
-        let select = SelectRecordIterator::create(
+        let select = RecordIterator::create(
             first,
             Expression::SimpleExpression(SimpleExpression::EqualTo(
                 Operand::Identifier(Identifier::Simple("same_field".to_string())),

@@ -1,4 +1,4 @@
-use super::RecordIterator;
+use super::RecordIterator as RecordIteratorTrait;
 use crate::data::{PrimaryKey, QueryField, Record};
 use crate::executor::iterators::UniversalRecordIterator;
 
@@ -7,19 +7,19 @@ use crate::executor::iterators::UniversalRecordIterator;
 /// begin returning results. This iterator returns `None` when the final
 /// element is returned from the last iterator.
 #[derive(Clone, Debug, PartialEq)]
-pub struct SimpleRecordIterator {
+pub struct RecordIterator {
     cursor: usize,
     fields: Vec<QueryField>,
     records: Vec<(Option<PrimaryKey>, Record)>,
 }
 
-impl From<SimpleRecordIterator> for UniversalRecordIterator {
-    fn from(value: SimpleRecordIterator) -> Self {
+impl From<RecordIterator> for UniversalRecordIterator {
+    fn from(value: RecordIterator) -> Self {
         Self::Simple(value)
     }
 }
 
-impl SimpleRecordIterator {
+impl RecordIterator {
     pub fn create(fields: Vec<QueryField>, records: Vec<(Option<PrimaryKey>, Record)>) -> Self {
         Self {
             cursor: 0,
@@ -29,7 +29,7 @@ impl SimpleRecordIterator {
     }
 }
 
-impl Iterator for SimpleRecordIterator {
+impl Iterator for RecordIterator {
     type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -41,7 +41,7 @@ impl Iterator for SimpleRecordIterator {
     }
 }
 
-impl RecordIterator for SimpleRecordIterator {
+impl RecordIteratorTrait for RecordIterator {
     fn fields(&self) -> &[QueryField] {
         self.fields.as_slice()
     }
@@ -58,7 +58,7 @@ mod tests {
 
     #[test]
     fn test_iteration() {
-        let simple = SimpleRecordIterator::create(
+        let simple = RecordIterator::create(
             vec![QueryField::new(
                 Identifier::Simple("same_field".to_string()),
                 DataType::Integer,

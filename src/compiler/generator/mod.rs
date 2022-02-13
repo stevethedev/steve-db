@@ -227,121 +227,131 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                 instructions.push(Instruction::AcceptStagedIndex { database, table });
             }
 
-            Command::Alter(alterable) => match alterable {
-                Alterable::Role(role, alteration) => match alteration {
-                    RoleAlteration::RenameRole { name } => {
-                        instructions.push(Instruction::RenameRole { role, name });
-                    }
-                    RoleAlteration::ChangePassword { password } => {
-                        instructions.push(Instruction::ChangeRolePassword { role, password });
-                    }
-                },
-                Alterable::Database {
-                    database,
-                    alteration,
-                } => match alteration {
-                    DatabaseAlteration::RenameDatabase { name } => {
-                        instructions.push(Instruction::RenameDatabase { database, name });
-                    }
-                },
-                Alterable::Table {
-                    database,
-                    table,
-                    alteration,
-                } => match alteration {
-                    TableAlteration::RenameTable { name } => {
-                        instructions.push(Instruction::RenameTable {
-                            database,
-                            table,
-                            name,
-                        });
-                    }
-                    TableAlteration::SetPrimaryKey(pkey) => {
-                        instructions.push(Instruction::SetTableKey {
-                            database,
-                            table,
-                            pkey,
-                        });
-                    }
-                    TableAlteration::RenameColumn { from, to } => {
-                        instructions.push(Instruction::RenameTableField {
-                            database,
-                            table,
-                            field: from,
-                            to,
-                        });
-                    }
-                    TableAlteration::AddColumn(field) => {
-                        instructions.push(Instruction::AddTableField {
-                            database,
-                            table,
-                            field,
-                        });
-                    }
-                    TableAlteration::AlterColumn { column, data_type } => {
-                        instructions.push(Instruction::Read {
-                            database: database.clone(),
-                            table: table.clone(),
-                        });
-                        instructions.push(Instruction::StageMetadata {
-                            database: database.clone(),
-                            table: table.clone(),
-                        });
-                        instructions.push(Instruction::AlterFieldType {
-                            database: database.clone(),
-                            table: table.clone(),
-                            field: column,
-                            data_type,
-                        });
-                        instructions.push(Instruction::StageIndex {
-                            database: database.clone(),
-                            table: table.clone(),
-                        });
-                        instructions.push(Instruction::Write {
-                            database: database.clone(),
-                            table: table.clone(),
-                        });
-                        instructions.push(Instruction::AcceptStagedMetadata {
-                            database: database.clone(),
-                            table: table.clone(),
-                        });
-                        instructions.push(Instruction::AcceptStagedIndex {
-                            database: database.clone(),
-                            table: table.clone(),
-                        });
-                    }
-                    TableAlteration::DropColumn(column) => {
-                        instructions.push(Instruction::Read {
-                            database: database.clone(),
-                            table: table.clone(),
-                        });
-                        instructions.push(Instruction::StageMetadata {
-                            database: database.clone(),
-                            table: table.clone(),
-                        });
-                        instructions.push(Instruction::DropColumn {
-                            database: database.clone(),
-                            table: table.clone(),
-                            column,
-                        });
-                        instructions.push(Instruction::StageIndex {
-                            database: database.clone(),
-                            table: table.clone(),
-                        });
-                        instructions.push(Instruction::Write {
-                            database: database.clone(),
-                            table: table.clone(),
-                        });
-                        instructions.push(Instruction::AcceptStagedMetadata {
-                            database: database.clone(),
-                            table: table.clone(),
-                        });
-                        instructions.push(Instruction::AcceptStagedIndex { database, table });
-                    }
-                },
-            },
+            Command::Alter(alterable) => generate_alteration(&mut instructions, alterable),
         }
     }
 
     Ok(instructions)
+}
+
+fn generate_alteration(instructions: &mut Vec<Instruction>, alterable: Alterable) {
+    match alterable {
+        Alterable::Role(role, alteration) => match alteration {
+            RoleAlteration::RenameRole { name } => {
+                instructions.push(Instruction::RenameRole { role, name });
+            }
+            RoleAlteration::ChangePassword { password } => {
+                instructions.push(Instruction::ChangeRolePassword { role, password });
+            }
+        },
+        Alterable::Database {
+            database,
+            alteration,
+        } => match alteration {
+            DatabaseAlteration::RenameDatabase { name } => {
+                instructions.push(Instruction::RenameDatabase { database, name });
+            }
+        },
+        Alterable::Table {
+            database,
+            table,
+            alteration,
+        } => generate_table_alteration(instructions, database, table, alteration),
+    }
+}
+
+fn generate_table_alteration(
+    instructions: &mut Vec<Instruction>,
+    database: Option<String>,
+    table: String,
+    alteration: TableAlteration,
+) {
+    match alteration {
+        TableAlteration::RenameTable { name } => {
+            instructions.push(Instruction::RenameTable {
+                database,
+                table,
+                name,
+            });
+        }
+        TableAlteration::SetPrimaryKey(pkey) => {
+            instructions.push(Instruction::SetTableKey {
+                database,
+                table,
+                pkey,
+            });
+        }
+        TableAlteration::RenameColumn { from, to } => {
+            instructions.push(Instruction::RenameTableField {
+                database,
+                table,
+                field: from,
+                to,
+            });
+        }
+        TableAlteration::AddColumn(field) => {
+            instructions.push(Instruction::AddTableField {
+                database,
+                table,
+                field,
+            });
+        }
+        TableAlteration::AlterColumn { column, data_type } => {
+            instructions.push(Instruction::Read {
+                database: database.clone(),
+                table: table.clone(),
+            });
+            instructions.push(Instruction::StageMetadata {
+                database: database.clone(),
+                table: table.clone(),
+            });
+            instructions.push(Instruction::AlterFieldType {
+                database: database.clone(),
+                table: table.clone(),
+                field: column,
+                data_type,
+            });
+            instructions.push(Instruction::StageIndex {
+                database: database.clone(),
+                table: table.clone(),
+            });
+            instructions.push(Instruction::Write {
+                database: database.clone(),
+                table: table.clone(),
+            });
+            instructions.push(Instruction::AcceptStagedMetadata {
+                database: database.clone(),
+                table: table.clone(),
+            });
+            instructions.push(Instruction::AcceptStagedIndex { database, table });
+        }
+        TableAlteration::DropColumn(column) => {
+            instructions.push(Instruction::Read {
+                database: database.clone(),
+                table: table.clone(),
+            });
+            instructions.push(Instruction::StageMetadata {
+                database: database.clone(),
+                table: table.clone(),
+            });
+            instructions.push(Instruction::DropColumn {
+                database: database.clone(),
+                table: table.clone(),
+                column,
+            });
+            instructions.push(Instruction::StageIndex {
+                database: database.clone(),
+                table: table.clone(),
+            });
+            instructions.push(Instruction::Write {
+                database: database.clone(),
+                table: table.clone(),
+            });
+            instructions.push(Instruction::AcceptStagedMetadata {
+                database: database.clone(),
+                table: table.clone(),
+            });
+            instructions.push(Instruction::AcceptStagedIndex { database, table });
+        }
+    }
 }

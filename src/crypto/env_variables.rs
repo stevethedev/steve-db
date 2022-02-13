@@ -14,7 +14,6 @@ const PW_HASH_LEN: &str = "PW_HASH_LEN";
 pub fn get_variant() -> argon2::Variant {
     std::env::var(PW_VARIANT)
         .map(|x| match x.as_str() {
-            "argon2id" => Variant::Argon2id,
             "argon2i" => Variant::Argon2i,
             "argon2d" => Variant::Argon2d,
             _ => Variant::Argon2id,
@@ -27,7 +26,6 @@ pub fn get_version() -> argon2::Version {
     std::env::var(PW_VERSION)
         .map(|x| match x.as_str() {
             "10" => Version::Version10,
-            "13" => Version::Version13,
             _ => Version::Version13,
         })
         .unwrap_or(Version::Version13)
@@ -58,12 +56,10 @@ pub fn get_lanes() -> u32 {
 pub fn get_thread_mode() -> ThreadMode {
     std::env::var(PW_THREAD_MODE)
         .ok()
-        .map(|x| match x.as_str() {
-            "parallel" => ThreadMode::Parallel,
+        .map_or(ThreadMode::Parallel, |x| match x.as_str() {
             "sequential" => ThreadMode::Sequential,
             _ => ThreadMode::Parallel,
         })
-        .unwrap_or(ThreadMode::Parallel)
 }
 
 pub fn get_secret() -> Vec<u8> {

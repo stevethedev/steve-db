@@ -12,11 +12,16 @@ mod simple;
 mod union;
 
 pub use self::{
-    antijoin::AntijoinRecordIterator, cartesian::CartesianRecordIterator,
-    convert::ConvertRecordIterator, delete::DeleteRecordIterator,
-    difference::DifferenceRecordIterator, intersect::IntersectRecordIterator,
-    overwrite::OverwriteRecordIterator, project::ProjectRecordIterator, read::ReadRecordIterator,
-    select::SelectRecordIterator, simple::SimpleRecordIterator, union::UnionRecordIterator,
+    antijoin::RecordIterator as AntijoinRecordIterator,
+    cartesian::RecordIterator as CartesianRecordIterator,
+    convert::RecordIterator as ConvertRecordIterator,
+    delete::RecordIterator as DeleteRecordIterator,
+    difference::RecordIterator as DifferenceRecordIterator,
+    intersect::RecordIterator as IntersectRecordIterator,
+    overwrite::RecordIterator as OverwriteRecordIterator,
+    project::RecordIterator as ProjectRecordIterator, read::RecordIterator as ReadRecordIterator,
+    select::RecordIterator as SelectRecordIterator, simple::RecordIterator as SimpleRecordIterator,
+    union::RecordIterator as UnionRecordIterator,
 };
 
 use crate::data::{PrimaryKey, QueryField, Record};

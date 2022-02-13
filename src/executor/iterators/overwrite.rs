@@ -1,17 +1,17 @@
-use super::RecordIterator;
+use super::RecordIterator as RecordIteratorTrait;
 use super::UniversalRecordIterator;
 use crate::data::{DataValue, Identifier, PrimaryKey, QueryField, Record};
 
-/// The `OverwriteRecordIterator` changes the provided values in all of the
+/// The `RecordIterator` changes the provided values in all of the
 /// upstream records.
 #[derive(Clone, PartialEq)]
 #[cfg_attr(test, derive(Debug))]
-pub struct OverwriteRecordIterator {
+pub struct RecordIterator {
     source: Box<UniversalRecordIterator>,
     values: Vec<Option<DataValue>>,
 }
 
-impl OverwriteRecordIterator {
+impl RecordIterator {
     pub fn create(
         source: impl Into<UniversalRecordIterator>,
         field_names: &[Identifier],
@@ -41,13 +41,13 @@ impl OverwriteRecordIterator {
     }
 }
 
-impl From<OverwriteRecordIterator> for UniversalRecordIterator {
-    fn from(value: OverwriteRecordIterator) -> Self {
+impl From<RecordIterator> for UniversalRecordIterator {
+    fn from(value: RecordIterator) -> Self {
         Self::Overwrite(value)
     }
 }
 
-impl Iterator for OverwriteRecordIterator {
+impl Iterator for RecordIterator {
     type Item = (Option<PrimaryKey>, Record);
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -68,7 +68,7 @@ impl Iterator for OverwriteRecordIterator {
     }
 }
 
-impl RecordIterator for OverwriteRecordIterator {
+impl RecordIteratorTrait for RecordIterator {
     fn fields(&self) -> &[QueryField] {
         self.source.fields()
     }
@@ -98,7 +98,7 @@ mod tests {
             ],
         );
 
-        let select = OverwriteRecordIterator::create(
+        let select = RecordIterator::create(
             first,
             &[Identifier::Simple("change_field".to_string())],
             &[DataValue::Integer(5)],

@@ -15,7 +15,7 @@ pub struct Role {
 }
 
 impl Role {
-    pub fn create(name: String, password: String) -> Self {
+    pub const fn create(name: String, password: String) -> Self {
         Self {
             name,
             password,
@@ -23,7 +23,7 @@ impl Role {
         }
     }
 
-    pub fn create_superuser(name: String, password: String) -> Self {
+    pub const fn create_superuser(name: String, password: String) -> Self {
         Self {
             name,
             password,
