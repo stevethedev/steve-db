@@ -62,6 +62,35 @@ where
         }
     }
 
+    fn next(&self, k: &TKey) -> Option<&(TKey, TValue)> {
+        let key_index = self.find_key_index(k);
+        let my_match = self.key.get(key_index);
+        let is_exact = match my_match {
+            Some((a, _)) => a == k,
+            _ => false,
+        };
+        let next_key_index = key_index + if is_exact { 1 } else { 0 };
+
+        if self.leaf() {
+            self.key.get(next_key_index)
+        } else {
+            let found = self
+                .c
+                .as_ref()
+                .and_then(|c| c.get(next_key_index))
+                .and_then(|x| x.next(k));
+
+            if is_exact {
+                found
+            } else {
+                match found {
+                    Some(_) => found,
+                    None => self.key.get(key_index),
+                }
+            }
+        }
+    }
+
     fn find_key_index(&self, k: &TKey) -> usize {
         self.key
             .iter()
@@ -136,7 +165,6 @@ where
 
     fn insert(&mut self, k: (TKey, TValue)) {
         if self.is_root_full() {
-            println!("ROOT FULL");
             let root = self.root.take().unwrap();
             let mut s = BTreeNode::new(root.t, false);
             s.c.as_mut().unwrap().insert(0, root);
@@ -187,7 +215,9 @@ where
         self.root.as_ref().and_then(|x| x.left().map(Clone::clone))
     }
     fn get_next(&self, key: &TKey) -> Option<(TKey, TValue)> {
-        unimplemented!()
+        self.root
+            .as_ref()
+            .and_then(|x| x.next(key).map(Clone::clone))
     }
     fn rekey(&mut self, from_key: &TKey, to_key: TKey) {
         unimplemented!()
@@ -482,6 +512,79 @@ mod tests {
         };
 
         assert_eq!(tree, expected)
+    }
+
+    #[test]
+    fn test_node_next_leaves() {
+        let tree = {
+            let mut root = BTreeNode::new(4, true);
+            root.key = vec![('A', 'A'), ('B', 'B'), ('C', 'C')];
+            BTree { root: Some(root) }
+        };
+
+        assert_eq!(tree.get_first(), Some(('A', 'A')));
+        assert_eq!(tree.get_next(&'A'), Some(('B', 'B')));
+        assert_eq!(tree.get_next(&'B'), Some(('C', 'C')));
+        assert_eq!(tree.get_next(&'C'), None);
+    }
+
+    #[test]
+    fn test_node_next_internal() {
+        let tree = {
+            let mut root = BTreeNode::new(4, false);
+
+            root.key = vec![('G', 'G'), ('M', 'M'), ('P', 'P'), ('X', 'X')];
+            root.c = Some(vec![
+                BTreeNode {
+                    t: 4,
+                    c: None,
+                    key: vec![('A', 'A'), ('C', 'C'), ('D', 'D'), ('E', 'E')],
+                },
+                BTreeNode {
+                    t: 4,
+                    c: None,
+                    key: vec![('J', 'J'), ('K', 'K')],
+                },
+                BTreeNode {
+                    t: 4,
+                    c: None,
+                    key: vec![('N', 'N'), ('O', 'O')],
+                },
+                BTreeNode {
+                    t: 4,
+                    c: None,
+                    key: vec![('R', 'R'), ('S', 'S'), ('T', 'T'), ('U', 'U'), ('V', 'V')],
+                },
+                BTreeNode {
+                    t: 4,
+                    c: None,
+                    key: vec![('Y', 'Y'), ('Z', 'Z')],
+                },
+            ]);
+
+            BTree { root: Some(root) }
+        };
+
+        assert_eq!(tree.get_first(), Some(('A', 'A')));
+        assert_eq!(tree.get_next(&'A'), Some(('C', 'C')));
+        assert_eq!(tree.get_next(&'C'), Some(('D', 'D')));
+        assert_eq!(tree.get_next(&'D'), Some(('E', 'E')));
+        assert_eq!(tree.get_next(&'E'), Some(('G', 'G')));
+        assert_eq!(tree.get_next(&'G'), Some(('J', 'J')));
+        assert_eq!(tree.get_next(&'J'), Some(('K', 'K')));
+        assert_eq!(tree.get_next(&'K'), Some(('M', 'M')));
+        assert_eq!(tree.get_next(&'M'), Some(('N', 'N')));
+        assert_eq!(tree.get_next(&'N'), Some(('O', 'O')));
+        assert_eq!(tree.get_next(&'O'), Some(('P', 'P')));
+        assert_eq!(tree.get_next(&'P'), Some(('R', 'R')));
+        assert_eq!(tree.get_next(&'R'), Some(('S', 'S')));
+        assert_eq!(tree.get_next(&'S'), Some(('T', 'T')));
+        assert_eq!(tree.get_next(&'T'), Some(('U', 'U')));
+        assert_eq!(tree.get_next(&'U'), Some(('V', 'V')));
+        assert_eq!(tree.get_next(&'V'), Some(('X', 'X')));
+        assert_eq!(tree.get_next(&'X'), Some(('Y', 'Y')));
+        assert_eq!(tree.get_next(&'Y'), Some(('Z', 'Z')));
+        assert_eq!(tree.get_next(&'Z'), None);
     }
 
     #[test]

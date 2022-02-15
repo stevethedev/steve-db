@@ -1397,16 +1397,9 @@ mod tests {
     fn test_get_role() {
         let (_, dbs) = get_dbs();
 
-        assert_eq!(
-            dbs.get_role(DEFAULT_USER),
-            Some((
-                0,
-                Role::create_superuser(
-                    DEFAULT_USER.to_string(),
-                    password_hash("dbpass").expect("Generate password")
-                )
-            ))
-        );
+        let (id, role) = dbs.get_role(DEFAULT_USER).expect("Got role");
+
+        assert_eq!((id, role.name()), (0, DEFAULT_USER));
     }
 
     #[test]
