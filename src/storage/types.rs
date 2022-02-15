@@ -353,9 +353,7 @@ pub trait RecordManager {
                     "A conflicting key has prevented the operation",
                 )));
             }
-            new_index_mgr
-                .set(new_pkey.clone(), value)
-                .ok_or_else(|| Error::Index(String::from("Could not insert index")))?;
+            new_index_mgr.set(new_pkey.clone(), value);
         }
 
         self.save_index_mgr(database, table, new_index_mgr)

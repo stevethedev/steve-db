@@ -1,3 +1,4 @@
+mod btree;
 mod serial;
 
 use crate::serdes::{Deserializable, Serializable};
@@ -10,11 +11,11 @@ where
 {
     fn has(&self, key: &TKey) -> bool;
     fn get(&self, key: &TKey) -> Option<TValue>;
-    fn set(&mut self, key: TKey, value: TValue) -> Option<(&TKey, &TValue)>;
+    fn set(&mut self, key: TKey, value: TValue);
     fn delete(&mut self, key: &TKey) -> Option<(TKey, TValue)>;
     fn get_first(&self) -> Option<(TKey, TValue)>;
     fn get_next(&self, key: &TKey) -> Option<(TKey, TValue)>;
-    fn rekey(&mut self, from_key: &TKey, to_key: TKey) -> Option<TKey>;
+    fn rekey(&mut self, from_key: &TKey, to_key: TKey);
 
     fn for_each(&self, f: impl Fn((&TKey, &TValue))) {
         let mut pair = self.get_first();

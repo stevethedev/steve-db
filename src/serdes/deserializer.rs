@@ -77,6 +77,12 @@ impl Deserializable for isize {
     }
 }
 
+impl Deserializable for char {
+    fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
+        u32::deserialize(buffer).and_then(|x| std::char::from_u32(x).ok_or(Error::Conversion))
+    }
+}
+
 /// Deserialize fixed-length arrays.
 impl<T, const S: usize> Deserializable for [T; S]
 where

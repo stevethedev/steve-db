@@ -93,6 +93,16 @@ impl Serializable for isize {
     }
 }
 
+impl Serializable for char {
+    fn serialize_len(&self) -> usize {
+        0u32.serialize_len()
+    }
+
+    fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
+        (*self as u32).serialize_into(target)
+    }
+}
+
 /// Serialize fixed-length arrays without any checks. It is the job of
 /// the deserializing code to make sure this works.
 impl<T, const T_COUNT: usize> Serializable for [T; T_COUNT]

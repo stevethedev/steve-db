@@ -70,21 +70,13 @@ where
         })
     }
 
-    fn set(&mut self, key: TKey, value: TValue) -> Option<(&TKey, &TValue)> {
+    fn set(&mut self, key: TKey, value: TValue) {
         if let Some(mut found) = self.inner.iter_mut().find(|(i_key, _)| i_key == &key) {
             found.1 = value;
         } else {
             self.inner.push((key.clone(), value));
             self.inner.sort_by(|(k1, _), (k2, _)| k1.cmp(k2));
         }
-
-        self.inner.iter().find_map(|(i_key, i_value)| {
-            if key == *i_key {
-                Some((i_key, i_value))
-            } else {
-                None
-            }
-        })
     }
 
     /// Pushes the deleted element to the back of the list, and then removes it.
@@ -119,12 +111,12 @@ where
         self.inner.get(index + 1).cloned()
     }
 
-    fn rekey(&mut self, from_key: &TKey, to_key: TKey) -> Option<TKey> {
-        if from_key == &to_key {
-            return Some(to_key);
+    fn rekey(&mut self, from_key: &TKey, to_key: TKey) {
+        if from_key != &to_key {
+            if let Some((_, value)) = self.delete(from_key) {
+                self.set(to_key, value);
+            }
         }
-        let (_, value) = self.delete(from_key)?;
-        self.set(to_key, value).map(|(key, _)| key).cloned()
     }
 }
 
@@ -140,7 +132,7 @@ mod tests {
         let value = (10, 30);
 
         assert_eq!(serial.get(&key), None);
-        assert_eq!(serial.set(key.clone(), value), Some((&key, &value)));
+        serial.set(key.clone(), value);
         assert_eq!(serial.get(&key), Some(value));
     }
 
