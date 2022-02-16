@@ -228,6 +228,10 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
             }
 
             Command::Alter(alterable) => generate_alteration(&mut instructions, alterable),
+
+            Command::ShowGrant => {
+                instructions.push(Instruction::ListGlobalRolePermission {});
+            }
         }
     }
 

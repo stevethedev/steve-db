@@ -7,6 +7,7 @@ pub enum Command {
     Show(Showable),
     Create(Creatable),
     Drop(Droppable),
+    ShowGrant,
 
     Alter(Alterable),
 

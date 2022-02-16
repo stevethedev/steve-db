@@ -36,10 +36,12 @@ pub trait PermissionManager {
     /// Retrieve the permission struct that governs CRUD operations on roles.
     fn get_role_permissions(&self, role_id: u128) -> Result<Permission>;
     fn set_role_permissions(&mut self, role_id: u128, permission: Permission) -> Result<()>;
+    fn get_role_permission_list(&self) -> Result<Vec<(String, Permission)>>;
 
     /// Retrieve the permission struct that governs CRUD operations on databases.
     fn get_global_db_permissions(&self, role_id: u128) -> Result<Permission>;
     fn set_global_db_permissions(&mut self, role_id: u128, permission: Permission) -> Result<()>;
+    fn get_global_db_permission_list(&self) -> Result<Vec<(String, Permission)>>;
 
     fn get_db_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission>;
     fn set_db_permissions(
@@ -48,11 +50,13 @@ pub trait PermissionManager {
         database_id: u128,
         permission: Permission,
     ) -> Result<()>;
+    fn get_db_permission_list(&self, database_id: u128) -> Result<Vec<(String, Permission)>>;
 
     /// Retrieve the permission struct that governs CRUD operations on all tables.
     fn get_global_table_permissions(&self, role_id: u128) -> Result<Permission>;
     fn set_global_table_permissions(&mut self, role_id: u128, permission: Permission)
         -> Result<()>;
+    fn get_global_table_permission_list(&self) -> Result<Vec<(String, Permission)>>;
 
     /// Retrieve the permission struct that governs CRUD operations on tables within the given database.
     fn get_db_table_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission>;
@@ -62,6 +66,7 @@ pub trait PermissionManager {
         database_id: u128,
         permission: Permission,
     ) -> Result<()>;
+    fn get_db_table_permission_list(&self, database_id: u128) -> Result<Vec<(String, Permission)>>;
 
     /// Retrieve the permission struct that governs CRUD operations on all records.
     fn get_global_record_permissions(&self, role_id: u128) -> Result<Permission>;
@@ -70,6 +75,7 @@ pub trait PermissionManager {
         role_id: u128,
         permission: Permission,
     ) -> Result<()>;
+    fn get_global_record_permission_list(&self) -> Result<Vec<(String, Permission)>>;
 
     /// Retrieve the permission struct that governs CRUD operations on records within the given database.
     fn get_db_record_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission>;
@@ -79,6 +85,8 @@ pub trait PermissionManager {
         database_id: u128,
         permission: Permission,
     ) -> Result<()>;
+    fn get_db_record_permission_list(&self, database_id: u128)
+        -> Result<Vec<(String, Permission)>>;
 
     /// Retrieve the permission struct that governs CRUD operations on records within the given database/table.
     fn get_db_table_record_permissions(
@@ -94,6 +102,11 @@ pub trait PermissionManager {
         table_id: u128,
         permission: Permission,
     ) -> Result<()>;
+    fn get_db_table_record_permission_list(
+        &self,
+        database_id: u128,
+        table_id: u128,
+    ) -> Result<Vec<(String, Permission)>>;
 
     fn get_local_table_permissions(
         &self,
@@ -108,6 +121,11 @@ pub trait PermissionManager {
         table_id: u128,
         permission: Permission,
     ) -> Result<()>;
+    fn get_local_table_permission_list(
+        &self,
+        database_id: u128,
+        table_id: u128,
+    ) -> Result<Vec<(String, Permission)>>;
 
     fn get_record_crud(
         &self,

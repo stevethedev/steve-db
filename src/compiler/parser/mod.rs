@@ -28,9 +28,7 @@ use self::{
     util::{expect_token, next_token},
 };
 use crate::compiler::parser::grant::parse_revoke;
-use crate::compiler::parser::util::{
-    expect_identifier, expect_reserved_token, expect_simple_identifier,
-};
+use crate::compiler::parser::util::{expect_identifier, expect_reserved_token, expect_simple_identifier, take_if_token};
 use crate::compiler::{Reserved, Token};
 use crate::data::Identifier;
 use std::iter::Peekable;
@@ -119,6 +117,7 @@ where
                 name: Some(role_name),
             })
         }
+        Reserved::Grants => parse_show_grants(tokens)?,
         token => {
             return Err(Error::InvalidToken(format!(
                 "expected a DATABASE, ROLE, or TABLE, but found {}",
@@ -128,6 +127,26 @@ where
     };
     expect_token(tokens, &Token::Semicolon)?;
     Ok(command)
+}
+
+fn parse_show_grants<T>(tokens: &mut Peekable<T>) -> Result<Command>
+where
+    T: Iterator<Item = Token>,
+{
+    // SHOW GRANTS ON ROLES;
+
+    // SHOW GRANTS ON DATABASES;
+    // SHOW GRANTS ON DATABASE <dbname>;
+
+    // SHOW GRANTS ON TABLES;
+    // SHOW GRANTS ON TABLES IN DATABASE <dbname>;
+    // SHOW GRANTS ON TABLE <dbname>.<tablename>;
+
+    // SHOW GRANTS ON RECORDS;
+    // SHOW GRANTS ON RECORDS IN DATABASE <dbname>;
+    // SHOW GRANTS ON RECORDS IN TABLE <dbname>.<tablename>;
+    unimplemented!()
+    Ok(Command::ShowGrant)
 }
 
 fn parse_drop<T>(tokens: &mut Peekable<T>) -> Result<Command>

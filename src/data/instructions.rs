@@ -59,6 +59,24 @@ pub enum Instruction {
         permission: Permission,
     },
 
+    ListGlobalRolePermission,
+    ListGlobalDatabasePermission,
+    ListGlobalRecordPermission,
+    ListDatabasePermission {
+        database: String,
+    },
+    ListDatabaseRecordPermission {
+        database: String,
+    },
+    ListDatabaseTablePermission {
+        database: String,
+        table: String,
+    },
+    ListDatabaseTableRecordPermission {
+        database: String,
+        table: String,
+    },
+
     ShowRoles,
     ShowRole {
         role: String,

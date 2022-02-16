@@ -96,6 +96,24 @@ pub enum StorageRequest {
         table: String,
     },
 
+    ListGlobalRolePermission,
+    ListGlobalDatabasePermission,
+    ListGlobalRecordPermission,
+    ListDatabasePermission {
+        database: String,
+    },
+    ListDatabaseRecordPermission {
+        database: String,
+    },
+    ListDatabaseTablePermission {
+        database: String,
+        table: String,
+    },
+    ListDatabaseTableRecordPermission {
+        database: String,
+        table: String,
+    },
+
     CreateRole {
         role: Role,
     },
@@ -233,6 +251,7 @@ pub enum StorageResponse {
     Empty,
     Record { key: PrimaryKey, bytes: Vec<u8> },
     Permissions { permissions: Permission },
+    PermissionList { list: Vec<(String, Permission)> },
 }
 
 pub type StorageReceiver = Receiver<Result<StorageResponse>>;
@@ -527,6 +546,47 @@ pub fn start_workers(
                 Ok(StorageResponse::Permissions {
                     permissions: sm.get_record_crud(role_id, db_id, table_id)?,
                 })
+            }
+
+            StorageRequest::ListGlobalRolePermission => sm
+                .get_role_permission_list()
+                .map(|list| StorageResponse::PermissionList { list }),
+            StorageRequest::ListGlobalDatabasePermission => sm
+                .get_global_db_permission_list()
+                .map(|list| StorageResponse::PermissionList { list }),
+            StorageRequest::ListGlobalRecordPermission => sm
+                .get_global_record_permission_list()
+                .map(|list| StorageResponse::PermissionList { list }),
+            StorageRequest::ListDatabasePermission { database } => {
+                let db_id = sm
+                    .get_database_id(&database)
+                    .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+                sm.get_db_permission_list(db_id)
+                    .map(|list| StorageResponse::PermissionList { list })
+            }
+            StorageRequest::ListDatabaseRecordPermission { database } => {
+                let db_id = sm
+                    .get_database_id(&database)
+                    .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+                sm.get_db_record_permission_list(db_id)
+                    .map(|list| StorageResponse::PermissionList { list })
+            }
+            StorageRequest::ListDatabaseTablePermission { database, table } => {
+                let db_id = sm
+                    .get_database_id(&database)
+                    .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+                sm.get_db_table_permission_list(db_id)
+                    .map(|list| StorageResponse::PermissionList { list })
+            }
+            StorageRequest::ListDatabaseTableRecordPermission { database, table } => {
+                let db_id = sm
+                    .get_database_id(&database)
+                    .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+                let table_id = sm.get_table_id(&database, &table).ok_or_else(|| {
+                    Error::Read(format!("Could not get table {}.{}", database, table))
+                })?;
+                sm.get_db_table_record_permission_list(db_id, table_id)
+                    .map(|list| StorageResponse::PermissionList { list })
             }
 
             StorageRequest::CreateRole { role } => {

@@ -35,8 +35,12 @@ impl Repl {
         self.running
     }
 
-    fn pass(&mut self, tx: &Sender<ReplRequest>, rx: &Receiver<ReplResponse>) {
-        let role = match self.role.as_ref() {
+    fn get_role(
+        &mut self,
+        tx: &Sender<ReplRequest>,
+        rx: &Receiver<ReplResponse>,
+    ) -> Option<String> {
+        match self.role.as_ref() {
             None => {
                 self.role = if let Some(role) = self.authenticate(tx, rx, None) {
                     self.write_line("");
@@ -47,15 +51,19 @@ impl Repl {
                     self.write_err("");
                     self.write_err("Authentication failed");
                     self.write_err("");
-                    return;
+                    return None;
                 };
-                self.role.as_ref().unwrap()
+                self.role.clone()
             }
 
-            Some(role) => role,
-        };
+            Some(role) => Some(role.clone()),
+        }
+    }
 
-        self.request_input(&role.clone(), tx, rx);
+    fn pass(&mut self, tx: &Sender<ReplRequest>, rx: &Receiver<ReplResponse>) {
+        if let Some(role) = self.get_role(tx, rx) {
+            self.request_input(&role, tx, rx);
+        }
     }
 
     fn request_input(&mut self, role: &str, tx: &Sender<ReplRequest>, rx: &Receiver<ReplResponse>) {

@@ -106,6 +106,47 @@ macro_rules! storage_request_bytes {
     }};
 }
 
+macro_rules! list_grants {
+    ($proc:ident, $perms:expr) => {
+        put_accumulator!(
+            $proc,
+            SimpleRecordIterator::create(
+                vec![
+                    QueryField::new(Identifier::Simple("role".to_string()), DataType::Char(250)),
+                    QueryField::new(Identifier::Simple("grant".to_string()), DataType::Char(250)),
+                    QueryField::new(
+                        Identifier::Simple("create".to_string()),
+                        DataType::Char(250)
+                    ),
+                    QueryField::new(Identifier::Simple("read".to_string()), DataType::Char(250)),
+                    QueryField::new(
+                        Identifier::Simple("update".to_string()),
+                        DataType::Char(250)
+                    ),
+                    QueryField::new(
+                        Identifier::Simple("delete".to_string()),
+                        DataType::Char(250)
+                    )
+                ],
+                $perms
+                    .into_iter()
+                    .map(|(name, perm)| (
+                        None,
+                        vec![
+                            DataValue::String(name),
+                            DataValue::String(format!("{}", perm.grant())),
+                            DataValue::String(format!("{}", perm.create())),
+                            DataValue::String(format!("{}", perm.read())),
+                            DataValue::String(format!("{}", perm.update())),
+                            DataValue::String(format!("{}", perm.delete()))
+                        ]
+                    ))
+                    .collect()
+            )
+        );
+    };
+}
+
 pub fn run(
     storage: &StorageWorkerSender,
     user: &str,
@@ -230,6 +271,25 @@ fn run_internal(
                     }
                 })?;
             }
+
+            Instruction::ListGlobalRolePermission => {
+                ensure_perms!(perm_cache.get_role_permission().read());
+
+                let perms = storage_request!(storage, StorageRequest::ListGlobalRolePermission)
+                    .and_then(|x| match x {
+                        StorageResponse::PermissionList { list } => Ok(list),
+                        _ => Err(Error::Runtime(String::from(
+                            "Could not load permission list",
+                        ))),
+                    })?;
+                list_grants!(proc, perms);
+            }
+            Instruction::ListGlobalDatabasePermission => {}
+            Instruction::ListGlobalRecordPermission => {}
+            Instruction::ListDatabasePermission { database } => {}
+            Instruction::ListDatabaseRecordPermission { database } => {}
+            Instruction::ListDatabaseTablePermission { database, table } => {}
+            Instruction::ListDatabaseTableRecordPermission { database, table } => {}
 
             // --------------------------------------------------------------------------------------------------------
             // DATABASE PERMISSION CRUD
