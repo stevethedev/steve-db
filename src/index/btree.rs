@@ -44,9 +44,105 @@ where
         }
     }
 
+    fn right(&self) -> Option<&(TKey, TValue)> {
+        match &self.c {
+            Some(c) => c.get(0).and_then(|x| x.right()),
+            None => self.key.get(self.n() - 1),
+        }
+    }
+
+    // fn delete_right(&mut self) -> Option<(TKey, TValue)> {
+    //     if self.leaf() {
+    //         self.key.pop()
+    //     } else {
+    //         let i = self.n();
+    //         let found = self
+    //             .c
+    //             .as_mut()
+    //             .and_then(|c| c.get_mut(i).and_then(|x| x.delete_right()))?;
+    //         let output = self.key.pop();
+    //         self.key.push(found);
+    //         output
+    //     }
+    // }
+
     fn delete(&mut self, k: &TKey) -> Option<(TKey, TValue)> {
+        println!("{:?}", k);
         let i = self.find_key_index(k);
-        unimplemented!()
+        let my_key = self.key.get(i);
+        match self.c.as_mut() {
+            None => {
+                if my_key?.0 == *k {
+                    Some(self.key.remove(i))
+                } else {
+                    None
+                }
+            }
+            Some(c) => {
+                if my_key?.0 == *k {
+                    if c.get(i)?.n() >= self.t {
+                        let right_key = c.get(i)?.right()?.0.clone();
+                        let target = c.get_mut(i)?;
+                        let right = target.delete(&right_key)?;
+                        let result = std::mem::replace(&mut self.key[i], right);
+                        Some(result)
+                    } else {
+                        let mut rhs = c.remove(i + 1);
+                        let mut rhs_key = rhs.key;
+                        let mut rhs_c = rhs.c;
+
+                        let target = c.get_mut(i)?;
+                        target.key.append(&mut rhs_key);
+                        if let Some(x) = target.c.as_mut() {
+                            x.append(&mut rhs_c.unwrap());
+                        }
+                        Some(self.key.remove(i))
+                    }
+                } else {
+                    if c.get(i)?.n() < self.t && c.get(i + 1)?.n() < self.t {
+                        let target = c.get_mut(i)?;
+                        target.delete(k)
+                    } else {
+                        println!("----");
+                        let target = c.get_mut(i)?;
+                        target.delete(k)
+                    }
+                }
+            }
+        }
+        // } else if self.key.get(i)?.0 == *k {
+        //     let y = self.c.as_mut().and_then(|c| c.get_mut(i))?;
+        //
+        //     if y.n() >= self.t {
+        //         unimplemented!("2a");
+        //         let x = y.delete_right()?;
+        //         // If the child `y` that precedes `k` in node `x` has at least `t` keys, then find the
+        //         // predecessor `k'` of `k` in the subtree rooted at `y`. Recursively delete `k'` and
+        //         // replace `k` by `k'` in `x`.
+        //         return None;
+        //     }
+        //
+        //     if y.n() < self.t {
+        //         unimplemented!("2b");
+        //         // If `y` has fewer than `t` keys, then symmetrically examine the child `z` that follows
+        //         // `k` in node `x`. If `z` has at least `t` keys, then find the successor `k'` of `k`
+        //         // in the subtree rooted at `z`. Recursively delete `k'` and replace `k` by `k'` in `x`.
+        //         return None;
+        //     }
+        //
+        //     unimplemented!("2c");
+        //     return None;
+        //
+        //     // Otherwise, if both `y` and `z` have only `t-1` keys, merge `k` and all of `z` into
+        //     // `y` so that `x` loses both `k` and the pointer to `z`, and `y` now contains `2t - 1`
+        //     // keys. Then free `z` and recursively delete `k` from `y`.
+        //     // self.c
+        //     //     .as_mut()
+        //     //     .and_then(|c| c.get_mut(i).and_then(|x| x.delete(k)))
+        // } else {
+        //     unimplemented!("3");
+        //     None
+        // }
     }
 
     fn search(&self, k: &TKey) -> Option<&(TKey, TValue)> {
@@ -209,7 +305,7 @@ where
         self.insert((key, value));
     }
     fn delete(&mut self, key: &TKey) -> Option<(TKey, TValue)> {
-        unimplemented!()
+        self.root.as_mut().and_then(|x| x.delete(key))
     }
     fn get_first(&self) -> Option<(TKey, TValue)> {
         self.root.as_ref().and_then(|x| x.left().map(Clone::clone))
@@ -597,6 +693,148 @@ mod tests {
         assert_eq!(btree.get(&key), None);
         btree.set(key.clone(), value);
         assert_eq!(btree.get(&key), Some(value));
+    }
+
+    #[test]
+    fn test_delete_leaves() {
+        let mut tree = {
+            let mut root = BTreeNode::new(4, true);
+            root.key = vec![('A', 'A'), ('B', 'B'), ('C', 'C')];
+            BTree { root: Some(root) }
+        };
+
+        tree.delete(&'B');
+
+        assert_eq!(tree, {
+            let mut root = BTreeNode::new(4, true);
+            root.key = vec![('A', 'A'), ('C', 'C')];
+            BTree { root: Some(root) }
+        });
+
+        tree.delete(&'C');
+
+        assert_eq!(tree, {
+            let mut root = BTreeNode::new(4, true);
+            root.key = vec![('A', 'A')];
+            BTree { root: Some(root) }
+        });
+
+        tree.delete(&'A');
+
+        assert_eq!(tree, {
+            let mut root = BTreeNode::new(4, true);
+            root.key = vec![];
+            BTree { root: Some(root) }
+        });
+    }
+
+    #[test]
+    fn test_delete_internal_nodes() {
+        let mut tree = {
+            let mut root = BTreeNode::new(3, false);
+
+            root.key = vec![('P', 'P')];
+            root.c = Some(vec![
+                BTreeNode {
+                    t: 3,
+                    key: vec![('C', 'C'), ('G', 'G'), ('M', 'M')],
+                    c: Some(vec![
+                        BTreeNode {
+                            t: 3,
+                            key: vec![('A', 'A'), ('B', 'B')],
+                            c: None,
+                        },
+                        BTreeNode {
+                            t: 3,
+                            key: vec![('D', 'D'), ('E', 'E'), ('F', 'F')],
+                            c: None,
+                        },
+                        BTreeNode {
+                            t: 3,
+                            key: vec![('J', 'J'), ('K', 'K'), ('L', 'L')],
+                            c: None,
+                        },
+                        BTreeNode {
+                            t: 3,
+                            key: vec![('N', 'N'), ('O', 'O')],
+                            c: None,
+                        },
+                    ]),
+                },
+                BTreeNode {
+                    t: 3,
+                    key: vec![('T', 'T'), ('X', 'X')],
+                    c: Some(vec![
+                        BTreeNode {
+                            t: 3,
+                            key: vec![('Q', 'Q'), ('R', 'R'), ('S', 'S')],
+                            c: None,
+                        },
+                        BTreeNode {
+                            t: 3,
+                            key: vec![('U', 'U'), ('V', 'V')],
+                            c: None,
+                        },
+                        BTreeNode {
+                            t: 3,
+                            key: vec![('Y', 'Y'), ('Z', 'Z')],
+                            c: None,
+                        },
+                    ]),
+                },
+            ]);
+
+            BTree { root: Some(root) }
+        };
+
+        assert!(tree.delete(&'1').is_none());
+        assert_eq!(tree.delete(&'F'), Some(('F', 'F')));
+        assert_eq!(tree.delete(&'M'), Some(('M', 'M')));
+        assert_eq!(tree.delete(&'G'), Some(('G', 'G')));
+        assert_eq!(tree.delete(&'D'), Some(('D', 'D')));
+        assert_eq!(tree.delete(&'B'), Some(('B', 'B')));
+
+        let expected = {
+            let mut root = BTreeNode::new(3, false);
+
+            root.key = vec![('E', 'E'), ('L', 'L'), ('P', 'P'), ('T', 'T'), ('X', 'X')];
+            root.c = Some(vec![
+                BTreeNode {
+                    t: 3,
+                    key: vec![('A', 'A'), ('C', 'C')],
+                    c: None,
+                },
+                BTreeNode {
+                    t: 3,
+                    key: vec![('J', 'J'), ('K', 'K')],
+                    c: None,
+                },
+                BTreeNode {
+                    t: 3,
+                    key: vec![('N', 'N'), ('O', 'O')],
+                    c: None,
+                },
+                BTreeNode {
+                    t: 3,
+                    key: vec![('Q', 'Q'), ('R', 'R'), ('S', 'S')],
+                    c: None,
+                },
+                BTreeNode {
+                    t: 3,
+                    key: vec![('U', 'U'), ('V', 'V')],
+                    c: None,
+                },
+                BTreeNode {
+                    t: 3,
+                    key: vec![('Y', 'Y'), ('Z', 'Z')],
+                    c: None,
+                },
+            ]);
+
+            BTree { root: Some(root) }
+        };
+
+        assert_eq!(tree, expected);
     }
 
     // #[test]
