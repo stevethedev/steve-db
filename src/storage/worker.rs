@@ -98,8 +98,12 @@ pub enum StorageRequest {
 
     ListGlobalRolePermission,
     ListGlobalDatabasePermission,
+    ListGlobalTablePermission,
     ListGlobalRecordPermission,
     ListDatabasePermission {
+        database: String,
+    },
+    ListDatabaseTablesPermission {
         database: String,
     },
     ListDatabaseRecordPermission {
@@ -554,6 +558,9 @@ pub fn start_workers(
             StorageRequest::ListGlobalDatabasePermission => sm
                 .get_global_db_permission_list()
                 .map(|list| StorageResponse::PermissionList { list }),
+            StorageRequest::ListGlobalTablePermission => sm
+                .get_global_table_permission_list()
+                .map(|list| StorageResponse::PermissionList { list }),
             StorageRequest::ListGlobalRecordPermission => sm
                 .get_global_record_permission_list()
                 .map(|list| StorageResponse::PermissionList { list }),
@@ -562,6 +569,13 @@ pub fn start_workers(
                     .get_database_id(&database)
                     .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
                 sm.get_db_permission_list(db_id)
+                    .map(|list| StorageResponse::PermissionList { list })
+            }
+            StorageRequest::ListDatabaseTablesPermission { database } => {
+                let db_id = sm
+                    .get_database_id(&database)
+                    .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
+                sm.get_db_table_permission_list(db_id)
                     .map(|list| StorageResponse::PermissionList { list })
             }
             StorageRequest::ListDatabaseRecordPermission { database } => {
@@ -575,7 +589,10 @@ pub fn start_workers(
                 let db_id = sm
                     .get_database_id(&database)
                     .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
-                sm.get_db_table_permission_list(db_id)
+                let table_id = sm.get_table_id(&database, &table).ok_or_else(|| {
+                    Error::Read(format!("Could not get table {}.{}", database, table))
+                })?;
+                sm.get_local_table_permission_list(db_id, table_id)
                     .map(|list| StorageResponse::PermissionList { list })
             }
             StorageRequest::ListDatabaseTableRecordPermission { database, table } => {

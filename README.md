@@ -353,6 +353,37 @@ REVOKE (...) ON TABLE [dbname.]tab_name FROM role_name;
 
 - `TABLE` grants permissions within the given table.
 
+#### Showing Permissions
+
+```sql
+-- Show the list of roles with global role-based permissions.
+SHOW GRANTS ON ROLES;
+
+-- Show the list of roles with global database-based permissions.
+SHOW GRANTS ON DATABASES;
+
+-- Show the list of roles with global table-based permissions.
+SHOW GRANTS ON TABLES;
+
+-- Show the list of roles with global record-based permissions.
+SHOW GRANTS ON RECORDS;
+
+-- Show the list of roles with database-scoped database permissions.
+SHOW GRANTS ON DATABASE [dbname];
+
+-- Show the list of roles with database-scoped table permissions.
+SHOW GRANTS ON TABLES IN DATABASE [dbname];
+
+-- Show the list of roles with database-scoped record permissions.
+SHOW GRANTS ON RECORDS IN DATABASE [dbname];
+
+-- Show the list of roles with table-scoped table permissions.
+SHOW GRANTS ON TABLE [<dbname>.]<tablename>;
+
+-- Show the list of roles with table-scoped record permissions.
+SHOW GRANTS ON RECORDS IN TABLE [<dbname>.]<tablename>;
+```
+
 ### Databases
 
 Databases are collections of information that can be grouped together.

@@ -2,12 +2,13 @@ use crate::data::{
     DataType, DataValue, Database, Expression, Field, Identifier, Permission, Role, Table,
 };
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum Command {
     Show(Showable),
     Create(Creatable),
     Drop(Droppable),
-    ShowGrant,
+    ShowGrant(ShowGrant),
 
     Alter(Alterable),
 
@@ -47,7 +48,8 @@ pub enum Command {
     Difference(Box<Command>, Box<Command>),
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum Creatable {
     Database(Database),
     Role {
@@ -60,7 +62,8 @@ pub enum Creatable {
     },
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum Showable {
     Database {
         name: Option<String>,
@@ -74,7 +77,8 @@ pub enum Showable {
     },
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum Droppable {
     Database(String),
     Role(String),
@@ -84,7 +88,8 @@ pub enum Droppable {
     },
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum Alterable {
     Database {
         database: String,
@@ -98,12 +103,14 @@ pub enum Alterable {
     Role(String, RoleAlteration),
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum DatabaseAlteration {
     RenameDatabase { name: String },
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum TableAlteration {
     RenameTable { name: String },
     SetPrimaryKey(Vec<String>),
@@ -113,13 +120,15 @@ pub enum TableAlteration {
     DropColumn(String),
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum RoleAlteration {
     RenameRole { name: String },
     ChangePassword { password: String },
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum Joinable {
     Inner {
         database: Option<String>,
@@ -147,7 +156,8 @@ pub enum Joinable {
     },
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum PermissionSet {
     Superuser,
     Root {
@@ -166,6 +176,29 @@ pub enum PermissionSet {
         name: Identifier,
         table: Permission,
         record: Permission,
+    },
+}
+
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
+pub enum ShowGrant {
+    AllRoles,
+    AllDatabases,
+    AllTables,
+    AllRecords,
+    Database {
+        database: Option<String>,
+    },
+    Tables {
+        database: Option<String>,
+    },
+    Table {
+        database: Option<String>,
+        table: String,
+    },
+    Records {
+        database: Option<String>,
+        table: Option<String>,
     },
 }
 

@@ -13,13 +13,14 @@ mod parse_expression;
 mod parse_field;
 mod parse_primary_key;
 mod select_from;
+mod show_grants;
 mod table_builder;
 mod update_table;
 mod util;
 
 pub use self::command::{
     Alterable, Command, Creatable, DatabaseAlteration, Droppable, Joinable, PermissionSet,
-    RoleAlteration, Showable, TableAlteration,
+    RoleAlteration, ShowGrant, Showable, TableAlteration,
 };
 use self::{
     error::{Error, Result},
@@ -28,7 +29,9 @@ use self::{
     util::{expect_token, next_token},
 };
 use crate::compiler::parser::grant::parse_revoke;
-use crate::compiler::parser::util::{expect_identifier, expect_reserved_token, expect_simple_identifier, take_if_token};
+use crate::compiler::parser::util::{
+    expect_identifier, expect_reserved_token, expect_simple_identifier,
+};
 use crate::compiler::{Reserved, Token};
 use crate::data::Identifier;
 use std::iter::Peekable;
@@ -117,7 +120,7 @@ where
                 name: Some(role_name),
             })
         }
-        Reserved::Grants => parse_show_grants(tokens)?,
+        Reserved::Grants => show_grants::parse(tokens)?,
         token => {
             return Err(Error::InvalidToken(format!(
                 "expected a DATABASE, ROLE, or TABLE, but found {}",
@@ -127,26 +130,6 @@ where
     };
     expect_token(tokens, &Token::Semicolon)?;
     Ok(command)
-}
-
-fn parse_show_grants<T>(tokens: &mut Peekable<T>) -> Result<Command>
-where
-    T: Iterator<Item = Token>,
-{
-    // SHOW GRANTS ON ROLES;
-
-    // SHOW GRANTS ON DATABASES;
-    // SHOW GRANTS ON DATABASE <dbname>;
-
-    // SHOW GRANTS ON TABLES;
-    // SHOW GRANTS ON TABLES IN DATABASE <dbname>;
-    // SHOW GRANTS ON TABLE <dbname>.<tablename>;
-
-    // SHOW GRANTS ON RECORDS;
-    // SHOW GRANTS ON RECORDS IN DATABASE <dbname>;
-    // SHOW GRANTS ON RECORDS IN TABLE <dbname>.<tablename>;
-    unimplemented!()
-    Ok(Command::ShowGrant)
 }
 
 fn parse_drop<T>(tokens: &mut Peekable<T>) -> Result<Command>
@@ -204,7 +187,6 @@ mod tests {
     use super::*;
     use crate::compiler::lexer::{Literal, Reserved};
     use crate::compiler::parser::command::Creatable;
-    use crate::crypto::password_hash;
     use crate::data::{DataType, Database, Field, Identifier, Role, Table};
 
     #[test]

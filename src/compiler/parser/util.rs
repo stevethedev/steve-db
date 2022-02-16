@@ -46,6 +46,18 @@ where
     tokens.next_if(|next| token == next).is_some()
 }
 
+pub fn take_if_identifier<T>(tokens: &mut Peekable<T>) -> Option<Identifier>
+where
+    T: Iterator<Item = Token>,
+{
+    tokens
+        .next_if(|next| matches!(next, Token::Identifier(_)))
+        .and_then(|x| match x {
+            Token::Identifier(ident) => Some(ident),
+            _ => None,
+        })
+}
+
 pub fn expect_identifier<T>(tokens: &mut Peekable<T>, desc: &str) -> Result<Identifier>
 where
     T: Iterator<Item = Token>,
