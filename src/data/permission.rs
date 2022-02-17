@@ -68,6 +68,18 @@ impl Permission {
     }
 }
 
+impl std::fmt::Display for Permission {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let grant = if self.grant() { "G" } else { "-" };
+        let create = if self.create() { "C" } else { "-" };
+        let read = if self.read() { "R" } else { "-" };
+        let update = if self.update() { "U" } else { "-" };
+        let delete = if self.delete() { "D" } else { "-" };
+
+        write!(f, "{}{}{}{}{}", grant, create, read, update, delete)
+    }
+}
+
 impl From<u8> for Permission {
     fn from(byte: u8) -> Self {
         Self(byte)

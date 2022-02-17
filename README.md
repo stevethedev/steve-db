@@ -189,6 +189,17 @@ of the type `CHAR(n)` are implemented such that they may consume between `8` and
 written to the storage medium. This does technically mean that the `CHAR` type is an alias for what
 is more commonly known as `VARCHAR`.
 
+## REPL Commands
+
+| Command                 | Description                                                 |
+|-------------------------|-------------------------------------------------------------|
+| `.h[elp]`               | Print the help text.                                        |
+| `.q[uit]`               | Exit the REPL.                                              |
+| `.r[ole] <role>`        | Attempt to connect to the database using the role `<role>`. |
+| `.s[pool] [<filename>]` | Start spooling application I/O into the given filename.     |
+| `.s[pool] off`          | Stop spooling application I/O.                              |
+| `.u[se] <database>`     | Try to connect to the designated database `<database>`.     |
+
 ## Supported Language Features
 
 ### Roles
@@ -352,6 +363,37 @@ REVOKE (...) ON TABLE [dbname.]tab_name FROM role_name;
   permissions at lower levels.
 
 - `TABLE` grants permissions within the given table.
+
+#### Showing Permissions
+
+```sql
+-- Show the list of roles with global role-based permissions.
+SHOW GRANTS ON ROLES;
+
+-- Show the list of roles with global database-based permissions.
+SHOW GRANTS ON DATABASES;
+
+-- Show the list of roles with global table-based permissions.
+SHOW GRANTS ON TABLES;
+
+-- Show the list of roles with global record-based permissions.
+SHOW GRANTS ON RECORDS;
+
+-- Show the list of roles with database-scoped database permissions.
+SHOW GRANTS ON DATABASE [dbname];
+
+-- Show the list of roles with database-scoped table permissions.
+SHOW GRANTS ON TABLES IN DATABASE [dbname];
+
+-- Show the list of roles with database-scoped record permissions.
+SHOW GRANTS ON RECORDS IN DATABASE [dbname];
+
+-- Show the list of roles with table-scoped table permissions.
+SHOW GRANTS ON TABLE [<dbname>.]<tablename>;
+
+-- Show the list of roles with table-scoped record permissions.
+SHOW GRANTS ON RECORDS IN TABLE [<dbname>.]<tablename>;
+```
 
 ### Databases
 

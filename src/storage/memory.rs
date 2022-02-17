@@ -93,6 +93,20 @@ impl PermissionManager for MemoryManager {
         Ok(())
     }
 
+    fn get_role_permission_list(&self) -> Result<Vec<(String, Permission)>> {
+        let filename = "<root>/r_perm".to_string();
+        let file = self.open_pseudo_file(&filename).unwrap_or_default();
+        let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        let role_mgr = self.get_role_mgr();
+        Ok(index.map(|(id, perm)| {
+            let name = role_mgr
+                .get(id)
+                .and_then(|x| Role::deserialize(&x).ok().map(|y| y.name().to_string()))
+                .unwrap_or_else(|| format!("<unknown {}>", id));
+            (name, *perm)
+        }))
+    }
+
     /// Retrieve the permission struct that governs CRUD operations on databases.
     fn get_global_db_permissions(&self, role_id: u128) -> Result<Permission> {
         let file = self.open_pseudo_file("<root>/d_perm").unwrap_or_default();
@@ -107,6 +121,20 @@ impl PermissionManager for MemoryManager {
         index.set(role_id, permission);
         self.write_pseudo_file(filename, index.serialize());
         Ok(())
+    }
+
+    fn get_global_db_permission_list(&self) -> Result<Vec<(String, Permission)>> {
+        let filename = "<root>/d_perm";
+        let file = self.open_pseudo_file(filename).unwrap_or_default();
+        let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        let role_mgr = self.get_role_mgr();
+        Ok(index.map(|(id, perm)| {
+            let name = role_mgr
+                .get(id)
+                .and_then(|x| Role::deserialize(&x).ok().map(|y| y.name().to_string()))
+                .unwrap_or_else(|| format!("<unknown {}>", id));
+            (name, *perm)
+        }))
     }
 
     fn get_db_permissions(&self, role_id: u128, database_id: u128) -> Result<Permission> {
@@ -131,6 +159,20 @@ impl PermissionManager for MemoryManager {
         Ok(())
     }
 
+    fn get_db_permission_list(&self, database_id: u128) -> Result<Vec<(String, Permission)>> {
+        let filename = format!("<root>/{}/d_perm", database_id);
+        let file = self.open_pseudo_file(&filename).unwrap_or_default();
+        let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        let role_mgr = self.get_role_mgr();
+        Ok(index.map(|(id, perm)| {
+            let name = role_mgr
+                .get(id)
+                .and_then(|x| Role::deserialize(&x).ok().map(|y| y.name().to_string()))
+                .unwrap_or_else(|| format!("<unknown {}>", id));
+            (name, *perm)
+        }))
+    }
+
     /// Retrieve the permission struct that governs CRUD operations on all tables.
     fn get_global_table_permissions(&self, role_id: u128) -> Result<Permission> {
         let file = self.open_pseudo_file("<root>/t_perm").unwrap_or_default();
@@ -149,6 +191,20 @@ impl PermissionManager for MemoryManager {
         index.set(role_id, permission);
         self.write_pseudo_file(filename, index.serialize());
         Ok(())
+    }
+
+    fn get_global_table_permission_list(&self) -> Result<Vec<(String, Permission)>> {
+        let filename = "<root>/t_perm";
+        let file = self.open_pseudo_file(filename).unwrap_or_default();
+        let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        let role_mgr = self.get_role_mgr();
+        Ok(index.map(|(id, perm)| {
+            let name = role_mgr
+                .get(id)
+                .and_then(|x| Role::deserialize(&x).ok().map(|y| y.name().to_string()))
+                .unwrap_or_else(|| format!("<unknown {}>", id));
+            (name, *perm)
+        }))
     }
 
     /// Retrieve the permission struct that governs CRUD operations on tables within the given database.
@@ -174,6 +230,20 @@ impl PermissionManager for MemoryManager {
         Ok(())
     }
 
+    fn get_db_table_permission_list(&self, database_id: u128) -> Result<Vec<(String, Permission)>> {
+        let filename = format!("<root>/{}/t_perm", database_id);
+        let file = self.open_pseudo_file(&filename).unwrap_or_default();
+        let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        let role_mgr = self.get_role_mgr();
+        Ok(index.map(|(id, perm)| {
+            let name = role_mgr
+                .get(id)
+                .and_then(|x| Role::deserialize(&x).ok().map(|y| y.name().to_string()))
+                .unwrap_or_else(|| format!("<unknown {}>", id));
+            (name, *perm)
+        }))
+    }
+
     /// Retrieve the permission struct that governs CRUD operations on all records.
     fn get_global_record_permissions(&self, role_id: u128) -> Result<Permission> {
         let file = self.open_pseudo_file("<root>/x_perm").unwrap_or_default();
@@ -192,6 +262,20 @@ impl PermissionManager for MemoryManager {
         index.set(role_id, permission);
         self.write_pseudo_file(filename, index.serialize());
         Ok(())
+    }
+
+    fn get_global_record_permission_list(&self) -> Result<Vec<(String, Permission)>> {
+        let filename = "<root>/x_perm";
+        let file = self.open_pseudo_file(filename).unwrap_or_default();
+        let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        let role_mgr = self.get_role_mgr();
+        Ok(index.map(|(id, perm)| {
+            let name = role_mgr
+                .get(id)
+                .and_then(|x| Role::deserialize(&x).ok().map(|y| y.name().to_string()))
+                .unwrap_or_else(|| format!("<unknown {}>", id));
+            (name, *perm)
+        }))
     }
 
     /// Retrieve the permission struct that governs CRUD operations on records within the given database.
@@ -215,6 +299,23 @@ impl PermissionManager for MemoryManager {
         index.set(role_id, permission);
         self.write_pseudo_file(&filename, index.serialize());
         Ok(())
+    }
+
+    fn get_db_record_permission_list(
+        &self,
+        database_id: u128,
+    ) -> Result<Vec<(String, Permission)>> {
+        let filename = format!("<root>/{}/x_perm", database_id);
+        let file = self.open_pseudo_file(&filename).unwrap_or_default();
+        let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        let role_mgr = self.get_role_mgr();
+        Ok(index.map(|(id, perm)| {
+            let name = role_mgr
+                .get(id)
+                .and_then(|x| Role::deserialize(&x).ok().map(|y| y.name().to_string()))
+                .unwrap_or_else(|| format!("<unknown {}>", id));
+            (name, *perm)
+        }))
     }
 
     fn get_db_table_record_permissions(
@@ -245,6 +346,24 @@ impl PermissionManager for MemoryManager {
         Ok(())
     }
 
+    fn get_db_table_record_permission_list(
+        &self,
+        database_id: u128,
+        table_id: u128,
+    ) -> Result<Vec<(String, Permission)>> {
+        let filename = format!("<root>/{}/{}/x_perm", database_id, table_id);
+        let file = self.open_pseudo_file(&filename).unwrap_or_default();
+        let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        let role_mgr = self.get_role_mgr();
+        Ok(index.map(|(id, perm)| {
+            let name = role_mgr
+                .get(id)
+                .and_then(|x| Role::deserialize(&x).ok().map(|y| y.name().to_string()))
+                .unwrap_or_else(|| format!("<unknown {}>", id));
+            (name, *perm)
+        }))
+    }
+
     fn get_local_table_permissions(
         &self,
         role_id: u128,
@@ -271,6 +390,24 @@ impl PermissionManager for MemoryManager {
         index.set(role_id, permission);
         self.write_pseudo_file(&filename, index.serialize());
         Ok(())
+    }
+
+    fn get_local_table_permission_list(
+        &self,
+        database_id: u128,
+        table_id: u128,
+    ) -> Result<Vec<(String, Permission)>> {
+        let filename = format!("<root>/{}/{}/t_perm", database_id, table_id);
+        let file = self.open_pseudo_file(&filename).unwrap_or_default();
+        let index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
+        let role_mgr = self.get_role_mgr();
+        Ok(index.map(|(id, perm)| {
+            let name = role_mgr
+                .get(id)
+                .and_then(|x| Role::deserialize(&x).ok().map(|y| y.name().to_string()))
+                .unwrap_or_else(|| format!("<unknown {}>", id));
+            (name, *perm)
+        }))
     }
 }
 

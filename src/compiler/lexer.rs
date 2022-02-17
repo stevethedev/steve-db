@@ -140,10 +140,12 @@ pub enum Reserved {
     Drop,
     From,
     Grant,
+    Grants,
     GrantDB,
     GrantRecord,
     GrantRole,
     GrantTable,
+    In,
     Inner,
     Insert,
     Integer,
@@ -165,6 +167,7 @@ pub enum Reserved {
     ReadRecord,
     ReadRole,
     ReadTable,
+    Records,
     Rename,
     Revoke,
     Right,
@@ -228,10 +231,12 @@ impl TryFrom<&str> for Reserved {
             "drop" => Ok(Self::Drop),
             "from" => Ok(Self::From),
             "grant" => Ok(Self::Grant),
+            "grants" => Ok(Self::Grants),
             "grantdb" => Ok(Self::GrantDB),
             "grantrecord" => Ok(Self::GrantRecord),
             "grantrole" => Ok(Self::GrantRole),
             "granttable" => Ok(Self::GrantTable),
+            "in" => Ok(Self::In),
             "inner" => Ok(Self::Inner),
             "insert" => Ok(Self::Insert),
             "integer" => Ok(Self::Integer),
@@ -253,6 +258,7 @@ impl TryFrom<&str> for Reserved {
             "readrecord" => Ok(Self::ReadRecord),
             "readrole" => Ok(Self::ReadRole),
             "readtable" => Ok(Self::ReadTable),
+            "records" => Ok(Self::Records),
             "rename" => Ok(Self::Rename),
             "revoke" => Ok(Self::Revoke),
             "right" => Ok(Self::Right),
@@ -305,10 +311,12 @@ impl AsRef<str> for Reserved {
             Self::Drop => "DROP",
             Self::From => "FROM",
             Self::Grant => "GRANT",
+            Self::Grants => "GRANTS",
             Self::GrantDB => "GRANTDB",
             Self::GrantRecord => "GRANTRECORD",
             Self::GrantRole => "GRANTROLE",
             Self::GrantTable => "GRANTTABLE",
+            Self::In => "IN",
             Self::Inner => "INNER",
             Self::Insert => "INSERT",
             Self::Integer => "INTEGER",
@@ -330,6 +338,7 @@ impl AsRef<str> for Reserved {
             Self::ReadRecord => "READRECORD",
             Self::ReadRole => "READROLE",
             Self::ReadTable => "READTABLE",
+            Self::Records => "RECORDS",
             Self::Rename => "RENAME",
             Self::Revoke => "REVOKE",
             Self::Right => "RIGHT",
@@ -468,9 +477,11 @@ fn lex_word(chars: &mut Peekable<Chars>, first: char) -> Result<Token, Error> {
         match char {
             '.' => {
                 return match lex_next_token(chars)? {
-                    Token::Identifier(Identifier::Simple(simple)) => {
-                        Ok(Identifier::Compound(token.into_iter().collect(), simple).into())
-                    }
+                    Token::Identifier(Identifier::Simple(simple)) => Ok(Identifier::Compound(
+                        token.into_iter().collect::<String>().to_lowercase(),
+                        simple.to_lowercase(),
+                    )
+                    .into()),
                     c => Err(Error::InvalidCharacter(format!("split-word: {}", c))),
                 }
             }
@@ -483,7 +494,7 @@ fn lex_word(chars: &mut Peekable<Chars>, first: char) -> Result<Token, Error> {
     let word: String = token.into_iter().collect();
     match Reserved::try_from(word.as_str()) {
         Ok(reserved) => Ok(reserved.into()),
-        _ => Ok(Identifier::Simple(word).into()),
+        _ => Ok(Identifier::Simple(word.to_lowercase()).into()),
     }
 }
 

@@ -13,13 +13,14 @@ mod parse_expression;
 mod parse_field;
 mod parse_primary_key;
 mod select_from;
+mod show_grants;
 mod table_builder;
 mod update_table;
 mod util;
 
 pub use self::command::{
     Alterable, Command, Creatable, DatabaseAlteration, Droppable, Joinable, PermissionSet,
-    RoleAlteration, Showable, TableAlteration,
+    RoleAlteration, ShowGrant, Showable, TableAlteration,
 };
 use self::{
     error::{Error, Result},
@@ -119,6 +120,7 @@ where
                 name: Some(role_name),
             })
         }
+        Reserved::Grants => show_grants::parse(tokens)?,
         token => {
             return Err(Error::InvalidToken(format!(
                 "expected a DATABASE, ROLE, or TABLE, but found {}",
@@ -185,7 +187,6 @@ mod tests {
     use super::*;
     use crate::compiler::lexer::{Literal, Reserved};
     use crate::compiler::parser::command::Creatable;
-    use crate::crypto::password_hash;
     use crate::data::{DataType, Database, Field, Identifier, Role, Table};
 
     #[test]

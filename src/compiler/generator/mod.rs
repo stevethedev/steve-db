@@ -1,6 +1,7 @@
 mod alter_permission;
 mod select;
 
+use crate::compiler::parser::ShowGrant;
 use crate::crypto::password_hash;
 use crate::{
     compiler::parser::{
@@ -95,9 +96,9 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                 table,
                 columns,
                 filter,
-                join,
+                joins,
             } => {
-                select::generate(&mut instructions, database, table, columns, join, filter);
+                select::generate(&mut instructions, database, table, columns, joins, filter);
             }
 
             Command::Union(first, second) => {
@@ -228,10 +229,47 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
             }
 
             Command::Alter(alterable) => generate_alteration(&mut instructions, alterable),
+
+            Command::ShowGrant(show_grant) => generate_show_grant(&mut instructions, show_grant),
         }
     }
 
     Ok(instructions)
+}
+
+fn generate_show_grant(instructions: &mut Vec<Instruction>, show_grant: ShowGrant) {
+    match show_grant {
+        ShowGrant::AllRoles => {
+            instructions.push(Instruction::ListGlobalRolePermission);
+        }
+        ShowGrant::AllDatabases => {
+            instructions.push(Instruction::ListGlobalDatabasePermission);
+        }
+        ShowGrant::AllTables => {
+            instructions.push(Instruction::ListGlobalTablePermission);
+        }
+        ShowGrant::AllRecords => {
+            instructions.push(Instruction::ListGlobalRecordPermission);
+        }
+        ShowGrant::Database { database } => {
+            instructions.push(Instruction::ListDatabasePermission { database });
+        }
+        ShowGrant::Tables { database } => {
+            instructions.push(Instruction::ListDatabaseTablePermission { database });
+        }
+        ShowGrant::Table { database, table } => {
+            instructions.push(Instruction::ListTablePermission { database, table });
+        }
+        ShowGrant::Records { database, table } => match table {
+            Some(table) => {
+                instructions
+                    .push(Instruction::ListDatabaseTableRecordPermission { database, table });
+            }
+            None => {
+                instructions.push(Instruction::ListDatabaseRecordPermission { database });
+            }
+        },
+    }
 }
 
 fn generate_alteration(instructions: &mut Vec<Instruction>, alterable: Alterable) {
