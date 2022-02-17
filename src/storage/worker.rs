@@ -5,7 +5,7 @@ use crate::worker::{manage, WorkerSender};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, RwLock};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum StorageRequest {
     SetSuperuser {
         role: String,
@@ -247,7 +247,8 @@ pub enum StorageRequest {
     },
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum StorageResponse {
     Bytes(Vec<u8>),
     Success,

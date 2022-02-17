@@ -38,12 +38,12 @@ impl Default for MemoryManager {
 
         // Initialize the database index.
         db.save_db_mgr(db.get_db_mgr())
-            .expect("Save the database manager");
+            .unwrap_or_else(|err| panic!("Save the database manager: {}", err));
 
         // Initialize the database metadata
         let bytes = Database::create(DEFAULT_DB.to_string(), None).serialize();
         db.write_database_md(DEFAULT_DB, bytes)
-            .expect("Default database should be written");
+            .unwrap_or_else(|err| panic!("Default database should be written: {}", err));
 
         db
     }
@@ -416,9 +416,11 @@ impl RoleManager for MemoryManager {
     type RoleIndex = SerialIndex<u128, Vec<u8>>;
 
     fn generate_role_rid(&mut self) -> u128 {
-        let mut role_file = self.open_pseudo_file("<root>/role").unwrap();
+        let mut role_file = self
+            .open_pseudo_file("<root>/role")
+            .unwrap_or_else(|err| panic!("{}", err));
 
-        let cid = u128::deserialize(&role_file).unwrap();
+        let cid = u128::deserialize(&role_file).unwrap_or_else(|err| panic!("{}", err));
         (cid + 1).serialize_into(&mut role_file).ok();
 
         cid
@@ -427,13 +429,16 @@ impl RoleManager for MemoryManager {
     fn get_role_mgr(&self) -> Self::RoleIndex {
         let role_file = self
             .open_pseudo_file("<root>/role")
-            .expect("Role manager is missing");
+            .unwrap_or_else(|err| panic!("Role manager is missing: {}", err));
 
-        Self::RoleIndex::deserialize(&role_file[0u128.serialize_len()..]).unwrap()
+        Self::RoleIndex::deserialize(&role_file[0u128.serialize_len()..])
+            .unwrap_or_else(|err| panic!("{}", err))
     }
 
     fn save_role_mgr(&mut self, role_mgr: Self::RoleIndex) -> Result<()> {
-        let file = self.open_pseudo_file("<root>/role").unwrap();
+        let file = self
+            .open_pseudo_file("<root>/role")
+            .unwrap_or_else(|err| panic!("{}", err));
         let mut new_file = file[0..0u128.serialize_len()].to_vec();
         new_file.append(&mut role_mgr.serialize());
         self.write_pseudo_file("<root>/role", new_file);

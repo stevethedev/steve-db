@@ -1,19 +1,20 @@
 use crate::index::Index;
 use crate::serdes::{BufBuilder, BufReader, Deserializable, Error, Serializable};
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub struct Serial<TKey, TValue>
 where
-    TKey: std::cmp::Ord + Serializable + Deserializable + std::fmt::Debug,
-    TValue: Serializable + Deserializable + Clone + std::fmt::Debug,
+    TKey: std::cmp::Ord + Serializable + Deserializable,
+    TValue: Serializable + Deserializable + Clone,
 {
     inner: Vec<(TKey, TValue)>,
 }
 
 impl<TKey, TValue> Default for Serial<TKey, TValue>
 where
-    TKey: std::cmp::Ord + Serializable + Deserializable + std::fmt::Debug,
-    TValue: Serializable + Deserializable + Clone + std::fmt::Debug,
+    TKey: std::cmp::Ord + Serializable + Deserializable,
+    TValue: Serializable + Deserializable + Clone,
 {
     fn default() -> Self {
         Self { inner: vec![] }
@@ -22,8 +23,8 @@ where
 
 impl<TKey, TValue> Serializable for Serial<TKey, TValue>
 where
-    TKey: std::cmp::Ord + Serializable + Deserializable + std::fmt::Debug,
-    TValue: Serializable + Deserializable + Clone + std::fmt::Debug,
+    TKey: std::cmp::Ord + Serializable + Deserializable,
+    TValue: Serializable + Deserializable + Clone,
 {
     fn serialize_len(&self) -> usize {
         self.inner.serialize_len()
@@ -36,8 +37,8 @@ where
 
 impl<TKey, TValue> Deserializable for Serial<TKey, TValue>
 where
-    TKey: std::cmp::Ord + Serializable + Deserializable + std::fmt::Debug,
-    TValue: Serializable + Deserializable + Clone + std::fmt::Debug,
+    TKey: std::cmp::Ord + Serializable + Deserializable,
+    TValue: Serializable + Deserializable + Clone,
 {
     fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
         Ok(Self {
@@ -53,8 +54,8 @@ where
 
 impl<TKey, TValue> Index<TKey, TValue> for Serial<TKey, TValue>
 where
-    TKey: std::cmp::Ord + Serializable + Deserializable + Clone + std::fmt::Debug,
-    TValue: Serializable + Deserializable + Clone + std::fmt::Debug,
+    TKey: std::cmp::Ord + Serializable + Deserializable + Clone,
+    TValue: Serializable + Deserializable + Clone,
 {
     fn has(&self, key: &TKey) -> bool {
         self.get(key).is_some()

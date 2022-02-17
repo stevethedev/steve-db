@@ -1,6 +1,7 @@
 use crate::data::{DataType, DataValue, Expression, Field, Identifier, Permission, Role};
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum Instruction {
     AlterSuperuser {
         is_grant: bool,

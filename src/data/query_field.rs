@@ -1,6 +1,7 @@
 use crate::data::{DataType, Identifier};
 
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub struct QueryField {
     identifier: Identifier,
     data_type: DataType,

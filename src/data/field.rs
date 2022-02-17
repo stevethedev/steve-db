@@ -39,7 +39,11 @@ pub fn deserialize_field_values(fields: &[QueryField], values: &[u8]) -> Option<
                     .deserialize_value(values.get(offset..)?)
                     .ok()
                     .unwrap_or(DataValue::Null);
-                let serial_len = field.data_type().serialize_value(&value).unwrap().len();
+                let serial_len = field
+                    .data_type()
+                    .serialize_value(&value)
+                    .unwrap_or_default()
+                    .len();
                 vec.push(value);
                 Some((vec, offset + serial_len))
             }
@@ -48,7 +52,8 @@ pub fn deserialize_field_values(fields: &[QueryField], values: &[u8]) -> Option<
 }
 
 /// Describes field metadata for the application.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub struct Field {
     name: String,
     data_type: DataType,

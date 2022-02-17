@@ -70,7 +70,8 @@ impl std::fmt::Display for Token {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum Literal {
     String(String),
     Integer(i64),
@@ -115,7 +116,8 @@ impl From<Identifier> for Token {
     }
 }
 
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum Reserved {
     Add,
     All,

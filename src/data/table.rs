@@ -4,7 +4,8 @@ use crate::data::{Field, Identifier, QueryField};
 use crate::serdes::{self, BufBuilder, BufReader, Error};
 
 /// Table metadata tells the application how to interact with the table it is associated with.
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub struct Table {
     created_at: u64,
     updated_at: u64,

@@ -2,7 +2,7 @@ use crate::data::{DataType, DataValue, Identifier, PrimaryKey, QueryField, Recor
 use crate::serdes::{BufBuilder, BufReader, Deserializable, Error, Serializable};
 
 /// Represents a user within the database.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct Role {
     /// The role's name.
     name: String,

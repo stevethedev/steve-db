@@ -31,7 +31,7 @@ impl Repl {
         self.running = true;
     }
 
-    fn is_running(&self) -> bool {
+    const fn is_running(&self) -> bool {
         self.running
     }
 

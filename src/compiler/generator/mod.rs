@@ -12,7 +12,8 @@ use crate::{
     serdes::Serializable,
 };
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub struct Error(String);
 
 impl std::fmt::Display for Error {

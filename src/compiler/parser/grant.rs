@@ -8,7 +8,8 @@ use crate::compiler::{Reserved, Token};
 use crate::data::{Identifier, Permission};
 use std::iter::Peekable;
 
-#[derive(Debug, PartialEq, Default)]
+#[derive(PartialEq, Default)]
+#[cfg_attr(test, derive(Debug))]
 pub struct WidePermissions {
     pub role: Permission,
     pub db: Permission,

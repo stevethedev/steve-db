@@ -1,7 +1,8 @@
 use super::Index;
 use crate::serdes::{Deserializable, Error, Serializable};
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 struct BTreeNode<TKey, TValue> {
     t: usize,
     key: Vec<(TKey, TValue)>,
@@ -39,14 +40,14 @@ where
 
     fn left(&self) -> Option<&(TKey, TValue)> {
         match &self.c {
-            Some(c) => c.get(0).and_then(|x| x.left()),
+            Some(c) => c.get(0).and_then(Self::left),
             None => self.key.get(0),
         }
     }
 
     fn right(&self) -> Option<&(TKey, TValue)> {
         match &self.c {
-            Some(c) => c.get(c.len() - 1).and_then(|x| x.right()),
+            Some(c) => c.get(c.len() - 1).and_then(Self::right),
             None => self.key.get(self.n() - 1),
         }
     }
@@ -61,67 +62,67 @@ where
         self.delete(&right_key)
     }
 
-    fn delete(&mut self, k: &TKey) -> Option<(TKey, TValue)> {
-        let i = self.find_key_index(k);
-        let n = self.n();
+    fn delete(&mut self, key: &TKey) -> Option<(TKey, TValue)> {
+        let key_index = self.find_key_index(key);
+        let self_n = self.n();
         let result = match self.c.as_mut() {
             None => {
-                if self.key.get(i)?.0 == *k {
-                    Some(self.key.remove(i))
+                if self.key.get(key_index)?.0 == *key {
+                    Some(self.key.remove(key_index))
                 } else {
                     None
                 }
             }
-            Some(c) if self.key.get(i)?.0 == *k => {
-                if c.get(i)?.n() >= self.t {
-                    let right = c.get_mut(i)?.delete_right()?;
-                    Some(std::mem::replace(self.key.get_mut(i)?, right))
-                } else if c.get(i + 1)?.n() >= self.t {
-                    let left = c.get_mut(i + 1)?.delete_left()?;
-                    Some(std::mem::replace(self.key.get_mut(i)?, left))
+            Some(c) if self.key.get(key_index)?.0 == *key => {
+                if c.get(key_index)?.n() >= self.t {
+                    let right = c.get_mut(key_index)?.delete_right()?;
+                    Some(std::mem::replace(self.key.get_mut(key_index)?, right))
+                } else if c.get(key_index + 1)?.n() >= self.t {
+                    let left = c.get_mut(key_index + 1)?.delete_left()?;
+                    Some(std::mem::replace(self.key.get_mut(key_index)?, left))
                 } else {
-                    let mut rhs = c.remove(i + 1);
+                    let rhs = c.remove(key_index + 1);
                     let mut rhs_key = rhs.key;
-                    let mut rhs_c = rhs.c;
+                    let rhs_c = rhs.c;
 
-                    let target = c.get_mut(i)?;
+                    let target = c.get_mut(key_index)?;
                     target.key.append(&mut rhs_key);
                     if let Some(x) = target.c.as_mut() {
                         x.append(&mut rhs_c.unwrap());
                     }
-                    Some(self.key.remove(i))
+                    Some(self.key.remove(key_index))
                 }
             }
             Some(c) => {
-                if c.get(i)?.leaf() {
-                    let leaf = c.get(i)?;
-                    let j = leaf.find_key_index(k);
-                    if leaf.key.get(j)?.0 != *k {
+                if c.get(key_index)?.leaf() {
+                    let leaf = c.get(key_index)?;
+                    let leaf_key_index = leaf.find_key_index(key);
+                    if leaf.key.get(leaf_key_index)?.0 != *key {
                         return None;
                     }
                 }
-                if c.get(i)?.n() < self.t {
-                    if i != 0 && c.get(i - 1)?.n() >= self.t {
-                        let min_left = c.get_mut(i - 1)?.delete_right()?;
-                        let top = std::mem::replace(self.key.get_mut(i)?, min_left);
-                        c.get_mut(i)?.key.push(top);
-                    } else if (i != n) && c.get(i + 1)?.n() >= self.t {
-                        let min_right = c.get_mut(i + 1)?.delete_left()?;
-                        let top = std::mem::replace(self.key.get_mut(i)?, min_right);
-                        c.get_mut(i)?.key.push(top);
-                    } else if i != 0 {
-                        let my_key = self.key.remove(i);
-                        let mut my_child = c.remove(i);
-                        let receiver = c.get_mut(i)?;
+                if c.get(key_index)?.n() < self.t {
+                    if key_index != 0 && c.get(key_index - 1)?.n() >= self.t {
+                        let min_left = c.get_mut(key_index - 1)?.delete_right()?;
+                        let top = std::mem::replace(self.key.get_mut(key_index)?, min_left);
+                        c.get_mut(key_index)?.key.push(top);
+                    } else if (key_index != self_n) && c.get(key_index + 1)?.n() >= self.t {
+                        let min_right = c.get_mut(key_index + 1)?.delete_left()?;
+                        let top = std::mem::replace(self.key.get_mut(key_index)?, min_right);
+                        c.get_mut(key_index)?.key.push(top);
+                    } else if key_index != 0 {
+                        let my_key = self.key.remove(key_index);
+                        let mut my_child = c.remove(key_index);
+                        let receiver = c.get_mut(key_index)?;
                         receiver.key.push(my_key);
                         receiver.key.append(&mut my_child.key);
                         if let Some(rx_c) = receiver.c.as_mut() {
                             rx_c.append(&mut my_child.c.unwrap());
                         }
                     } else {
-                        let my_key = self.key.remove(i);
-                        let mut my_child = c.remove(i + 1);
-                        let receiver = c.get_mut(i)?;
+                        let my_key = self.key.remove(key_index);
+                        let mut my_child = c.remove(key_index + 1);
+                        let receiver = c.get_mut(key_index)?;
                         receiver.key.push(my_key);
                         receiver.key.append(&mut my_child.key);
                         if let Some(rx_c) = receiver.c.as_mut() {
@@ -130,10 +131,10 @@ where
                     }
                 }
 
-                if i == n && i > self.key.len() {
-                    c.get_mut(i - 1)?.delete(k)
+                if key_index == self_n && key_index > self.key.len() {
+                    c.get_mut(key_index - 1)?.delete(key)
                 } else {
-                    c.get_mut(i)?.delete(k)
+                    c.get_mut(key_index)?.delete(key)
                 }
             }
         };
@@ -198,7 +199,7 @@ where
         self.c.as_mut().unwrap().insert(i + 1, z);
     }
 
-    fn split(&mut self) -> ((TKey, TValue), BTreeNode<TKey, TValue>) {
+    fn split(&mut self) -> ((TKey, TValue), Self) {
         let mut right = Self::new(self.t, self.leaf());
         right.key = self.key.split_off(self.t);
         right.c = self.c.as_mut().map(|x| x.split_off(self.t));
@@ -237,7 +238,8 @@ where
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub struct BTree<TKey, TValue>
 where
     TKey: std::cmp::Ord + Serializable + Deserializable,
@@ -309,7 +311,7 @@ where
         self.root.as_mut().and_then(|root| {
             let result = root.delete(key);
 
-            if root.key.len() == 0 {
+            if root.key.is_empty() {
                 if let Some(target) = root.c.as_mut().map(|c| c.remove(0)) {
                     root.c = target.c;
                     root.key = target.key;

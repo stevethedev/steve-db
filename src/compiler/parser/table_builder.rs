@@ -1,6 +1,7 @@
 use crate::data::{DataType, Field, Table};
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum BuilderError {
     Fields(String),
     PrimaryKey(String),

@@ -2,7 +2,8 @@ use crate::data::timestamp::to_string;
 use crate::data::{get_timestamp, DataType, DataValue, Identifier, PrimaryKey, QueryField, Record};
 use crate::serdes::{BufBuilder, BufReader, Deserializable, Error, Serializable};
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub struct Database {
     name: String,
     owner: Option<String>,

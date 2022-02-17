@@ -1,6 +1,7 @@
 use crate::serdes::{BufBuilder, BufReader, Deserializable, Error, Serializable};
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone)]
+#[cfg_attr(test, derive(Debug))]
 pub enum DataType {
     Null,
     Integer,
@@ -29,7 +30,8 @@ impl PartialEq for DataType {
     }
 }
 
-#[derive(Clone, Debug, PartialOrd, PartialEq)]
+#[derive(Clone, PartialOrd, PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum DataValue {
     Null,
     Integer(i64),

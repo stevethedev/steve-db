@@ -36,7 +36,8 @@ macro_rules! to_query_fields {
     };
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum Error {
     Recv(RecvError),
     Storage(StorageError),
@@ -508,7 +509,7 @@ fn run_internal(
                 ensure_perms!(perm_cache.get_role_permission().read());
                 let roles = storage_request_bytes!(storage, StorageRequest::ShowRoles)?;
                 let roles = Vec::<String>::deserialize(&roles)
-                    .unwrap()
+                    .map_err(|err| Error::Runtime(err.to_string()))?
                     .into_iter()
                     .map(|role| (None, vec![DataValue::String(role)]))
                     .collect();
@@ -579,9 +580,8 @@ fn run_internal(
                 ensure_perms!(perm_cache.get_global_db_permission().read());
                 let names = storage_request!(storage, StorageRequest::ReadDatabaseNames).and_then(
                     |result| match result {
-                        StorageResponse::Bytes(bytes) => {
-                            Ok(Vec::<String>::deserialize(&bytes).unwrap())
-                        }
+                        StorageResponse::Bytes(bytes) => Ok(Vec::<String>::deserialize(&bytes)
+                            .map_err(|err| Error::Runtime(err.to_string()))?),
                         _ => Err(Error::Invalid("Unexpected response value".to_string())),
                     },
                 )?;
@@ -711,7 +711,8 @@ fn run_internal(
                     }
                 )?;
                 let names = match result {
-                    StorageResponse::Bytes(bytes) => Vec::<String>::deserialize(&bytes).unwrap(),
+                    StorageResponse::Bytes(bytes) => Vec::<String>::deserialize(&bytes)
+                        .map_err(|err| Error::Runtime(err.to_string()))?,
                     _ => break,
                 };
 

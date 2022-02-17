@@ -7,7 +7,7 @@ pub trait Serializable: Sized {
     fn serialize(&self) -> Vec<u8> {
         let mut buffer = vec![0u8; self.serialize_len()];
         self.serialize_into(&mut buffer)
-            .expect("Buffer is exactly the right size");
+            .unwrap_or_else(|err| panic!("Buffer is exactly the right size: {}", err));
         buffer
     }
 

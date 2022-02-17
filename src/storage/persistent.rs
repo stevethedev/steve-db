@@ -34,8 +34,11 @@ const RECORD_PERMS_FILE: &str = "record.perm";
 fn get_data_root() -> PathBuf {
     std::env::var("DB_DATA_ROOT").map_or_else(
         |_| {
-            PathBuf::from(&std::env::current_dir().expect("Insufficient permissions"))
-                .join(Path::new("data"))
+            PathBuf::from(
+                &std::env::current_dir()
+                    .unwrap_or_else(|err| panic!("Insufficient permissions: {}", err)),
+            )
+            .join(Path::new("data"))
         },
         PathBuf::from,
     )
@@ -521,8 +524,8 @@ impl Persistent {
         // Ensure the role index file exists.
         self.ensure_file(ROLE_INDEX_FILE, || {
             let mut role_mgr = <Self as RoleManager>::RoleIndex::default();
-            let hash =
-                password_hash(DEFAULT_PASS).expect("Could not generate default password hash");
+            let hash = password_hash(DEFAULT_PASS)
+                .unwrap_or_else(|err| panic!("Could not generate default password hash: {}", err));
             role_mgr.set(
                 0,
                 Role::create_superuser(DEFAULT_USER.to_string(), hash).serialize(),
@@ -544,7 +547,7 @@ impl Persistent {
                 DATABASE_META_FILE,
                 &Database::create(DEFAULT_DB.to_string(), None).serialize(),
             )
-            .expect("Ensure the default database exists");
+            .unwrap_or_else(|err| panic!("Ensure the default database exists: {}", err));
 
             // Ensure the table-index file exists.
             self.ensure_db_file(0, TABLE_INDEX_FILE, || {
@@ -552,7 +555,7 @@ impl Persistent {
                 buffer.append(&mut <Self as TableManager>::TableIndex::default().serialize());
                 buffer
             })
-            .expect("Ensure the table-index file exists.");
+            .unwrap_or_else(|err| panic!("Ensure the table-index file exists: {}", err));
 
             let mut bytes = 1u128.serialize();
             bytes.append(&mut db_mgr.serialize());
@@ -904,10 +907,11 @@ impl RoleManager for Persistent {
         let index_size = 0u128.serialize_len();
         let buffer = self
             .read_file_at(ROLE_INDEX_FILE.as_ref(), 0..index_size)
-            .expect("Could not read the Role ID counter");
-        let cid = u128::deserialize(&buffer).expect("Could not deserialize the Role ID counter");
+            .unwrap_or_else(|err| panic!("Could not read the Role ID counter: {}", err));
+        let cid = u128::deserialize(&buffer)
+            .unwrap_or_else(|err| panic!("Could not deserialize the Role ID counter: {}", err));
         self.write_file_at(ROLE_INDEX_FILE, 0, &(cid + 1).serialize())
-            .expect("Could not write the role index file.");
+            .unwrap_or_else(|err| panic!("Could not write the role index file.: {}", err));
 
         cid
     }
@@ -915,10 +919,10 @@ impl RoleManager for Persistent {
     fn get_role_mgr(&self) -> Self::RoleIndex {
         let role_file = self
             .read_file(ROLE_INDEX_FILE)
-            .expect("Role manager is missing");
+            .unwrap_or_else(|err| panic!("Role manager is missing: {}", err));
 
         Self::RoleIndex::deserialize(&role_file[0u128.serialize_len()..])
-            .expect("Could not deserialize role-index")
+            .unwrap_or_else(|err| panic!("Could not deserialize role-index: {}", err))
     }
 
     fn save_role_mgr(&mut self, role_mgr: Self::RoleIndex) -> Result<()> {
@@ -938,11 +942,11 @@ impl DatabaseManager for Persistent {
         let index_size = 0u128.serialize_len();
         let buffer = self
             .read_file_at(DATABASE_INDEX_FILE.as_ref(), 0..index_size)
-            .expect("Could not read the Database ID counter");
-        let cid =
-            u128::deserialize(&buffer).expect("Could not deserialize the Database ID counter");
+            .unwrap_or_else(|err| panic!("Could not read the Database ID counter: {}", err));
+        let cid = u128::deserialize(&buffer)
+            .unwrap_or_else(|err| panic!("Could not deserialize the Database ID counter: {}", err));
         self.write_file_at(DATABASE_INDEX_FILE, 0, &(cid + 1).serialize())
-            .expect("Could not write to database index file.");
+            .unwrap_or_else(|err| panic!("Could not write to database index file.: {}", err));
 
         cid
     }
@@ -954,10 +958,10 @@ impl DatabaseManager for Persistent {
     fn get_db_mgr(&self) -> Self::DbIndex {
         let db_file = self
             .read_file(DATABASE_INDEX_FILE)
-            .expect("Database index file is missing");
+            .unwrap_or_else(|err| panic!("Database index file is missing: {}", err));
 
         Self::DbIndex::deserialize(&db_file[0u128.serialize_len()..])
-            .expect("Could not deserialize database index")
+            .unwrap_or_else(|err| panic!("Could not deserialize database index: {}", err))
     }
 
     fn save_db_mgr(&mut self, db_mgr: Self::DbIndex) -> Result<()> {
@@ -1015,12 +1019,16 @@ impl DatabaseManager for Persistent {
         let db_mgr = self.get_db_mgr();
 
         let mut names = vec![];
-        let (key, _) = db_mgr.get_first().expect("Get first database from list");
+        let (key, _) = db_mgr
+            .get_first()
+            .unwrap_or_else(|| panic!("Get first database from list"));
         names.push(key);
 
-        while let Some((key, _)) =
-            db_mgr.get_next(names.last().expect("Get next database from list"))
-        {
+        while let Some((key, _)) = db_mgr.get_next(
+            names
+                .last()
+                .unwrap_or_else(|| panic!("Get next database from list")),
+        ) {
             names.push(key);
         }
 
@@ -1050,9 +1058,9 @@ impl TableManager for Persistent {
         let index_size = 0u128.serialize_len();
         let buffer = self
             .read_db_file_at(db_id, &PathBuf::from(TABLE_INDEX_FILE), 0..index_size)
-            .expect("Could not read the Database ID counter");
-        let cid =
-            u128::deserialize(&buffer).expect("Could not deserialize the Database ID counter");
+            .unwrap_or_else(|err| panic!("Could not read the Database ID counter: {}", err));
+        let cid = u128::deserialize(&buffer)
+            .unwrap_or_else(|err| panic!("Could not deserialize the Database ID counter: {}", err));
         self.write_db_file_at(
             db_id,
             &PathBuf::from(TABLE_INDEX_FILE),
@@ -1069,7 +1077,7 @@ impl TableManager for Persistent {
             .ok_or_else(|| Error::Read(format!("Could not read database {}", database)))?;
         let tbl_file = self
             .read_db_file(db_id, TABLE_INDEX_FILE)
-            .expect("Table index file is missing");
+            .unwrap_or_else(|err| panic!("Table index file is missing: {}", err));
 
         Self::TableIndex::deserialize(&tbl_file[0u128.serialize_len()..]).map_err(|_| {
             Error::Read(format!(
@@ -1535,7 +1543,9 @@ mod tests {
     fn test_get_role() {
         let (_, dbs) = get_dbs();
 
-        let (id, role) = dbs.get_role(DEFAULT_USER).expect("Got role");
+        let (id, role) = dbs
+            .get_role(DEFAULT_USER)
+            .unwrap_or_else(|| panic!("Got role"));
 
         assert_eq!((id, role.name()), (0, DEFAULT_USER));
     }
@@ -1549,7 +1559,8 @@ mod tests {
             0,
             Role::create_superuser(
                 DEFAULT_USER.to_string(),
-                password_hash(DEFAULT_PASS).expect("Generate password"),
+                password_hash(DEFAULT_PASS)
+                    .unwrap_or_else(|err| panic!("Generate password: {}", err)),
             )
             .serialize(),
         );

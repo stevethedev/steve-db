@@ -1,6 +1,6 @@
 use crate::data::{Field, Record};
 
-#[derive(Debug)]
+#[cfg_attr(test, derive(Debug))]
 pub enum Request {
     SelectRole {
         role: String,

@@ -6,7 +6,8 @@ use crate::executor::iterators::UniversalRecordIterator;
 /// when the first iterator finishes processing, the last iterator can
 /// begin returning results. This iterator returns `None` when the final
 /// element is returned from the last iterator.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub struct RecordIterator {
     cursor: usize,
     fields: Vec<QueryField>,

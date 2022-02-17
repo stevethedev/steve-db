@@ -1,4 +1,5 @@
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum Error {
     OutOfBounds,
     InvalidData,

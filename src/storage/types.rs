@@ -3,7 +3,8 @@ use crate::data::{Permission, PrimaryKey, Role};
 use crate::index::Index;
 use crate::serdes::{Deserializable, Serializable};
 
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq)]
+#[cfg_attr(test, derive(Debug))]
 pub enum Error {
     Index(String),
     Write(String),

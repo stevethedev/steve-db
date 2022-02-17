@@ -12,7 +12,7 @@ pub fn generate(
     filter: Option<Expression>,
 ) {
     instructions.push(Instruction::Read { database, table });
-    joins.into_iter().for_each(|join| {
+    for join in joins {
         instructions.push(Instruction::Push);
         match join {
             Joinable::Cross { database, table } => {
@@ -57,7 +57,7 @@ pub fn generate(
                 // <u(u(s(LxR), c(LaR)),c(RaL))> []
             }
         }
-    });
+    }
 
     if let Some(filter) = filter {
         instructions.push(Instruction::Select { expression: filter });
