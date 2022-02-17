@@ -93,6 +93,8 @@ is bundled with it. Clippy was used for quality-control, but is not strictly nec
 
 - `DB_DATA_ROOT=./data` defines the directory where data files will be saved.
 
+- `DB_TREE_T=4` defines the t-value on B-tree indexes.
+
 - `PW_VARIANT=argon2id` defines which password hashing algorithm to use. This may be set to `argon2i`,
   `argon2d`, or `argon2id`.
 
@@ -188,6 +190,15 @@ Note that any non-scalar type is assumed to be a variable-length data-type. That
 of the type `CHAR(n)` are implemented such that they may consume between `8` and `8 + n` bytes when
 written to the storage medium. This does technically mean that the `CHAR` type is an alias for what
 is more commonly known as `VARCHAR`.
+
+## Index Strategy
+
+This DBMS uses a B-Tree for all indexes that are stored on-disk. By default, the tree uses a t-value
+of `4` (3-8 keys per level), but may be configured with the `DB_TREE_T` environment variable. Changing
+this value between runs does not affect pre-existing indexes. A reasonable custom value for this
+(assuming a 64-bit machine with 4096-byte pages) would be between `64` if indexing on 2 integers,
+or `85` when indexing with one integer. This allows for better optimizations by the operating system
+when loading the indexes into memory.
 
 ## REPL Commands
 

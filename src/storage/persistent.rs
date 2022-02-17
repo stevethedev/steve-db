@@ -1,6 +1,6 @@
 use crate::crypto::password_hash;
 use crate::data::{Database, Permission, PrimaryKey, Role};
-use crate::index::{Index, SerialIndex};
+use crate::index::{BTreeIndex, Index};
 use crate::serdes::{Deserializable, Serializable};
 use crate::storage::types::{
     DatabaseManager, PermissionManager, RecordManager, RoleManager, StagingManager, TupleLen,
@@ -569,7 +569,7 @@ impl Persistent {
 impl Manager for Persistent {}
 
 impl PermissionManager for Persistent {
-    type PermissionIndex = SerialIndex<u128, Permission>;
+    type PermissionIndex = BTreeIndex<u128, Permission>;
 
     /// Retrieve the permission struct that governs CRUD operations on roles.
     fn get_role_permissions(&self, role_id: u128) -> Result<Permission> {
@@ -901,7 +901,7 @@ impl PermissionManager for Persistent {
 
 impl RoleManager for Persistent {
     /// Index manager uses usernames as the key and the user's buffer as the value.
-    type RoleIndex = SerialIndex<u128, Vec<u8>>;
+    type RoleIndex = BTreeIndex<u128, Vec<u8>>;
 
     fn generate_role_rid(&mut self) -> u128 {
         let index_size = 0u128.serialize_len();
@@ -936,7 +936,7 @@ impl RoleManager for Persistent {
 
 /// The `DatabaseManager` trait defines the interface for managing databases in storage.
 impl DatabaseManager for Persistent {
-    type DbIndex = SerialIndex<String, u128>;
+    type DbIndex = BTreeIndex<String, u128>;
 
     fn generate_database_id(&mut self) -> u128 {
         let index_size = 0u128.serialize_len();
@@ -1049,7 +1049,7 @@ impl DatabaseManager for Persistent {
 
 /// The `TableManager` trait defines the interface for managing tables in storage.
 impl TableManager for Persistent {
-    type TableIndex = SerialIndex<String, u128>;
+    type TableIndex = BTreeIndex<String, u128>;
 
     fn generate_table_id(&mut self, database: &str) -> Result<u128> {
         let db_id = self
@@ -1165,7 +1165,7 @@ impl TableManager for Persistent {
 }
 
 impl RecordManager for Persistent {
-    type IndexManager = SerialIndex<PrimaryKey, (TupleStart, TupleLen)>;
+    type IndexManager = BTreeIndex<PrimaryKey, (TupleStart, TupleLen)>;
 
     fn get_index_mgr(&mut self, database: &str, table: &str) -> Self::IndexManager {
         let db_id = match self.get_database_id(database) {
@@ -1180,7 +1180,7 @@ impl RecordManager for Persistent {
         let index_file = self
             .read_table_file(db_id, table_id, RECORD_INDEX_FILE)
             .unwrap_or_default();
-        SerialIndex::deserialize(&index_file).unwrap_or_else(|_| Self::IndexManager::default())
+        BTreeIndex::deserialize(&index_file).unwrap_or_else(|_| Self::IndexManager::default())
     }
 
     fn save_index_mgr(

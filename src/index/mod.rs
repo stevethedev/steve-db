@@ -2,6 +2,7 @@ mod btree;
 mod serial;
 
 use crate::serdes::{Deserializable, Serializable};
+pub use btree::BTree as BTreeIndex;
 pub use serial::Serial as SerialIndex;
 
 pub trait Index<TKey, TValue>: Serializable + Deserializable + Default

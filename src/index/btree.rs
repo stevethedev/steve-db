@@ -1,5 +1,14 @@
 use super::Index;
-use crate::serdes::{Deserializable, Error, Serializable};
+use crate::serdes::{BufBuilder, BufReader, Deserializable, Error, Serializable};
+
+const DB_TREE_T: &str = "DB_TREE_T";
+
+pub fn get_btree_t_value() -> usize {
+    std::env::var(DB_TREE_T)
+        .ok()
+        .and_then(|x| x.parse().ok())
+        .unwrap_or(4)
+}
 
 #[derive(PartialEq)]
 #[cfg_attr(test, derive(Debug))]
@@ -7,6 +16,39 @@ struct BTreeNode<TKey, TValue> {
     t: usize,
     key: Vec<(TKey, TValue)>,
     c: Option<Vec<BTreeNode<TKey, TValue>>>,
+}
+
+impl<TKey, TValue> Serializable for BTreeNode<TKey, TValue>
+where
+    TKey: Serializable + Deserializable,
+    TValue: Serializable + Deserializable,
+{
+    fn serialize_len(&self) -> usize {
+        self.t.serialize_len() + self.key.serialize_len() + self.c.serialize_len()
+    }
+
+    fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
+        Ok(BufBuilder::using(target)
+            .put(&self.t)?
+            .put(&self.key)?
+            .put(&self.c)?
+            .cursor())
+    }
+}
+
+impl<TKey, TValue> Deserializable for BTreeNode<TKey, TValue>
+where
+    TKey: Serializable + Deserializable,
+    TValue: Serializable + Deserializable,
+{
+    fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
+        let mut reader = BufReader::using(buffer);
+        Ok(Self {
+            t: reader.read()?,
+            key: reader.read()?,
+            c: reader.read()?,
+        })
+    }
 }
 
 impl<TKey, TValue> BTreeNode<TKey, TValue>
@@ -286,8 +328,7 @@ where
     TValue: Serializable + Deserializable + Clone + std::fmt::Debug,
 {
     fn default() -> Self {
-        const T: usize = 4;
-        let root = Some(BTreeNode::new(T, true));
+        let root = Some(BTreeNode::new(get_btree_t_value(), true));
         Self { root }
     }
 }
@@ -305,6 +346,9 @@ where
             .and_then(|x| TValue::deserialize(&x.1.serialize()).ok())
     }
     fn set(&mut self, key: TKey, value: TValue) {
+        if self.search(&key).is_some() {
+            self.delete(&key);
+        }
         self.insert((key, value));
     }
     fn delete(&mut self, key: &TKey) -> Option<(TKey, TValue)> {
@@ -342,11 +386,11 @@ where
     TValue: Serializable + Deserializable,
 {
     fn serialize_len(&self) -> usize {
-        unimplemented!()
+        self.root.serialize_len()
     }
 
     fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
-        unimplemented!()
+        self.root.serialize_into(target)
     }
 }
 
@@ -356,7 +400,8 @@ where
     TValue: Serializable + Deserializable,
 {
     fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
-        unimplemented!()
+        let root = Option::deserialize(buffer)?;
+        Ok(Self { root })
     }
 }
 
@@ -988,5 +1033,70 @@ mod tests {
         };
 
         assert_eq!(t, expected);
+    }
+
+    #[test]
+    fn test_serdes() {
+        let expected = {
+            BTree {
+                root: Some(BTreeNode {
+                    t: 3,
+                    key: vec![(16, 16)],
+                    c: Some(vec![
+                        BTreeNode {
+                            t: 3,
+                            key: vec![(3, 3), (7, 7), (13, 13)],
+                            c: Some(vec![
+                                BTreeNode {
+                                    t: 3,
+                                    key: vec![(1, 1), (2, 2)],
+                                    c: None,
+                                },
+                                BTreeNode {
+                                    t: 3,
+                                    key: vec![(4, 4), (5, 5), (6, 6)],
+                                    c: None,
+                                },
+                                BTreeNode {
+                                    t: 3,
+                                    key: vec![(10, 10), (11, 11), (12, 12)],
+                                    c: None,
+                                },
+                                BTreeNode {
+                                    t: 3,
+                                    key: vec![(14, 14), (15, 15)],
+                                    c: None,
+                                },
+                            ]),
+                        },
+                        BTreeNode {
+                            t: 3,
+                            key: vec![(20, 20), (24, 24)],
+                            c: Some(vec![
+                                BTreeNode {
+                                    t: 3,
+                                    key: vec![(17, 17), (18, 18), (19, 19)],
+                                    c: None,
+                                },
+                                BTreeNode {
+                                    t: 3,
+                                    key: vec![(21, 21), (22, 22)],
+                                    c: None,
+                                },
+                                BTreeNode {
+                                    t: 3,
+                                    key: vec![(25, 25), (26, 26)],
+                                    c: None,
+                                },
+                            ]),
+                        },
+                    ]),
+                }),
+            }
+        };
+
+        let actual = BTree::deserialize(&expected.serialize()).unwrap();
+
+        assert_eq!(actual, expected);
     }
 }
