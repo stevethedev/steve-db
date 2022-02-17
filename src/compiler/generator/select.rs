@@ -8,11 +8,11 @@ pub fn generate(
     database: Option<String>,
     table: String,
     columns: Option<Vec<Identifier>>,
-    join: Option<Joinable>,
+    joins: Vec<Joinable>,
     filter: Option<Expression>,
 ) {
     instructions.push(Instruction::Read { database, table });
-    if let Some(join) = join {
+    joins.into_iter().for_each(|join| {
         instructions.push(Instruction::Push);
         match join {
             Joinable::Cross { database, table } => {
@@ -57,7 +57,7 @@ pub fn generate(
                 // <u(u(s(LxR), c(LaR)),c(RaL))> []
             }
         }
-    }
+    });
 
     if let Some(filter) = filter {
         instructions.push(Instruction::Select { expression: filter });

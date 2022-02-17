@@ -41,44 +41,52 @@ where
         Identifier::Compound(database, table) => (Some(database), table),
     };
 
-    let join = if take_if_token(tokens, &Reserved::Inner.into()) {
-        let (database, table, on) = parse_joins(tokens)?;
-        Some(Joinable::Inner {
-            database,
-            table,
-            on,
-        })
-    } else if take_if_token(tokens, &Reserved::Left.into()) {
-        let (database, table, on) = parse_joins(tokens)?;
-        Some(Joinable::Left {
-            database,
-            table,
-            on,
-        })
-    } else if take_if_token(tokens, &Reserved::Right.into()) {
-        let (database, table, on) = parse_joins(tokens)?;
-        Some(Joinable::Right {
-            database,
-            table,
-            on,
-        })
-    } else if take_if_token(tokens, &Reserved::Outer.into()) {
-        let (database, table, on) = parse_joins(tokens)?;
-        Some(Joinable::Outer {
-            database,
-            table,
-            on,
-        })
-    } else if take_if_token(tokens, &Reserved::Cross.into()) {
-        expect_token(tokens, &Reserved::Join.into())?;
-        let (database, table) = match expect_identifier(tokens, "join table")? {
-            Identifier::Simple(table) => (None, table),
-            Identifier::Compound(database, table) => (Some(database), table),
+    let mut joins = vec![];
+    loop {
+        let join = if take_if_token(tokens, &Reserved::Inner.into()) {
+            let (database, table, on) = parse_joins(tokens)?;
+            Some(Joinable::Inner {
+                database,
+                table,
+                on,
+            })
+        } else if take_if_token(tokens, &Reserved::Left.into()) {
+            let (database, table, on) = parse_joins(tokens)?;
+            Some(Joinable::Left {
+                database,
+                table,
+                on,
+            })
+        } else if take_if_token(tokens, &Reserved::Right.into()) {
+            let (database, table, on) = parse_joins(tokens)?;
+            Some(Joinable::Right {
+                database,
+                table,
+                on,
+            })
+        } else if take_if_token(tokens, &Reserved::Outer.into()) {
+            let (database, table, on) = parse_joins(tokens)?;
+            Some(Joinable::Outer {
+                database,
+                table,
+                on,
+            })
+        } else if take_if_token(tokens, &Reserved::Cross.into()) {
+            expect_token(tokens, &Reserved::Join.into())?;
+            let (database, table) = match expect_identifier(tokens, "join table")? {
+                Identifier::Simple(table) => (None, table),
+                Identifier::Compound(database, table) => (Some(database), table),
+            };
+            Some(Joinable::Cross { database, table })
+        } else {
+            None
         };
-        Some(Joinable::Cross { database, table })
-    } else {
-        None
-    };
+
+        match join {
+            Some(joinable) => joins.push(joinable),
+            None => break,
+        };
+    }
 
     let filter = if take_if_token(tokens, &Reserved::Where.into()) {
         Some(parse_expression(tokens)?)
@@ -93,7 +101,7 @@ where
         database,
         table,
         columns,
-        join,
+        joins,
         filter,
     };
 

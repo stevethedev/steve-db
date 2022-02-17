@@ -96,9 +96,9 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                 table,
                 columns,
                 filter,
-                join,
+                joins,
             } => {
-                select::generate(&mut instructions, database, table, columns, join, filter);
+                select::generate(&mut instructions, database, table, columns, joins, filter);
             }
 
             Command::Union(first, second) => {

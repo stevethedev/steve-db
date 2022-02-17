@@ -28,7 +28,7 @@ pub enum Command {
         database: Option<String>,
         table: String,
         columns: Option<Vec<Identifier>>,
-        join: Option<Joinable>,
+        joins: Vec<Joinable>,
         filter: Option<Expression>,
     },
     Update {
