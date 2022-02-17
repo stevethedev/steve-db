@@ -37,7 +37,10 @@ impl RecordIterator {
                 right
                     .fields()
                     .iter()
-                    .find(|&last_field| first_field == last_field)
+                    .find(|&last_field| {
+                        first_field.identifier().simple_eq(last_field.identifier())
+                            && (first_field.data_type() == last_field.data_type())
+                    })
                     .cloned()
             })
             .collect::<Option<Vec<_>>>()?;

@@ -189,6 +189,17 @@ of the type `CHAR(n)` are implemented such that they may consume between `8` and
 written to the storage medium. This does technically mean that the `CHAR` type is an alias for what
 is more commonly known as `VARCHAR`.
 
+## REPL Commands
+
+| Command                 | Description                                                 |
+|-------------------------|-------------------------------------------------------------|
+| `.h[elp]`               | Print the help text.                                        |
+| `.q[uit]`               | Exit the REPL.                                              |
+| `.r[ole] <role>`        | Attempt to connect to the database using the role `<role>`. |
+| `.s[pool] [<filename>]` | Start spooling application I/O into the given filename.     |
+| `.s[pool] off`          | Stop spooling application I/O.                              |
+| `.u[se] <database>`     | Try to connect to the designated database `<database>`.     |
+
 ## Supported Language Features
 
 ### Roles

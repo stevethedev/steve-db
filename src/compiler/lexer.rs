@@ -477,9 +477,11 @@ fn lex_word(chars: &mut Peekable<Chars>, first: char) -> Result<Token, Error> {
         match char {
             '.' => {
                 return match lex_next_token(chars)? {
-                    Token::Identifier(Identifier::Simple(simple)) => {
-                        Ok(Identifier::Compound(token.into_iter().collect(), simple).into())
-                    }
+                    Token::Identifier(Identifier::Simple(simple)) => Ok(Identifier::Compound(
+                        token.into_iter().collect::<String>().to_lowercase(),
+                        simple.to_lowercase(),
+                    )
+                    .into()),
                     c => Err(Error::InvalidCharacter(format!("split-word: {}", c))),
                 }
             }
@@ -492,7 +494,7 @@ fn lex_word(chars: &mut Peekable<Chars>, first: char) -> Result<Token, Error> {
     let word: String = token.into_iter().collect();
     match Reserved::try_from(word.as_str()) {
         Ok(reserved) => Ok(reserved.into()),
-        _ => Ok(Identifier::Simple(word).into()),
+        _ => Ok(Identifier::Simple(word.to_lowercase()).into()),
     }
 }
 
