@@ -115,7 +115,7 @@ where
                     None
                 }
             }
-            Some(c) if self.key.get(key_index)?.0 == *key => {
+            Some(c) if key_index < self.key.len() && self.key.get(key_index)?.0 == *key => {
                 if c.get(key_index)?.n() >= self.t {
                     let right = c.get_mut(key_index)?.delete_right()?;
                     Some(std::mem::replace(self.key.get_mut(key_index)?, right))
@@ -186,14 +186,12 @@ where
 
     fn search(&self, k: &TKey) -> Option<&(TKey, TValue)> {
         let i = self.find_key_index(k);
-        if self.leaf() {
-            self.key
-                .get(i)
-                .and_then(|x| if x.0 == *k { Some(x) } else { None })
-        } else {
-            self.c
+        match self.key.get(i) {
+            Some(candidate) if candidate.0 == *k => Some(candidate),
+            _ => self
+                .c
                 .as_ref()
-                .and_then(|c| c.get(i).and_then(|x| x.search(k)))
+                .and_then(|c| c.get(i).and_then(|x| x.search(k))),
         }
     }
 
@@ -287,7 +285,7 @@ where
     TKey: std::cmp::Ord + Serializable + Deserializable,
     TValue: Serializable + Deserializable,
 {
-    root: Option<BTreeNode<TKey, TValue>>,
+    root: BTreeNode<TKey, TValue>,
 }
 
 impl<TKey, TValue> BTree<TKey, TValue>
@@ -296,29 +294,26 @@ where
     TValue: Serializable + Deserializable + Clone + std::fmt::Debug,
 {
     fn new(t: usize) -> Self {
-        let root = Some(BTreeNode::new(t, true));
+        let root = BTreeNode::new(t, true);
         Self { root }
     }
 
     fn search(&self, k: &TKey) -> Option<&(TKey, TValue)> {
-        self.root.as_ref().and_then(|x| x.search(k))
+        self.root.search(k)
     }
 
     fn insert(&mut self, k: (TKey, TValue)) {
         if self.is_root_full() {
-            let root = self.root.take().unwrap();
-            let mut s = BTreeNode::new(root.t, false);
-            s.c.as_mut().unwrap().insert(0, root);
-            s.split_child(0);
-            s.insert_non_full(k);
-            self.root = Some(s);
-        } else {
-            self.root.as_mut().unwrap().insert_non_full(k);
+            let mut s = BTreeNode::new(self.root.t, false);
+            std::mem::swap(&mut self.root, &mut s);
+            self.root.c.as_mut().unwrap().insert(0, s);
+            self.root.split_child(0);
         }
+        self.root.insert_non_full(k);
     }
 
     fn is_root_full(&self) -> bool {
-        self.root.as_ref().unwrap().is_full()
+        self.root.is_full()
     }
 }
 
@@ -328,7 +323,7 @@ where
     TValue: Serializable + Deserializable + Clone + std::fmt::Debug,
 {
     fn default() -> Self {
-        let root = Some(BTreeNode::new(get_btree_t_value(), true));
+        let root = BTreeNode::new(get_btree_t_value(), true);
         Self { root }
     }
 }
@@ -352,29 +347,28 @@ where
         self.insert((key, value));
     }
     fn delete(&mut self, key: &TKey) -> Option<(TKey, TValue)> {
-        self.root.as_mut().and_then(|root| {
-            let result = root.delete(key);
+        let result = self.root.delete(key);
 
-            if root.key.is_empty() {
-                if let Some(target) = root.c.as_mut().map(|c| c.remove(0)) {
-                    root.c = target.c;
-                    root.key = target.key;
-                }
+        if self.root.key.is_empty() {
+            if let Some(target) = self.root.c.as_mut().map(|c| c.remove(0)) {
+                self.root.c = target.c;
+                self.root.key = target.key;
             }
+        }
 
-            result
-        })
+        result
     }
     fn get_first(&self) -> Option<(TKey, TValue)> {
-        self.root.as_ref().and_then(|x| x.left().map(Clone::clone))
+        self.root.left().map(Clone::clone)
     }
     fn get_next(&self, key: &TKey) -> Option<(TKey, TValue)> {
-        self.root
-            .as_ref()
-            .and_then(|x| x.next(key).map(Clone::clone))
+        self.root.next(key).map(Clone::clone)
     }
     fn rekey(&mut self, from_key: &TKey, to_key: TKey) {
+        println!("DELETE {:?} - {:?}", from_key, self.root);
         if let Some((_, value)) = self.delete(from_key) {
+            println!("DELETED {:?}", from_key);
+            println!("INSERTED {:?} - {:?}", to_key, value);
             self.insert((to_key, value));
         }
     }
@@ -400,7 +394,7 @@ where
     TValue: Serializable + Deserializable,
 {
     fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
-        let root = Option::deserialize(buffer)?;
+        let root = BTreeNode::deserialize(buffer)?;
         Ok(Self { root })
     }
 }
@@ -443,7 +437,7 @@ mod tests {
                 },
             ]);
 
-            BTree { root: Some(root) }
+            BTree { root }
         };
 
         assert_eq!(tree.search(&'Y'), Some(&('Y', 'Y')));
@@ -528,7 +522,7 @@ mod tests {
                 },
             ]);
 
-            BTree { root: Some(root) }
+            BTree { root }
         };
         tree.insert(('B', 'B'));
 
@@ -564,7 +558,7 @@ mod tests {
                 },
             ]);
 
-            BTree { root: Some(root) }
+            BTree { root }
         };
 
         assert_eq!(tree, expected)
@@ -604,7 +598,7 @@ mod tests {
                 },
             ]);
 
-            BTree { root: Some(root) }
+            BTree { root }
         };
         tree.insert(('B', 'B'));
         tree.insert(('Q', 'Q'));
@@ -665,7 +659,7 @@ mod tests {
                 },
             ]);
 
-            BTree { root: Some(root) }
+            BTree { root }
         };
 
         assert_eq!(tree, expected)
@@ -676,7 +670,7 @@ mod tests {
         let tree = {
             let mut root = BTreeNode::new(4, true);
             root.key = vec![('A', 'A'), ('B', 'B'), ('C', 'C')];
-            BTree { root: Some(root) }
+            BTree { root }
         };
 
         assert_eq!(tree.get_first(), Some(('A', 'A')));
@@ -719,7 +713,7 @@ mod tests {
                 },
             ]);
 
-            BTree { root: Some(root) }
+            BTree { root }
         };
 
         assert_eq!(tree.get_first(), Some(('A', 'A')));
@@ -761,7 +755,7 @@ mod tests {
         let mut tree = {
             let mut root = BTreeNode::new(4, true);
             root.key = vec![('A', 'A'), ('B', 'B'), ('C', 'C')];
-            BTree { root: Some(root) }
+            BTree { root }
         };
 
         tree.delete(&'B');
@@ -769,7 +763,7 @@ mod tests {
         assert_eq!(tree, {
             let mut root = BTreeNode::new(4, true);
             root.key = vec![('A', 'A'), ('C', 'C')];
-            BTree { root: Some(root) }
+            BTree { root }
         });
 
         tree.delete(&'C');
@@ -777,7 +771,7 @@ mod tests {
         assert_eq!(tree, {
             let mut root = BTreeNode::new(4, true);
             root.key = vec![('A', 'A')];
-            BTree { root: Some(root) }
+            BTree { root }
         });
 
         tree.delete(&'A');
@@ -785,7 +779,7 @@ mod tests {
         assert_eq!(tree, {
             let mut root = BTreeNode::new(4, true);
             root.key = vec![];
-            BTree { root: Some(root) }
+            BTree { root }
         });
     }
 
@@ -845,7 +839,7 @@ mod tests {
                 },
             ]);
 
-            BTree { root: Some(root) }
+            BTree { root }
         };
 
         assert!(tree.delete(&'1').is_none());
@@ -892,7 +886,7 @@ mod tests {
                 },
             ]);
 
-            BTree { root: Some(root) }
+            BTree { root }
         };
 
         assert_eq!(tree, expected);
@@ -928,7 +922,7 @@ mod tests {
 
         let expected = {
             BTree {
-                root: Some(BTreeNode {
+                root: BTreeNode {
                     t: 3,
                     key: vec![(16, 16)],
                     c: Some(vec![
@@ -980,7 +974,7 @@ mod tests {
                             ]),
                         },
                     ]),
-                }),
+                },
             }
         };
 
@@ -994,7 +988,7 @@ mod tests {
         t.delete(&16);
 
         let expected = BTree {
-            root: Some(BTreeNode {
+            root: BTreeNode {
                 t: 3,
                 key: vec![(5, 5), (12, 12), (17, 17), (20, 20), (24, 24)],
                 c: Some(vec![
@@ -1029,7 +1023,7 @@ mod tests {
                         c: None,
                     },
                 ]),
-            }),
+            },
         };
 
         assert_eq!(t, expected);
@@ -1039,7 +1033,7 @@ mod tests {
     fn test_serdes() {
         let expected = {
             BTree {
-                root: Some(BTreeNode {
+                root: BTreeNode {
                     t: 3,
                     key: vec![(16, 16)],
                     c: Some(vec![
@@ -1091,7 +1085,7 @@ mod tests {
                             ]),
                         },
                     ]),
-                }),
+                },
             }
         };
 

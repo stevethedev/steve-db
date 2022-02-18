@@ -186,6 +186,9 @@ impl Persistent {
             ))
         })?;
 
+        file.flush()
+            .map_err(|err| Error::Write(format!("Could not flush file to disk - {}", err)))?;
+
         Ok(())
     }
 
