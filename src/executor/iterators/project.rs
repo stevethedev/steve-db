@@ -20,12 +20,7 @@ impl From<RecordIterator> for UniversalRecordIterator {
 }
 
 impl RecordIterator {
-    pub fn create(
-        source: impl Into<UniversalRecordIterator>,
-        field_names: Vec<Identifier>,
-    ) -> Self {
-        let source = source.into();
-
+    pub fn create(source: UniversalRecordIterator, field_names: Vec<Identifier>) -> Self {
         let source_fields = source.fields();
         let (fields, reorder) = field_names.into_iter().fold(
             (vec![], vec![]),
@@ -104,7 +99,7 @@ mod tests {
         );
 
         let project = RecordIterator::create(
-            source,
+            source.into(),
             vec![
                 Identifier::Simple("before".to_string()),
                 Identifier::Simple("exists".to_string()),

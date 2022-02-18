@@ -31,12 +31,12 @@ impl Iterator for RecordIterator {
     fn next(&mut self) -> Option<Self::Item> {
         let (pkey, record) = self.source.next()?;
         let fields = self.fields();
-        let record = record
+        let converted_record = record
             .into_iter()
             .enumerate()
             .map(|(idx, value)| fields[idx].data_type().convert(value))
             .collect();
-        Some((pkey, record))
+        Some((pkey, converted_record))
     }
 }
 

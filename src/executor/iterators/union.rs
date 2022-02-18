@@ -23,13 +23,7 @@ impl From<RecordIterator> for UniversalRecordIterator {
 impl RecordIterator {
     /// The specification calls for unions to only work if the fields are the same.
     /// If creation fails, then the constructor terminates and returns `None`.
-    pub fn create(
-        first: impl Into<UniversalRecordIterator>,
-        last: impl Into<UniversalRecordIterator>,
-    ) -> Option<Self> {
-        let first = first.into();
-        let last = last.into();
-
+    pub fn create(first: UniversalRecordIterator, last: UniversalRecordIterator) -> Option<Self> {
         if first.fields().len() != last.fields().len() {
             return None;
         }
@@ -116,7 +110,7 @@ mod tests {
             ],
         );
 
-        let union = RecordIterator::create(first, last).expect("Union should join");
+        let union = RecordIterator::create(first.into(), last.into()).expect("Union should join");
 
         let result = union.collect::<Vec<_>>();
 
@@ -154,7 +148,7 @@ mod tests {
             ],
         );
 
-        let union = RecordIterator::create(first, last);
+        let union = RecordIterator::create(first.into(), last.into());
         assert!(union.is_none());
     }
 }

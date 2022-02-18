@@ -19,13 +19,7 @@ impl From<RecordIterator> for UniversalRecordIterator {
 }
 
 impl RecordIterator {
-    pub fn create(
-        left: impl Into<UniversalRecordIterator>,
-        right: impl Into<UniversalRecordIterator>,
-    ) -> Option<Self> {
-        let left = left.into();
-        let right = right.into();
-
+    pub fn create(left: UniversalRecordIterator, right: UniversalRecordIterator) -> Option<Self> {
         if left.fields().len() != right.fields().len() {
             return None;
         }
@@ -121,9 +115,10 @@ mod tests {
             ],
         );
 
-        let lr_intersect =
-            RecordIterator::create(left.clone(), right.clone()).expect("Intersect should join");
-        let rl_intersect = RecordIterator::create(right, left).expect("Intersect should join");
+        let lr_intersect = RecordIterator::create(left.clone().into(), right.clone().into())
+            .expect("Intersect should join");
+        let rl_intersect =
+            RecordIterator::create(right.into(), left.into()).expect("Intersect should join");
 
         assert_eq!(
             lr_intersect.collect::<Vec<_>>(),

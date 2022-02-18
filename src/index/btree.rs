@@ -1,5 +1,5 @@
-use super::Index;
-use crate::serdes::{BufBuilder, BufReader, Deserializable, Error, Serializable};
+use super::{Error, Index, Result};
+use crate::serdes::{self, BufBuilder, BufReader, Deserializable, Serializable};
 
 const DB_TREE_T: &str = "DB_TREE_T";
 
@@ -27,7 +27,7 @@ where
         self.t.serialize_len() + self.key.serialize_len() + self.c.serialize_len()
     }
 
-    fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
+    fn serialize_into(&self, target: &mut [u8]) -> serdes::Result<usize> {
         Ok(BufBuilder::using(target)
             .put(&self.t)?
             .put(&self.key)?
@@ -41,7 +41,7 @@ where
     TKey: Serializable + Deserializable,
     TValue: Serializable + Deserializable,
 {
-    fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
+    fn deserialize(buffer: &[u8]) -> serdes::Result<Self> {
         let mut reader = BufReader::using(buffer);
         Ok(Self {
             t: reader.read()?,
@@ -130,7 +130,7 @@ where
                     let target = c.get_mut(key_index)?;
                     target.key.append(&mut rhs_key);
                     if let Some(x) = target.c.as_mut() {
-                        x.append(&mut rhs_c.unwrap());
+                        x.append(&mut rhs_c?);
                     }
                     Some(self.key.remove(key_index))
                 }
@@ -159,7 +159,7 @@ where
                         receiver.key.push(my_key);
                         receiver.key.append(&mut my_child.key);
                         if let Some(rx_c) = receiver.c.as_mut() {
-                            rx_c.append(&mut my_child.c.unwrap());
+                            rx_c.append(&mut my_child.c?);
                         }
                     } else {
                         let my_key = self.key.remove(key_index);
@@ -168,7 +168,7 @@ where
                         receiver.key.push(my_key);
                         receiver.key.append(&mut my_child.key);
                         if let Some(rx_c) = receiver.c.as_mut() {
-                            rx_c.append(&mut my_child.c.unwrap());
+                            rx_c.append(&mut my_child.c?);
                         }
                     }
                 }
@@ -232,11 +232,19 @@ where
             .unwrap_or_else(|| self.n())
     }
 
-    fn split_child(&mut self, i: usize) {
-        let y = self.c.as_mut().unwrap().get_mut(i).unwrap();
+    fn split_child(&mut self, i: usize) -> Result<()> {
+        let c = self
+            .c
+            .as_mut()
+            .ok_or_else(|| Error::from("Index attempted to split the children of a leaf node"))?;
+        let y = c
+            .get_mut(i)
+            .ok_or_else(|| Error::from("Index attempted to split a nonexistent child"))?;
         let (kv, z) = y.split();
         self.key.insert(i, kv);
-        self.c.as_mut().unwrap().insert(i + 1, z);
+        c.insert(i + 1, z);
+
+        Ok(())
     }
 
     fn split(&mut self) -> ((TKey, TValue), Self) {
@@ -247,7 +255,7 @@ where
         (self.key.remove(self.t - 1), right)
     }
 
-    fn insert_non_full(&mut self, k: (TKey, TValue)) {
+    fn insert_non_full(&mut self, k: (TKey, TValue)) -> Result<()> {
         let i = self.find_key_index(&k.0);
 
         if self.leaf() {
@@ -255,22 +263,32 @@ where
         } else {
             let mut i = i;
             if self.is_child_full(i) {
-                self.split_child(i);
-                if k.0 > self.entry(i).unwrap().0 {
+                self.split_child(i)?;
+                if k.0
+                    > self
+                        .entry(i)
+                        .ok_or_else(|| Error::from("Matched entry should be defined"))?
+                        .0
+                {
                     i += 1;
                 }
             }
             self.c
                 .as_mut()
-                .unwrap()
+                .ok_or_else(|| Error::from("Internal nodes should have leaves"))?
                 .get_mut(i)
-                .unwrap()
-                .insert_non_full(k);
+                .ok_or_else(|| Error::from("Child node disappeared"))?
+                .insert_non_full(k)?;
         }
+
+        Ok(())
     }
 
     fn is_child_full(&self, index: usize) -> bool {
-        self.c.as_ref().unwrap().get(index).unwrap().is_full()
+        self.c
+            .as_ref()
+            .and_then(|c| c.get(index).map(Self::is_full))
+            .unwrap_or_default()
     }
 
     fn entry(&self, index: usize) -> Option<&(TKey, TValue)> {
@@ -302,14 +320,20 @@ where
         self.root.search(k)
     }
 
-    fn insert(&mut self, k: (TKey, TValue)) {
+    fn insert(&mut self, k: (TKey, TValue)) -> Result<()> {
         if self.is_root_full() {
             let mut s = BTreeNode::new(self.root.t, false);
             std::mem::swap(&mut self.root, &mut s);
-            self.root.c.as_mut().unwrap().insert(0, s);
-            self.root.split_child(0);
+            self.root
+                .c
+                .as_mut()
+                .ok_or_else(|| Error::from("Old root node disappeared"))?
+                .insert(0, s);
+            self.root.split_child(0)?;
         }
-        self.root.insert_non_full(k);
+        self.root.insert_non_full(k)?;
+
+        Ok(())
     }
 
     fn is_root_full(&self) -> bool {
@@ -340,11 +364,11 @@ where
         self.search(key)
             .and_then(|x| TValue::deserialize(&x.1.serialize()).ok())
     }
-    fn set(&mut self, key: TKey, value: TValue) {
+    fn set(&mut self, key: TKey, value: TValue) -> Result<()> {
         if self.search(&key).is_some() {
             self.delete(&key);
         }
-        self.insert((key, value));
+        self.insert((key, value))
     }
     fn delete(&mut self, key: &TKey) -> Option<(TKey, TValue)> {
         let result = self.root.delete(key);
@@ -364,10 +388,11 @@ where
     fn get_next(&self, key: &TKey) -> Option<(TKey, TValue)> {
         self.root.next(key).map(Clone::clone)
     }
-    fn rekey(&mut self, from_key: &TKey, to_key: TKey) {
+    fn rekey(&mut self, from_key: &TKey, to_key: TKey) -> Result<()> {
         if let Some((_, value)) = self.delete(from_key) {
-            self.insert((to_key, value));
+            self.insert((to_key, value))?;
         }
+        Ok(())
     }
 }
 
@@ -380,7 +405,7 @@ where
         self.root.serialize_len()
     }
 
-    fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
+    fn serialize_into(&self, target: &mut [u8]) -> serdes::Result<usize> {
         self.root.serialize_into(target)
     }
 }
@@ -390,7 +415,7 @@ where
     TKey: std::cmp::Ord + Serializable + Deserializable,
     TValue: Serializable + Deserializable,
 {
-    fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
+    fn deserialize(buffer: &[u8]) -> serdes::Result<Self> {
         let root = BTreeNode::deserialize(buffer)?;
         Ok(Self { root })
     }
@@ -463,7 +488,7 @@ mod tests {
             node
         };
 
-        node.split_child(1);
+        node.split_child(1).expect("Split the child");
 
         let expected = {
             let mut node = BTreeNode::new(4, false);
@@ -482,7 +507,7 @@ mod tests {
             node
         };
 
-        assert_eq!(node, expected)
+        assert_eq!(node, expected);
     }
 
     #[test]
@@ -521,7 +546,7 @@ mod tests {
 
             BTree { root }
         };
-        tree.insert(('B', 'B'));
+        tree.insert(('B', 'B')).unwrap();
 
         let expected = {
             let mut root = BTreeNode::new(4, false);
@@ -558,7 +583,7 @@ mod tests {
             BTree { root }
         };
 
-        assert_eq!(tree, expected)
+        assert_eq!(tree, expected);
     }
 
     #[test]
@@ -597,10 +622,10 @@ mod tests {
 
             BTree { root }
         };
-        tree.insert(('B', 'B'));
-        tree.insert(('Q', 'Q'));
-        tree.insert(('L', 'L'));
-        tree.insert(('F', 'F'));
+        tree.insert(('B', 'B')).unwrap();
+        tree.insert(('Q', 'Q')).unwrap();
+        tree.insert(('L', 'L')).unwrap();
+        tree.insert(('F', 'F')).unwrap();
 
         let expected = {
             let mut root = BTreeNode::new(3, false);
@@ -659,7 +684,7 @@ mod tests {
             BTree { root }
         };
 
-        assert_eq!(tree, expected)
+        assert_eq!(tree, expected);
     }
 
     #[test]
@@ -743,7 +768,7 @@ mod tests {
         let value = (10, 30);
 
         assert_eq!(btree.get(&key), None);
-        btree.set(key.clone(), value);
+        btree.set(key.clone(), value).unwrap();
         assert_eq!(btree.get(&key), Some(value));
     }
 
@@ -893,29 +918,29 @@ mod tests {
     fn test_insert_delete() {
         let mut t = BTree::new(3);
 
-        t.insert((1, 1));
-        t.insert((3, 3));
-        t.insert((7, 7));
-        t.insert((10, 10));
-        t.insert((11, 11));
-        t.insert((13, 13));
-        t.insert((14, 14));
-        t.insert((15, 15));
-        t.insert((18, 18));
-        t.insert((16, 16));
-        t.insert((19, 19));
-        t.insert((24, 24));
-        t.insert((25, 25));
-        t.insert((26, 26));
-        t.insert((21, 21));
-        t.insert((4, 4));
-        t.insert((5, 5));
-        t.insert((20, 20));
-        t.insert((22, 22));
-        t.insert((2, 2));
-        t.insert((17, 17));
-        t.insert((12, 12));
-        t.insert((6, 6));
+        t.insert((1, 1)).unwrap();
+        t.insert((3, 3)).unwrap();
+        t.insert((7, 7)).unwrap();
+        t.insert((10, 10)).unwrap();
+        t.insert((11, 11)).unwrap();
+        t.insert((13, 13)).unwrap();
+        t.insert((14, 14)).unwrap();
+        t.insert((15, 15)).unwrap();
+        t.insert((18, 18)).unwrap();
+        t.insert((16, 16)).unwrap();
+        t.insert((19, 19)).unwrap();
+        t.insert((24, 24)).unwrap();
+        t.insert((25, 25)).unwrap();
+        t.insert((26, 26)).unwrap();
+        t.insert((21, 21)).unwrap();
+        t.insert((4, 4)).unwrap();
+        t.insert((5, 5)).unwrap();
+        t.insert((20, 20)).unwrap();
+        t.insert((22, 22)).unwrap();
+        t.insert((2, 2)).unwrap();
+        t.insert((17, 17)).unwrap();
+        t.insert((12, 12)).unwrap();
+        t.insert((6, 6)).unwrap();
 
         let expected = {
             BTree {

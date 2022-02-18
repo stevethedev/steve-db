@@ -9,7 +9,7 @@ pub fn serialize_field_values(fields: &[Field], values: &[DataValue]) -> Option<
     fields
         .iter()
         .zip(values.iter())
-        .fold(Some(vec![]), |acc, (field, value)| match acc {
+        .fold(Some(vec![]), |opt_acc, (field, value)| match opt_acc {
             None => None,
             Some(mut acc) => {
                 if let Ok(mut buffer) = field.data_type().serialize_value(value) {

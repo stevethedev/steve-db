@@ -3,27 +3,31 @@ use std::io::{self, Write};
 use std::sync::mpsc::{Receiver, Sender};
 
 pub fn start(tx: &Sender<ReplRequest>, rx: &Receiver<ReplResponse>) {
-    let mut repl = Repl::new();
+    let mut repl = Repl::new(tx, rx);
     repl.start();
     while repl.is_running() {
-        repl.pass(tx, rx);
+        repl.pass();
     }
 }
 
-struct Repl {
+struct Repl<'a> {
     running: bool,
     role: Option<String>,
     database: String,
     output: Option<std::fs::File>,
+    tx: &'a Sender<ReplRequest>,
+    rx: &'a Receiver<ReplResponse>,
 }
 
-impl Repl {
-    fn new() -> Self {
+impl<'a> Repl<'a> {
+    fn new(tx: &'a Sender<ReplRequest>, rx: &'a Receiver<ReplResponse>) -> Self {
         Self {
             running: false,
             role: None,
             database: String::from("default"),
             output: None,
+            tx,
+            rx,
         }
     }
 
@@ -35,14 +39,10 @@ impl Repl {
         self.running
     }
 
-    fn get_role(
-        &mut self,
-        tx: &Sender<ReplRequest>,
-        rx: &Receiver<ReplResponse>,
-    ) -> Option<String> {
+    fn get_role(&mut self) -> Option<String> {
         match self.role.as_ref() {
             None => {
-                self.role = if let Some(role) = self.authenticate(tx, rx, None) {
+                self.role = if let Some(role) = self.authenticate(None) {
                     self.write_line("");
                     self.write_line(&format!("Connected as: {}", role));
                     self.write_line("");
@@ -60,13 +60,13 @@ impl Repl {
         }
     }
 
-    fn pass(&mut self, tx: &Sender<ReplRequest>, rx: &Receiver<ReplResponse>) {
-        if let Some(role) = self.get_role(tx, rx) {
-            self.request_input(&role, tx, rx);
+    fn pass(&mut self) {
+        if let Some(role) = self.get_role() {
+            self.request_input(&role);
         }
     }
 
-    fn request_input(&mut self, role: &str, tx: &Sender<ReplRequest>, rx: &Receiver<ReplResponse>) {
+    fn request_input(&mut self, role: &str) {
         let user_input = match self.read(&format!("{}@{}> ", role, &self.database)) {
             Err(err) => {
                 self.write_err(&format!("Unexpected error: {}", err));
@@ -84,98 +84,96 @@ impl Repl {
 
         if trimmed.starts_with('.') {
             let commands = trimmed.split_whitespace().collect::<Vec<_>>();
-            match *commands.get(0).expect("Guaranteed to have a value") {
-                ".h" | ".help" => {
-                    self.write_line(".h[elp]                   - This help output.");
-                    self.write_line(".q[uit]                   - Exit the REPL.");
-                    self.write_line(".r[ole] [<role>]          - Change which role to connect as.");
-                    self.write_line(
-                        ".s[pool] [file=spoolfile] - Write REPL interactions to a file.",
-                    );
-                    self.write_line(".s[pool] off              - Stop writing to a spool file.");
-                    self.write_line(
-                        ".u[se] <database>         - Change over to use the designated <database>.",
-                    );
-                }
-                ".q" | ".quit" => {
-                    self.running = false;
-                    return;
-                }
-                ".s" | ".spool" => {
-                    if commands.get(1) == Some(&"off") && self.output.is_some() {
-                        self.output = None;
-                        self.write_line("Spool stopped");
-                        return;
-                    }
-                    let filename = commands.get(1).unwrap_or(&"spoolfile");
-                    let file = std::fs::OpenOptions::new()
-                        .append(true)
-                        .create(true)
-                        .open(std::path::Path::new(filename));
-                    match file {
-                        Ok(file) => {
-                            self.output = Some(file);
-                            self.write_line("Spool started");
-                        }
-                        Err(err) => {
-                            self.write_err(&err.to_string());
-                        }
-                    }
-                    return;
-                }
-                ".r" | ".role" => {
-                    self.role = self.authenticate(tx, rx, commands.get(1).map(|&s| s.to_string()));
-                    return;
-                }
-                ".u" | ".use" => {
-                    let db_name = if let Some(&dbname) = commands.get(1) {
-                        dbname.to_string()
-                    } else {
-                        self.write_err("Correct usage: .u[se] <database>");
-                        return;
-                    };
-                    let request = ReplRequest::SelectDatabase {
-                        role: role.to_string(),
-                        database: db_name.clone(),
-                    };
-
-                    if let Err(err) = tx.send(request) {
-                        self.write_err(&format!("Error: {}", err));
-                        return;
-                    }
-
-                    match rx.recv() {
-                        Err(err) => {
-                            self.write_err(&format!("Error: {}", err));
-                        }
-                        Ok(ReplResponse::SelectedDatabase(db)) => {
-                            self.database = db;
-                        }
-                        _ => {
-                            self.write_line(&format!("Could not connect to database: {}", db_name));
-                        }
-                    };
-                    return;
-                }
-                msg => {
-                    self.write_line(&format!("Invalid command: {}", msg));
-                    return;
-                }
-            }
+            self.process_command(role, &commands);
         }
 
-        if let Err(err) = tx.send(ReplRequest::Query {
+        if let Err(err) = self.tx.send(ReplRequest::Query {
             role: role.to_string(),
             database: self.database.clone(),
             query_string: user_input,
         }) {
             self.write_err(&err.to_string());
         }
-        if let Err(err) = rx.recv().map(|val| match val {
+        if let Err(err) = self.rx.recv().map(|val| match val {
             ReplResponse::QuerySuccess { fields, records } => self.print_records(&fields, &records),
             val => self.write_line(&format!("{}", val)),
         }) {
             self.write_err(&err.to_string());
+        }
+    }
+
+    fn process_command(&mut self, role: &str, commands: &[&str]) {
+        match commands.get(0).copied() {
+            Some(".h" | ".help") => {
+                self.write_line(".h[elp]                   - This help output.");
+                self.write_line(".q[uit]                   - Exit the REPL.");
+                self.write_line(".r[ole] [<role>]          - Change which role to connect as.");
+                self.write_line(".s[pool] [file=spoolfile] - Write REPL interactions to a file.");
+                self.write_line(".s[pool] off              - Stop writing to a spool file.");
+                self.write_line(
+                    ".u[se] <database>         - Change over to use the designated <database>.",
+                );
+            }
+            Some(".q" | ".quit") => {
+                self.running = false;
+            }
+            Some(".s" | ".spool") => {
+                if commands.get(1) == Some(&"off") && self.output.is_some() {
+                    self.output = None;
+                    self.write_line("Spool stopped");
+                    return;
+                }
+                let filename = commands.get(1).unwrap_or(&"spoolfile");
+                let file = std::fs::OpenOptions::new()
+                    .append(true)
+                    .create(true)
+                    .open(std::path::Path::new(filename));
+                match file {
+                    Ok(file) => {
+                        self.output = Some(file);
+                        self.write_line("Spool started");
+                    }
+                    Err(err) => {
+                        self.write_err(&err.to_string());
+                    }
+                }
+            }
+            Some(".r" | ".role") => {
+                self.role = self.authenticate(commands.get(1).map(|&s| s.to_string()));
+            }
+            Some(".u" | ".use") => {
+                let db_name = if let Some(&dbname) = commands.get(1) {
+                    dbname.to_string()
+                } else {
+                    self.write_err("Correct usage: .u[se] <database>");
+                    return;
+                };
+                let request = ReplRequest::SelectDatabase {
+                    role: role.to_string(),
+                    database: db_name.clone(),
+                };
+
+                if let Err(err) = self.tx.send(request) {
+                    self.write_err(&format!("Error: {}", err));
+                    return;
+                }
+
+                match self.rx.recv() {
+                    Err(err) => {
+                        self.write_err(&format!("Error: {}", err));
+                    }
+                    Ok(ReplResponse::SelectedDatabase(db)) => {
+                        self.database = db;
+                    }
+                    _ => {
+                        self.write_line(&format!("Could not connect to database: {}", db_name));
+                    }
+                };
+            }
+            Some(msg) => {
+                self.write_line(&format!("Invalid command: {}", msg));
+            }
+            _ => {}
         }
     }
 
@@ -274,21 +272,18 @@ impl Repl {
         Ok(result)
     }
 
-    fn authenticate(
-        &mut self,
-        tx: &Sender<ReplRequest>,
-        rx: &Receiver<ReplResponse>,
-        role: Option<String>,
-    ) -> Option<String> {
+    fn authenticate(&mut self, role: Option<String>) -> Option<String> {
         let role = match role {
             Some(role) => role,
             None => self.read("role: ").ok()?,
         };
         let password = rpassword::prompt_password_stdout("password: ").ok()?;
 
-        tx.send(ReplRequest::SelectRole { role, password }).ok()?;
+        self.tx
+            .send(ReplRequest::SelectRole { role, password })
+            .ok()?;
 
-        match rx.recv().ok()? {
+        match self.rx.recv().ok()? {
             ReplResponse::SelectedRole(role) => Some(role),
             _ => None,
         }

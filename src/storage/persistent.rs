@@ -529,10 +529,12 @@ impl Persistent {
             let mut role_mgr = <Self as RoleManager>::RoleIndex::default();
             let hash = password_hash(DEFAULT_PASS)
                 .unwrap_or_else(|err| panic!("Could not generate default password hash: {}", err));
-            role_mgr.set(
-                0,
-                Role::create_superuser(DEFAULT_USER.to_string(), hash).serialize(),
-            );
+            role_mgr
+                .set(
+                    0,
+                    Role::create_superuser(DEFAULT_USER.to_string(), hash).serialize(),
+                )
+                .unwrap_or_else(|err| panic!("Could not populate role manager: {}", err));
 
             let mut bytes = 1u128.serialize();
             bytes.append(&mut role_mgr.serialize());
@@ -542,7 +544,9 @@ impl Persistent {
         // ensure the database index file exists.
         self.ensure_file(DATABASE_INDEX_FILE, || {
             let mut db_mgr = <Self as DatabaseManager>::DbIndex::default();
-            db_mgr.set(DEFAULT_DB.to_string(), 0);
+            db_mgr
+                .set(DEFAULT_DB.to_string(), 0)
+                .unwrap_or_else(|err| panic!("Could not populate database index file: {}", err));
 
             // Ensure the default database exists.
             self.write_db_file(
@@ -584,7 +588,9 @@ impl PermissionManager for Persistent {
     fn set_role_permissions(&mut self, role_id: u128, permission: Permission) -> Result<()> {
         let file = self.read_file(ROLE_PERMS_FILE).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
-        index.set(role_id, permission);
+        index
+            .set(role_id, permission)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.write_file(ROLE_PERMS_FILE, &index.serialize())
     }
 
@@ -611,7 +617,9 @@ impl PermissionManager for Persistent {
     fn set_global_db_permissions(&mut self, role_id: u128, permission: Permission) -> Result<()> {
         let file = self.read_file(DATABASE_PERMS_FILE).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
-        index.set(role_id, permission);
+        index
+            .set(role_id, permission)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.write_file(DATABASE_PERMS_FILE, &index.serialize())
     }
 
@@ -646,7 +654,9 @@ impl PermissionManager for Persistent {
             .read_db_file(database_id, DATABASE_PERMS_FILE)
             .unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
-        index.set(role_id, permission);
+        index
+            .set(role_id, permission)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.write_db_file(database_id, DATABASE_PERMS_FILE, &index.serialize())
     }
 
@@ -679,7 +689,9 @@ impl PermissionManager for Persistent {
     ) -> Result<()> {
         let file = self.read_file(TABLE_PERMS_FILE).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
-        index.set(role_id, permission);
+        index
+            .set(role_id, permission)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.write_file(TABLE_PERMS_FILE, &index.serialize())
     }
 
@@ -715,7 +727,9 @@ impl PermissionManager for Persistent {
             .read_db_file(database_id, TABLE_PERMS_FILE)
             .unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
-        index.set(role_id, permission);
+        index
+            .set(role_id, permission)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.write_db_file(database_id, TABLE_PERMS_FILE, &index.serialize())
     }
 
@@ -748,7 +762,9 @@ impl PermissionManager for Persistent {
     ) -> Result<()> {
         let file = self.read_file(RECORD_PERMS_FILE).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
-        index.set(role_id, permission);
+        index
+            .set(role_id, permission)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.write_file(RECORD_PERMS_FILE, &index.serialize())
     }
 
@@ -784,7 +800,9 @@ impl PermissionManager for Persistent {
             .read_db_file(database_id, RECORD_PERMS_FILE)
             .unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
-        index.set(role_id, permission);
+        index
+            .set(role_id, permission)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.write_db_file(database_id, RECORD_PERMS_FILE, &index.serialize())
     }
 
@@ -831,7 +849,9 @@ impl PermissionManager for Persistent {
             .read_table_file(database_id, table_id, RECORD_PERMS_FILE)
             .unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
-        index.set(role_id, permission);
+        index
+            .set(role_id, permission)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.write_table_file(database_id, table_id, RECORD_PERMS_FILE, &index.serialize())
     }
 
@@ -878,7 +898,9 @@ impl PermissionManager for Persistent {
             .read_table_file(database_id, table_id, TABLE_PERMS_FILE)
             .unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
-        index.set(role_id, permission);
+        index
+            .set(role_id, permission)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.write_table_file(database_id, table_id, TABLE_PERMS_FILE, &index.serialize())
     }
 
@@ -978,7 +1000,9 @@ impl DatabaseManager for Persistent {
     fn write_database_md(&mut self, database: &str, buffer: Vec<u8>) -> Result<()> {
         let db_id = self.generate_database_id();
         let mut db_mgr = self.get_db_mgr();
-        db_mgr.set(database.to_string(), db_id);
+        db_mgr
+            .set(database.to_string(), db_id)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.save_db_mgr(db_mgr)?;
         self.write_db_file(db_id, DATABASE_META_FILE, &buffer)?;
 
@@ -1105,7 +1129,9 @@ impl TableManager for Persistent {
     fn write_table_md(&mut self, database: &str, table: &str, buffer: Vec<u8>) -> Result<()> {
         let mut table_mgr = self.get_table_mgr(database)?;
         if !table_mgr.has(&table.to_string()) {
-            table_mgr.set(table.to_string(), self.generate_table_id(database)?);
+            table_mgr
+                .set(table.to_string(), self.generate_table_id(database)?)
+                .map_err(|err| Error::Index(err.to_string()))?;
             self.save_table_mgr(database, table_mgr)?;
         }
         let db_id = self
@@ -1160,7 +1186,8 @@ impl TableManager for Persistent {
         }
 
         let mut mgr = self.get_table_mgr(database)?;
-        mgr.rekey(&table.to_string(), to.to_string());
+        mgr.rekey(&table.to_string(), to.to_string())
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.save_table_mgr(database, mgr)?;
 
         Ok(())
@@ -1257,7 +1284,9 @@ impl RecordManager for Persistent {
                 "Duplicate index during insertion",
             )));
         }
-        index_mgr.set(pkey, (insert_location, insert_size));
+        index_mgr
+            .set(pkey, (insert_location, insert_size))
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.save_index_mgr(database, table, index_mgr)?;
         Ok(())
     }
@@ -1366,8 +1395,12 @@ impl RecordManager for Persistent {
             return Err(Error::Index(String::from("Could not rekey indexes")));
         }
 
-        index_mgr.rekey(&old_key, new_key.clone());
-        index_mgr.set(new_key, (insert_location, insert_size));
+        index_mgr
+            .rekey(&old_key, new_key.clone())
+            .map_err(|err| Error::Index(err.to_string()))?;
+        index_mgr
+            .set(new_key, (insert_location, insert_size))
+            .map_err(|err| Error::Index(err.to_string()))?;
 
         self.save_index_mgr(database, table, index_mgr)?;
 
@@ -1558,15 +1591,17 @@ mod tests {
         let (_, dbs) = get_dbs();
 
         let mut role_mgr = <Persistent as RoleManager>::RoleIndex::default();
-        role_mgr.set(
-            0,
-            Role::create_superuser(
-                DEFAULT_USER.to_string(),
-                password_hash(DEFAULT_PASS)
-                    .unwrap_or_else(|err| panic!("Generate password: {}", err)),
+        role_mgr
+            .set(
+                0,
+                Role::create_superuser(
+                    DEFAULT_USER.to_string(),
+                    password_hash(DEFAULT_PASS)
+                        .unwrap_or_else(|err| panic!("Generate password: {}", err)),
+                )
+                .serialize(),
             )
-            .serialize(),
-        );
+            .unwrap();
 
         assert_eq!(dbs.get_role_mgr(), role_mgr);
     }
@@ -1580,14 +1615,16 @@ mod tests {
             .expect("Read file data one");
 
         let mut role_mgr = dbs.get_role_mgr();
-        role_mgr.set(
-            1,
-            Role::create(
-                "foo".to_string(),
-                password_hash("bar").expect("Generate password"),
+        role_mgr
+            .set(
+                1,
+                Role::create(
+                    "foo".to_string(),
+                    password_hash("bar").expect("Generate password"),
+                )
+                .serialize(),
             )
-            .serialize(),
-        );
+            .unwrap();
         dbs.save_role_mgr(role_mgr)
             .expect("Save the database role manager");
 
@@ -1753,7 +1790,7 @@ mod tests {
         let (_, dbs) = get_dbs();
 
         let mut db_mgr = <Persistent as DatabaseManager>::DbIndex::default();
-        db_mgr.set(DEFAULT_DB.to_string(), 0);
+        db_mgr.set(DEFAULT_DB.to_string(), 0).unwrap();
 
         assert_eq!(dbs.get_db_mgr(), db_mgr);
     }
@@ -1763,12 +1800,12 @@ mod tests {
         let (_, mut dbs) = get_dbs();
 
         let mut db_mgr = dbs.get_db_mgr();
-        db_mgr.set("foo".to_string(), 1);
+        db_mgr.set("foo".to_string(), 1).unwrap();
         dbs.save_db_mgr(db_mgr).expect("Save the DB Manager");
 
         let mut db_mgr = <Persistent as DatabaseManager>::DbIndex::default();
-        db_mgr.set(DEFAULT_DB.to_string(), 0);
-        db_mgr.set("foo".to_string(), 1);
+        db_mgr.set(DEFAULT_DB.to_string(), 0).unwrap();
+        db_mgr.set("foo".to_string(), 1).unwrap();
 
         assert_eq!(dbs.get_db_mgr(), db_mgr);
     }
@@ -1866,7 +1903,7 @@ mod tests {
         assert_eq!(dbs.get_table_id(DEFAULT_DB, "tablename"), None);
 
         let mut table_mgr = dbs.get_table_mgr(DEFAULT_DB).expect("Table manager");
-        table_mgr.set("tablename".to_string(), 1);
+        table_mgr.set("tablename".to_string(), 1).unwrap();
         dbs.save_table_mgr(DEFAULT_DB, table_mgr).expect("Save");
 
         assert_eq!(dbs.get_table_id(DEFAULT_DB, "tablename"), Some(1));
@@ -1883,7 +1920,7 @@ mod tests {
     fn test_save_table_mgr() {
         let (_, mut dbs) = get_dbs();
         let mut table_mgr = dbs.get_table_mgr(DEFAULT_DB).expect("Table manager");
-        table_mgr.set("tablename".to_string(), 1);
+        table_mgr.set("tablename".to_string(), 1).unwrap();
         let table_mgr_two =
             <Persistent as TableManager>::TableIndex::deserialize(&table_mgr.serialize())
                 .expect("Clone table manager");
@@ -2017,7 +2054,7 @@ mod tests {
             .expect("Table written");
 
         let mut index_mgr = <Persistent as RecordManager>::IndexManager::default();
-        index_mgr.set(vec![1, 2, 3, 4], (123, 456));
+        index_mgr.set(vec![1, 2, 3, 4], (123, 456)).unwrap();
 
         dbs.save_index_mgr(
             DEFAULT_DB,

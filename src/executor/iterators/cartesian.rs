@@ -19,13 +19,7 @@ impl From<RecordIterator> for UniversalRecordIterator {
 }
 
 impl RecordIterator {
-    pub fn create(
-        left: impl Into<UniversalRecordIterator>,
-        right: impl Into<UniversalRecordIterator>,
-    ) -> Self {
-        let mut left = left.into();
-        let right = right.into();
-
+    pub fn create(mut left: UniversalRecordIterator, right: UniversalRecordIterator) -> Self {
         let mut fields = left.fields().to_vec();
         fields.append(&mut right.fields().to_vec());
         let cur_lhs = left.next().map(|(_, record)| record);
@@ -100,7 +94,7 @@ mod tests {
             ],
         );
 
-        let cartesian = RecordIterator::create(left, right);
+        let cartesian = RecordIterator::create(left.into(), right.into());
 
         assert_eq!(
             cartesian.fields(),
@@ -153,7 +147,8 @@ mod tests {
                     (Some(vec![0]), vec![DataValue::Integer(0)]),
                     (Some(vec![1]), vec![DataValue::Integer(1)]),
                 ],
-            ),
+            )
+            .into(),
             SimpleRecordIterator::create(
                 vec![QueryField::new(
                     Identifier::Simple("lrf".to_string()),
@@ -163,7 +158,8 @@ mod tests {
                     (Some(vec![2]), vec![DataValue::Integer(2)]),
                     (Some(vec![3]), vec![DataValue::Integer(3)]),
                 ],
-            ),
+            )
+            .into(),
         );
         let right = RecordIterator::create(
             SimpleRecordIterator::create(
@@ -175,7 +171,8 @@ mod tests {
                     (Some(vec![4]), vec![DataValue::Integer(4)]),
                     (Some(vec![5]), vec![DataValue::Integer(5)]),
                 ],
-            ),
+            )
+            .into(),
             SimpleRecordIterator::create(
                 vec![QueryField::new(
                     Identifier::Simple("rrf".to_string()),
@@ -185,10 +182,11 @@ mod tests {
                     (Some(vec![6]), vec![DataValue::Integer(6)]),
                     (Some(vec![7]), vec![DataValue::Integer(7)]),
                 ],
-            ),
+            )
+            .into(),
         );
 
-        let cartesian = RecordIterator::create(left, right);
+        let cartesian = RecordIterator::create(left.into(), right.into());
 
         assert_eq!(
             cartesian.fields(),

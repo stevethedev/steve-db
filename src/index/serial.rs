@@ -1,5 +1,6 @@
+use super::Result;
 use crate::index::Index;
-use crate::serdes::{BufBuilder, BufReader, Deserializable, Error, Serializable};
+use crate::serdes::{self, BufBuilder, BufReader, Deserializable, Serializable};
 
 #[derive(PartialEq)]
 #[cfg_attr(test, derive(Debug))]
@@ -30,7 +31,7 @@ where
         self.inner.serialize_len()
     }
 
-    fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
+    fn serialize_into(&self, target: &mut [u8]) -> serdes::Result<usize> {
         Ok(BufBuilder::using(target).put(&self.inner)?.cursor())
     }
 }
@@ -40,13 +41,13 @@ where
     TKey: std::cmp::Ord + Serializable + Deserializable,
     TValue: Serializable + Deserializable + Clone,
 {
-    fn deserialize(buffer: &[u8]) -> Result<Self, Error> {
+    fn deserialize(buffer: &[u8]) -> serdes::Result<Self> {
         Ok(Self {
             inner: BufReader::using(buffer).read()?,
         })
     }
 
-    fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
+    fn deserialize_from(&mut self, buffer: &[u8]) -> serdes::Result<()> {
         BufReader::using(buffer).read_into(&mut self.inner)?;
         Ok(())
     }
@@ -71,13 +72,14 @@ where
         })
     }
 
-    fn set(&mut self, key: TKey, value: TValue) {
+    fn set(&mut self, key: TKey, value: TValue) -> Result<()> {
         if let Some(mut found) = self.inner.iter_mut().find(|(i_key, _)| i_key == &key) {
             found.1 = value;
         } else {
             self.inner.push((key.clone(), value));
             self.inner.sort_by(|(k1, _), (k2, _)| k1.cmp(k2));
         }
+        Ok(())
     }
 
     /// Pushes the deleted element to the back of the list, and then removes it.
@@ -112,12 +114,13 @@ where
         self.inner.get(index + 1).cloned()
     }
 
-    fn rekey(&mut self, from_key: &TKey, to_key: TKey) {
+    fn rekey(&mut self, from_key: &TKey, to_key: TKey) -> Result<()> {
         if from_key != &to_key {
             if let Some((_, value)) = self.delete(from_key) {
-                self.set(to_key, value);
+                self.set(to_key, value)?;
             }
         }
+        Ok(())
     }
 }
 
@@ -133,7 +136,7 @@ mod tests {
         let value = (10, 30);
 
         assert_eq!(serial.get(&key), None);
-        serial.set(key.clone(), value);
+        serial.set(key.clone(), value).unwrap();
         assert_eq!(serial.get(&key), Some(value));
     }
 
@@ -141,10 +144,14 @@ mod tests {
     fn test_get_next_key() {
         let mut serial = Serial::default();
 
-        serial.set(vec![0, 0, 0, 1], String::from("first"));
-        serial.set(vec![0, 0, 0, 0], String::from("second"));
-        serial.set(vec![0, 0, 0, 3], String::from("third"));
-        serial.set(vec![0, 0, 0, -5], String::from("fourth"));
+        serial.set(vec![0, 0, 0, 1], String::from("first")).unwrap();
+        serial
+            .set(vec![0, 0, 0, 0], String::from("second"))
+            .unwrap();
+        serial.set(vec![0, 0, 0, 3], String::from("third")).unwrap();
+        serial
+            .set(vec![0, 0, 0, -5], String::from("fourth"))
+            .unwrap();
 
         let first = serial.get_first().expect("first");
         assert_eq!(first, (vec![0, 0, 0, -5], String::from("fourth")));

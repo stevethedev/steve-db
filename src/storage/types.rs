@@ -183,7 +183,9 @@ pub trait RoleManager {
 
         let mut role = role;
         role.set_password(pass_hash);
-        role_mgr.set(idx, role.serialize());
+        role_mgr
+            .set(idx, role.serialize())
+            .map_err(|err| Error::Index(err.to_string()))?;
 
         self.save_role_mgr(role_mgr)?;
 
@@ -207,7 +209,9 @@ pub trait RoleManager {
 
         let mut role = role;
         role.set_name(name.to_string());
-        role_mgr.set(idx, role.serialize());
+        role_mgr
+            .set(idx, role.serialize())
+            .map_err(|err| Error::Index(err.to_string()))?;
 
         self.save_role_mgr(role_mgr)?;
 
@@ -224,7 +228,9 @@ pub trait RoleManager {
 
         let mut role = role;
         role.set_is_superuser(is_superuser);
-        role_mgr.set(idx, role.serialize());
+        role_mgr
+            .set(idx, role.serialize())
+            .map_err(|err| Error::Index(err.to_string()))?;
 
         self.save_role_mgr(role_mgr)?;
 
@@ -241,7 +247,9 @@ pub trait RoleManager {
             )));
         }
 
-        role_mgr.set(self.generate_role_rid(), role.serialize());
+        role_mgr
+            .set(self.generate_role_rid(), role.serialize())
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.save_role_mgr(role_mgr)?;
 
         Ok(())
@@ -290,7 +298,9 @@ pub trait DatabaseManager {
             )));
         }
         let mut db_mgr = self.get_db_mgr();
-        db_mgr.rekey(&database.to_string(), name.to_string());
+        db_mgr
+            .rekey(&database.to_string(), name.to_string())
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.save_db_mgr(db_mgr)
     }
 
@@ -372,7 +382,9 @@ pub trait RecordManager {
                     "A conflicting key has prevented the operation",
                 )));
             }
-            new_index_mgr.set(new_pkey.clone(), value);
+            new_index_mgr
+                .set(new_pkey.clone(), value)
+                .map_err(|err| Error::Index(err.to_string()))?;
         }
 
         self.save_index_mgr(database, table, new_index_mgr)

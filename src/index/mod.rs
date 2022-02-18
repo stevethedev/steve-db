@@ -5,6 +5,22 @@ use crate::serdes::{Deserializable, Serializable};
 pub use btree::BTree as BTreeIndex;
 pub use serial::Serial as SerialIndex;
 
+#[derive(PartialEq)]
+#[cfg_attr(test, derive(Debug))]
+pub struct Error(String);
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+impl From<&str> for Error {
+    fn from(s: &str) -> Self {
+        Self(s.to_owned())
+    }
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
 pub trait Index<TKey, TValue>: Serializable + Deserializable + Default
 where
     TKey: std::cmp::Ord + Serializable + Deserializable,
@@ -12,11 +28,11 @@ where
 {
     fn has(&self, key: &TKey) -> bool;
     fn get(&self, key: &TKey) -> Option<TValue>;
-    fn set(&mut self, key: TKey, value: TValue);
+    fn set(&mut self, key: TKey, value: TValue) -> Result<()>;
     fn delete(&mut self, key: &TKey) -> Option<(TKey, TValue)>;
     fn get_first(&self) -> Option<(TKey, TValue)>;
     fn get_next(&self, key: &TKey) -> Option<(TKey, TValue)>;
-    fn rekey(&mut self, from_key: &TKey, to_key: TKey);
+    fn rekey(&mut self, from_key: &TKey, to_key: TKey) -> Result<()>;
 
     fn for_each(&self, f: impl Fn((&TKey, &TValue))) {
         let mut pair = self.get_first();

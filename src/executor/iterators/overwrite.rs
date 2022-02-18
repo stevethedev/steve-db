@@ -13,15 +13,14 @@ pub struct RecordIterator {
 
 impl RecordIterator {
     pub fn create(
-        source: impl Into<UniversalRecordIterator>,
+        source: UniversalRecordIterator,
         field_names: &[Identifier],
         values: &[DataValue],
     ) -> Self {
-        let source = source.into();
         let source_fields = source.fields();
 
         // Reorder the values to match the source fields.
-        let values = source_fields
+        let processed_values = source_fields
             .iter()
             .map(|field| {
                 field_names.iter().enumerate().find_map(|(index, name)| {
@@ -36,7 +35,7 @@ impl RecordIterator {
 
         Self {
             source: Box::new(source),
-            values,
+            values: processed_values,
         }
     }
 }
@@ -53,7 +52,7 @@ impl Iterator for RecordIterator {
     fn next(&mut self) -> Option<Self::Item> {
         let values = &self.values;
         self.source.next().map(|(record_idx, record)| {
-            let record = record
+            let processed_record = record
                 .into_iter()
                 .zip(values)
                 .map(|(record_value, overwrite_value)| {
@@ -63,7 +62,7 @@ impl Iterator for RecordIterator {
                 })
                 .collect();
 
-            (record_idx, record)
+            (record_idx, processed_record)
         })
     }
 }
@@ -99,7 +98,7 @@ mod tests {
         );
 
         let select = RecordIterator::create(
-            first,
+            first.into(),
             &[Identifier::Simple("change_field".to_string())],
             &[DataValue::Integer(5)],
         );

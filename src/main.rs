@@ -1,5 +1,17 @@
 #![deny(clippy::all)]
 #![warn(clippy::cargo, clippy::nursery, clippy::pedantic)]
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::clone_on_ref_ptr,
+        clippy::create_dir,
+        clippy::else_if_without_else,
+        clippy::expect_used,
+        clippy::unneeded_field_pattern,
+        clippy::unwrap_in_result,
+        clippy::unwrap_used
+    )
+)]
 
 use crate::data::{ReplRequest, ReplResponse};
 use crate::storage::{start_workers, PersistentStorageManager};
@@ -32,9 +44,9 @@ fn main() {
                 eprintln!("Error: {:?}", err);
             }
         }
-        join_storage().expect("STORAGE thread panicked");
+        join_storage().ok();
     });
 
-    db_thread.join().expect("DB Thread panicked");
-    repl_thread.join().expect("REPL Thread panicked");
+    db_thread.join().ok();
+    repl_thread.join().ok();
 }

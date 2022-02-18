@@ -26,11 +26,14 @@ impl Default for MemoryManager {
 
         // Initialize the roles file.
         let mut role_mgr = <Self as RoleManager>::RoleIndex::default();
-        let hash = password_hash(DEFAULT_PASS).expect("Could not generate a default user password");
-        role_mgr.set(
-            0,
-            Role::create_superuser(DEFAULT_USER.to_string(), hash).serialize(),
-        );
+        let hash = password_hash(DEFAULT_PASS)
+            .unwrap_or_else(|x| panic!("Could not generate a default user password: {}", x));
+        role_mgr
+            .set(
+                0,
+                Role::create_superuser(DEFAULT_USER.to_string(), hash).serialize(),
+            )
+            .unwrap_or_else(|err| panic!("Could not generate the role manager: {}", err));
 
         let mut bytes = 1u128.serialize();
         bytes.append(&mut role_mgr.serialize());
@@ -88,7 +91,9 @@ impl PermissionManager for MemoryManager {
         let filename = "<root>/r_perm".to_string();
         let file = self.open_pseudo_file(&filename).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
-        index.set(role_id, permission);
+        index
+            .set(role_id, permission)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.write_pseudo_file(&filename, index.serialize());
         Ok(())
     }
@@ -118,7 +123,9 @@ impl PermissionManager for MemoryManager {
         let filename = "<root>/d_perm";
         let file = self.open_pseudo_file(filename).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
-        index.set(role_id, permission);
+        index
+            .set(role_id, permission)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.write_pseudo_file(filename, index.serialize());
         Ok(())
     }
@@ -154,7 +161,9 @@ impl PermissionManager for MemoryManager {
         let filename = format!("<root>/{}/d_perm", database_id);
         let file = self.open_pseudo_file(&filename).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
-        index.set(role_id, permission);
+        index
+            .set(role_id, permission)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.write_pseudo_file(&filename, index.serialize());
         Ok(())
     }
@@ -188,7 +197,9 @@ impl PermissionManager for MemoryManager {
         let filename = "<root>/t_perm";
         let file = self.open_pseudo_file(filename).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
-        index.set(role_id, permission);
+        index
+            .set(role_id, permission)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.write_pseudo_file(filename, index.serialize());
         Ok(())
     }
@@ -225,7 +236,9 @@ impl PermissionManager for MemoryManager {
         let filename = format!("<root>/{}/t_perm", database_id);
         let file = self.open_pseudo_file(&filename).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
-        index.set(role_id, permission);
+        index
+            .set(role_id, permission)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.write_pseudo_file(&filename, index.serialize());
         Ok(())
     }
@@ -259,7 +272,9 @@ impl PermissionManager for MemoryManager {
         let filename = "<root>/x_perm";
         let file = self.open_pseudo_file(filename).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
-        index.set(role_id, permission);
+        index
+            .set(role_id, permission)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.write_pseudo_file(filename, index.serialize());
         Ok(())
     }
@@ -296,7 +311,9 @@ impl PermissionManager for MemoryManager {
         let filename = format!("<root>/{}/x_perm", database_id);
         let file = self.open_pseudo_file(&filename).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
-        index.set(role_id, permission);
+        index
+            .set(role_id, permission)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.write_pseudo_file(&filename, index.serialize());
         Ok(())
     }
@@ -341,7 +358,9 @@ impl PermissionManager for MemoryManager {
         let filename = format!("<root>/{}/{}/x_perm", database_id, table_id);
         let file = self.open_pseudo_file(&filename).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
-        index.set(role_id, permission);
+        index
+            .set(role_id, permission)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.write_pseudo_file(&filename, index.serialize());
         Ok(())
     }
@@ -387,7 +406,9 @@ impl PermissionManager for MemoryManager {
         let filename = format!("<root>/{}/{}/t_perm", database_id, table_id);
         let file = self.open_pseudo_file(&filename).unwrap_or_default();
         let mut index = Self::PermissionIndex::deserialize(&file).unwrap_or_default();
-        index.set(role_id, permission);
+        index
+            .set(role_id, permission)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.write_pseudo_file(&filename, index.serialize());
         Ok(())
     }
@@ -453,7 +474,7 @@ impl DatabaseManager for MemoryManager {
     fn generate_database_id(&mut self) -> u128 {
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .expect("System time could not be generated")
+            .unwrap_or_default()
             .as_millis()
     }
 
@@ -465,7 +486,7 @@ impl DatabaseManager for MemoryManager {
         let db_file = self.open_pseudo_file("<root>/index").unwrap_or_default();
         Self::DbIndex::deserialize(&db_file).unwrap_or_else(|_| {
             let mut db_mgr = Self::DbIndex::default();
-            db_mgr.set(DEFAULT_DB.to_string(), 0);
+            db_mgr.set(DEFAULT_DB.to_string(), 0).ok();
             db_mgr
         })
     }
@@ -478,7 +499,9 @@ impl DatabaseManager for MemoryManager {
     fn write_database_md(&mut self, database: &str, buffer: Vec<u8>) -> Result<()> {
         let db_id = self.generate_database_id();
         let mut db_mgr = self.get_db_mgr();
-        db_mgr.set(database.to_string(), db_id);
+        db_mgr
+            .set(database.to_string(), db_id)
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.save_db_mgr(db_mgr)?;
         self.write_pseudo_file(&format!("<root>/{}/meta", db_id), buffer);
         Ok(())
@@ -510,16 +533,7 @@ impl DatabaseManager for MemoryManager {
 
     fn list_database_names(&mut self) -> Result<Vec<String>> {
         let db_mgr = self.get_db_mgr();
-
-        let mut names = vec![];
-        let (key, _) = db_mgr.get_first().unwrap();
-        names.push(key);
-
-        while let Some((key, _)) = db_mgr.get_next(names.last().unwrap()) {
-            names.push(key);
-        }
-
-        Ok(names)
+        Ok(db_mgr.map(|(key, _)| key.clone()))
     }
 
     fn drop_database(&mut self, database: &str) -> Result<()> {
@@ -541,7 +555,7 @@ impl TableManager for MemoryManager {
     fn generate_table_id(&mut self, _: &str) -> Result<u128> {
         Ok(SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .expect("System time could not be generated")
+            .map_err(|err| Error::Read(format!("System time could not be generated {}", err)))?
             .as_millis())
     }
 
@@ -569,7 +583,9 @@ impl TableManager for MemoryManager {
     fn write_table_md(&mut self, database: &str, table: &str, buffer: Vec<u8>) -> Result<()> {
         let mut table_mgr = self.get_table_mgr(database)?;
         if !table_mgr.has(&table.to_string()) {
-            table_mgr.set(table.to_string(), self.generate_table_id(database)?);
+            table_mgr
+                .set(table.to_string(), self.generate_table_id(database)?)
+                .map_err(|err| Error::Index(err.to_string()))?;
             self.save_table_mgr(database, table_mgr)?;
         }
         let db_id = self
@@ -623,7 +639,8 @@ impl TableManager for MemoryManager {
         }
 
         let mut mgr = self.get_table_mgr(database)?;
-        mgr.rekey(&table.to_string(), to.to_string());
+        mgr.rekey(&table.to_string(), to.to_string())
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.save_table_mgr(database, mgr)?;
 
         Ok(())
@@ -745,7 +762,9 @@ impl RecordManager for MemoryManager {
                 "Could not insert duplicate index",
             )));
         }
-        index_mgr.set(pkey, (insert_location, insert_size));
+        index_mgr
+            .set(pkey, (insert_location, insert_size))
+            .map_err(|err| Error::Index(err.to_string()))?;
         self.save_index_mgr(database, table, index_mgr)?;
 
         Ok(())
@@ -836,8 +855,12 @@ impl RecordManager for MemoryManager {
             return Err(Error::Index(String::from("Could not rekey record")));
         }
 
-        index_mgr.rekey(&old_key, new_key.clone());
-        index_mgr.set(new_key, (insert_location, insert_size));
+        index_mgr
+            .rekey(&old_key, new_key.clone())
+            .map_err(|err| Error::Index(err.to_string()))?;
+        index_mgr
+            .set(new_key, (insert_location, insert_size))
+            .map_err(|err| Error::Index(err.to_string()))?;
 
         self.save_index_mgr(database, table, index_mgr)?;
 

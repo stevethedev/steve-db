@@ -102,27 +102,27 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                 select::generate(&mut instructions, database, table, columns, joins, filter);
             }
 
-            Command::Union(first, second) => {
-                let mut first = generate(vec![*first])?;
-                let mut second = generate(vec![*second])?;
+            Command::Union(boxed_first, boxed_second) => {
+                let mut first = generate(vec![*boxed_first])?;
+                let mut second = generate(vec![*boxed_second])?;
 
                 instructions.append(&mut first);
                 instructions.push(Instruction::Push);
                 instructions.append(&mut second);
                 instructions.push(Instruction::Union);
             }
-            Command::Intersect(first, second) => {
-                let mut first = generate(vec![*first])?;
-                let mut second = generate(vec![*second])?;
+            Command::Intersect(boxed_first, boxed_second) => {
+                let mut first = generate(vec![*boxed_first])?;
+                let mut second = generate(vec![*boxed_second])?;
 
                 instructions.append(&mut first);
                 instructions.push(Instruction::Push);
                 instructions.append(&mut second);
                 instructions.push(Instruction::Intersect);
             }
-            Command::Difference(first, second) => {
-                let mut first = generate(vec![*first])?;
-                let mut second = generate(vec![*second])?;
+            Command::Difference(boxed_first, boxed_second) => {
+                let mut first = generate(vec![*boxed_first])?;
+                let mut second = generate(vec![*boxed_second])?;
 
                 instructions.append(&mut first);
                 instructions.push(Instruction::Push);
@@ -261,7 +261,10 @@ fn generate_show_grant(instructions: &mut Vec<Instruction>, show_grant: ShowGran
         ShowGrant::Table { database, table } => {
             instructions.push(Instruction::ListTablePermission { database, table });
         }
-        ShowGrant::Records { database, table } => match table {
+        ShowGrant::Records {
+            database,
+            table: opt_table,
+        } => match opt_table {
             Some(table) => {
                 instructions
                     .push(Instruction::ListDatabaseTableRecordPermission { database, table });

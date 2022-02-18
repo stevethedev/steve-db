@@ -6,6 +6,6 @@ mod serializer;
 pub use self::{
     buffer::{Builder as BufBuilder, Reader as BufReader},
     deserializer::Deserializable,
-    error::Error,
+    error::{Error, Result},
     serializer::Serializable,
 };

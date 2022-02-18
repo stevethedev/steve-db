@@ -42,6 +42,6 @@ mod tests {
     #[test]
     fn basic_check() {
         let hash = password_hash("password").expect("Should hash password");
-        assert_eq!(check_password("password", &hash), true);
+        assert!(check_password("password", &hash));
     }
 }

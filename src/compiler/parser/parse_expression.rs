@@ -25,6 +25,8 @@ where
                 Box::new(expr),
                 Box::new(right),
             ));
+        } else {
+            // There's no AND or OR, so continue on our way.
         }
 
         Some(expr)
