@@ -38,11 +38,20 @@ impl RecordIterator {
             .fields()
             .iter()
             .map(|first_field| {
-                last.fields()
+                let last_fields = last.fields();
+                last_fields
                     .iter()
                     .find(|&last_field| {
-                        first_field.identifier().simple_eq(last_field.identifier())
+                        // Find an exact match
+                        first_field.identifier() == last_field.identifier()
                             && (first_field.data_type() == last_field.data_type())
+                    })
+                    .or_else(|| {
+                        // Or else find a close-enough match
+                        last_fields.iter().find(|&last_field| {
+                            first_field.identifier().simple_eq(last_field.identifier())
+                                && (first_field.data_type() == last_field.data_type())
+                        })
                     })
                     .cloned()
             })
