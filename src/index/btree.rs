@@ -365,10 +365,7 @@ where
         self.root.next(key).map(Clone::clone)
     }
     fn rekey(&mut self, from_key: &TKey, to_key: TKey) {
-        println!("DELETE {:?} - {:?}", from_key, self.root);
         if let Some((_, value)) = self.delete(from_key) {
-            println!("DELETED {:?}", from_key);
-            println!("INSERTED {:?} - {:?}", to_key, value);
             self.insert((to_key, value));
         }
     }
