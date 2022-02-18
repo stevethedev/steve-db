@@ -1009,45 +1009,57 @@ fn run_internal(
                 let metadata = retrieve_metadata(storage, database.clone(), table.to_string())?;
                 let fields = metadata.fields();
 
-                acc.map(|(cursor, record)| {
-                    let pkey = serialize_pkey(&metadata, &record);
-                    // Reject changes where the table expects a primary key but none is defined.
-                    if pkey.is_none() && !metadata.primary_key().is_empty() {
-                        return None;
-                    }
-                    serialize_field_values(fields, &record).map(|x| (cursor, pkey, x))
-                })
-                .collect::<Option<Vec<_>>>()
-                .ok_or_else(|| Error::Runtime(String::from("Failed to encode records")))?
-                .into_iter()
-                .map(|(cursor, pkey, buffer)| {
-                    storage_request!(
-                        storage,
-                        if let Some(key) = cursor {
-                            ensure_perms!(perm_cache
-                                .get_table_record_permission(&database, &table)
-                                .update());
-                            StorageRequest::UpdateRecord {
-                                database: database.clone(),
-                                table: table.clone(),
-                                old_key: key,
-                                new_key: pkey,
-                                buffer,
-                            }
-                        } else {
-                            ensure_perms!(perm_cache
-                                .get_table_record_permission(&database, &table)
-                                .create());
-                            StorageRequest::AddRecord {
-                                database: database.clone(),
-                                table: table.clone(),
-                                pkey,
-                                buffer,
-                            }
+                let result = acc
+                    .map(|(cursor, record)| {
+                        let pkey = serialize_pkey(&metadata, &record);
+                        // Reject changes where the table expects a primary key but none is defined.
+                        if pkey.is_none() && !metadata.primary_key().is_empty() {
+                            return None;
                         }
+                        serialize_field_values(fields, &record).map(|x| (cursor, pkey, x))
+                    })
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or_else(|| Error::Runtime(String::from("Failed to encode records")))?
+                    .into_iter()
+                    .map(|(cursor, pkey, buffer)| {
+                        storage_request!(
+                            storage,
+                            if let Some(key) = cursor {
+                                ensure_perms!(perm_cache
+                                    .get_table_record_permission(&database, &table)
+                                    .update());
+                                StorageRequest::UpdateRecord {
+                                    database: database.clone(),
+                                    table: table.clone(),
+                                    old_key: key,
+                                    new_key: pkey,
+                                    buffer,
+                                }
+                            } else {
+                                ensure_perms!(perm_cache
+                                    .get_table_record_permission(&database, &table)
+                                    .create());
+                                StorageRequest::AddRecord {
+                                    database: database.clone(),
+                                    table: table.clone(),
+                                    pkey,
+                                    buffer,
+                                }
+                            }
+                        )
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+
+                put_accumulator!(
+                    proc,
+                    SimpleRecordIterator::create(
+                        vec![QueryField::new(
+                            Identifier::Simple(String::from("Records")),
+                            DataType::Integer
+                        )],
+                        vec![(None, vec![DataValue::Integer(result.len() as i64)])]
                     )
-                })
-                .collect::<Result<Vec<_>, _>>()?;
+                );
             }
 
             Instruction::Read {
