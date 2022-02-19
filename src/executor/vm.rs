@@ -610,15 +610,8 @@ fn run_internal(
             // DATABASE CRUD
             // --------------------------------------------------------------------------------------------------------
             Instruction::CreateDatabase { database, buffer } => {
-                let database_id = storage_request_db_id!(storage, database)?;
-                ensure_perms!(perm_cache
-                    .get_local_database_permission(database_id)
-                    .create());
-                let response = storage_request!(
-                    storage,
-                    StorageRequest::ReadDatabaseMetadata { database_id }
-                );
-                if response.is_ok() {
+                ensure_perms!(perm_cache.get_global_db_permission().create());
+                if storage_request_db_id!(storage, database).is_ok() {
                     return Err(Error::Runtime(format!(
                         "Database {} already exists",
                         database
@@ -780,12 +773,8 @@ fn run_internal(
             } => {
                 let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
                 ensure_perms!(perm_cache.get_db_table_permission(database_id).create());
-                let table_id = storage_request_table_id!(storage, database_id, table)?;
-                if retrieve_metadata(storage, database_id, table_id).is_ok() {
-                    return Err(Error::Runtime(format!(
-                        "Table {}.{} already exists!",
-                        database_id, table
-                    )));
+                if storage_request_table_id!(storage, database_id, table).is_ok() {
+                    return Err(Error::Runtime(format!("Table {} already exists!", table)));
                 }
                 storage_request!(
                     storage,

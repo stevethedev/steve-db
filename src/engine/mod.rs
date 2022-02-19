@@ -60,7 +60,7 @@ fn run_query(
     database: &str,
     query_string: &str,
 ) -> Result<(Vec<Field>, Vec<Record>), String> {
-    let instructions = match compiler::compile(query_string) {
+    let instructions = match compiler::compile(role, query_string) {
         Ok(instr) => instr,
         Err(err) => {
             return Err(err);

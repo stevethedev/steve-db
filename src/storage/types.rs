@@ -358,7 +358,7 @@ pub trait RecordManager {
         &mut self,
         database_id: u128,
         table_id: u128,
-        index_mgr: Self::IndexManager,
+        index_mgr: &Self::IndexManager,
     ) -> Result<()>;
 
     fn rekey(
@@ -384,7 +384,7 @@ pub trait RecordManager {
                 .map_err(|err| Error::Index(err.to_string()))?;
         }
 
-        self.save_index_mgr(database_id, table_id, new_index_mgr)
+        self.save_index_mgr(database_id, table_id, &new_index_mgr)
     }
 
     fn add_record(
@@ -426,7 +426,7 @@ pub trait RecordManager {
     fn delete_record(&mut self, database_id: u128, table_id: u128, key: &PrimaryKey) -> Result<()>;
 
     fn truncate_table(&mut self, database_id: u128, table_id: u128) -> Result<()> {
-        self.save_index_mgr(database_id, table_id, Self::IndexManager::default())
+        self.save_index_mgr(database_id, table_id, &Self::IndexManager::default())
     }
 }
 

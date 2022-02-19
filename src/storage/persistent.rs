@@ -2,6 +2,7 @@ use crate::crypto::password_hash;
 use crate::data::{Database, Permission, PrimaryKey, Role};
 use crate::index::{BTreeIndex, Index};
 use crate::serdes::{Deserializable, Serializable};
+use crate::storage::index_cache::IndexCache;
 use crate::storage::types::{
     DatabaseManager, PermissionManager, RecordManager, RoleManager, StagingManager, TupleLen,
     TupleStart,
@@ -46,12 +47,16 @@ fn get_data_root() -> PathBuf {
 
 pub struct Persistent {
     data_root: std::path::PathBuf,
+    table_indexes: IndexCache<(u128, u128), <Self as RecordManager>::IndexManager, 10>,
 }
 
 impl Default for Persistent {
     fn default() -> Self {
         let data_root = get_data_root();
-        let mut db = Self { data_root };
+        let mut db = Self {
+            data_root,
+            table_indexes: Default::default(),
+        };
 
         db.initialize().unwrap_or_else(|_| {
             panic!(
@@ -61,6 +66,59 @@ impl Default for Persistent {
         });
 
         db
+    }
+}
+
+impl Persistent {
+    fn read_and_put_table_mgr(
+        &mut self,
+        database_id: u128,
+        table_id: u128,
+    ) -> &mut <Self as RecordManager>::IndexManager {
+        let mgr = {
+            let index_file = self
+                .read_table_file(database_id, table_id, RECORD_INDEX_FILE)
+                .unwrap_or_default();
+            BTreeIndex::deserialize(&index_file)
+                .unwrap_or_else(|_| <Self as RecordManager>::IndexManager::default())
+        };
+        self.table_indexes.put((database_id, table_id), mgr)
+    }
+
+    fn with_index_mgr<T>(
+        &mut self,
+        database_id: u128,
+        table_id: u128,
+        handle: impl Fn(&<Self as RecordManager>::IndexManager) -> T,
+    ) -> T {
+        match self.table_indexes.get(&(database_id, table_id)) {
+            Some(index_mgr) => handle(index_mgr),
+            None => {
+                let index_mgr = self.get_index_mgr(database_id, table_id);
+                let result = handle(&index_mgr);
+                self.table_indexes.put((database_id, table_id), index_mgr);
+                result
+            }
+        }
+    }
+
+    fn with_index_mgr_mut<T>(
+        &mut self,
+        database_id: u128,
+        table_id: u128,
+        handle: impl FnOnce(&mut <Self as RecordManager>::IndexManager) -> T,
+    ) -> Result<T> {
+        if let Some((k, mut index_mgr)) = self.table_indexes.take(&(database_id, table_id)) {
+            let result = handle(&mut index_mgr);
+            self.save_index_mgr(database_id, table_id, &index_mgr)?;
+            self.table_indexes.put(k, index_mgr);
+            Ok(result)
+        } else {
+            let index_mgr = &mut self.get_index_mgr(database_id, table_id);
+            let result = handle(index_mgr);
+            self.save_index_mgr(database_id, table_id, index_mgr)?;
+            Ok(result)
+        }
     }
 }
 
@@ -1199,7 +1257,7 @@ impl RecordManager for Persistent {
         &mut self,
         database_id: u128,
         table_id: u128,
-        index_mgr: Self::IndexManager,
+        index_mgr: &Self::IndexManager,
     ) -> Result<()> {
         self.write_table_file(
             database_id,
@@ -1248,17 +1306,19 @@ impl RecordManager for Persistent {
         let pkey = pkey.unwrap_or_else(|| counter.serialize());
 
         // The counter is used as an index, here
-        let mut index_mgr = self.get_index_mgr(database_id, table_id);
-        if index_mgr.has(&pkey) {
-            return Err(Error::Index(String::from(
-                "Duplicate index during insertion",
-            )));
-        }
-        index_mgr
-            .set(pkey, (insert_location, insert_size))
-            .map_err(|err| Error::Index(err.to_string()))?;
-        self.save_index_mgr(database_id, table_id, index_mgr)?;
-        Ok(())
+        self.with_index_mgr_mut(database_id, table_id, {
+            move |index_mgr| {
+                if index_mgr.has(&pkey) {
+                    return Err(Error::Index(String::from(
+                        "Duplicate index during insertion",
+                    )));
+                }
+                index_mgr
+                    .set(pkey, (insert_location, insert_size))
+                    .map_err(|err| Error::Index(err.to_string()))?;
+                Ok(())
+            }
+        })?
     }
 
     fn read_first_record(
@@ -1266,10 +1326,11 @@ impl RecordManager for Persistent {
         database_id: u128,
         table_id: u128,
     ) -> Result<Option<(PrimaryKey, Vec<u8>)>> {
-        let (key, (start, size)) = match self.get_index_mgr(database_id, table_id).get_first() {
-            Some(value) => value,
-            None => return Ok(None),
-        };
+        let (key, (start, size)) =
+            match self.with_index_mgr(database_id, table_id, |im| im.get_first()) {
+                Some(value) => value,
+                None => return Ok(None),
+            };
 
         Ok(Some((
             key,
@@ -1283,10 +1344,11 @@ impl RecordManager for Persistent {
         table_id: u128,
         key: &PrimaryKey,
     ) -> Result<Option<(PrimaryKey, Vec<u8>)>> {
-        let (key, (start, size)) = match self.get_index_mgr(database_id, table_id).get_next(key) {
-            Some(value) => value,
-            None => return Ok(None),
-        };
+        let (key, (start, size)) =
+            match self.with_index_mgr(database_id, table_id, |im| im.get_next(key)) {
+                Some(value) => value,
+                None => return Ok(None),
+            };
 
         Ok(Some((
             key,
@@ -1300,12 +1362,11 @@ impl RecordManager for Persistent {
         table_id: u128,
         key: &PrimaryKey,
     ) -> Result<Option<Vec<u8>>> {
-        let index_mgr = self.get_index_mgr(database_id, table_id);
-
-        let (read_location, read_len) = match index_mgr.get(key) {
-            None => return Err(Error::Read(String::from("Could not read record key"))),
-            Some(s) => s,
-        };
+        let (read_location, read_len) =
+            match self.with_index_mgr(database_id, table_id, |im| im.get(key)) {
+                None => return Err(Error::Read(String::from("Could not read record key"))),
+                Some(s) => s,
+            };
 
         Ok(Some(self.read_table_file_at(
             database_id,
@@ -1328,27 +1389,59 @@ impl RecordManager for Persistent {
             self.append_table_file(database_id, table_id, RECORD_DATA_FILE, &buffer)?;
 
         // The counter is used as an index, here
-        let mut index_mgr = self.get_index_mgr(database_id, table_id);
-        if old_key != new_key && index_mgr.has(&new_key) {
-            return Err(Error::Index(String::from("Could not rekey indexes")));
-        }
+        self.with_index_mgr_mut(database_id, table_id, |index_mgr| {
+            if old_key != new_key && index_mgr.has(&new_key) {
+                return Err(Error::Index(String::from("Could not rekey indexes")));
+            }
 
-        index_mgr
-            .rekey(&old_key, new_key.clone())
-            .map_err(|err| Error::Index(err.to_string()))?;
-        index_mgr
-            .set(new_key, (insert_location, insert_size))
-            .map_err(|err| Error::Index(err.to_string()))?;
+            index_mgr
+                .rekey(&old_key, new_key.clone())
+                .map_err(|err| Error::Index(err.to_string()))?;
+            index_mgr
+                .set(new_key, (insert_location, insert_size))
+                .map_err(|err| Error::Index(err.to_string()))?;
 
-        self.save_index_mgr(database_id, table_id, index_mgr)?;
-
-        Ok(())
+            Ok(())
+        })?
     }
 
     fn delete_record(&mut self, database_id: u128, table_id: u128, key: &PrimaryKey) -> Result<()> {
-        let mut index_mgr = self.get_index_mgr(database_id, table_id);
-        index_mgr.delete(key);
-        self.save_index_mgr(database_id, table_id, index_mgr)?;
+        self.with_index_mgr_mut(database_id, table_id, |index_mgr| {
+            index_mgr.delete(key);
+        });
+        Ok(())
+    }
+
+    fn rekey(
+        &mut self,
+        database_id: u128,
+        table_id: u128,
+        reset: Vec<(PrimaryKey, PrimaryKey)>,
+    ) -> Result<()> {
+        let reset_ref = &reset;
+        let index_mgr = self.with_index_mgr(database_id, table_id, move |old_index_mgr| {
+            let mut new_index_mgr = Self::IndexManager::default();
+
+            for (old_pkey, new_pkey) in reset_ref {
+                let value = old_index_mgr
+                    .get(old_pkey)
+                    .ok_or_else(|| Error::Index(String::from("Could not get record key")))?;
+                if new_index_mgr.has(new_pkey) {
+                    return Err(Error::Index(String::from(
+                        "A conflicting key has prevented the operation",
+                    )));
+                }
+                new_index_mgr
+                    .set(new_pkey.clone(), value)
+                    .map_err(|err| Error::Index(err.to_string()))?;
+            }
+
+            Ok(new_index_mgr)
+        })?;
+
+        self.save_index_mgr(database_id, table_id, &index_mgr)?;
+        self.table_indexes.put((database_id, table_id), index_mgr);
+
         Ok(())
     }
 }
@@ -1376,6 +1469,7 @@ impl StagingManager for Persistent {
             return Ok(());
         }
 
+        self.table_indexes.take(&(database_id, table_id));
         self.remove_table_file(database_id, table_id, RECORD_INDEX_FILE.as_ref())
             .ok();
         self.copy_table_file(
@@ -1431,7 +1525,10 @@ mod tests {
     impl Persistent {
         pub fn new(data_root: impl Into<PathBuf>) -> Self {
             let data_root = data_root.into();
-            let mut db = Self { data_root };
+            let mut db = Self {
+                data_root,
+                ..Default::default()
+            };
 
             db.initialize().unwrap_or_else(|_| {
                 panic!(
@@ -1994,7 +2091,7 @@ mod tests {
         dbs.save_index_mgr(
             database_id,
             table_id,
-            <Persistent as RecordManager>::IndexManager::deserialize(&index_mgr.serialize())
+            &<Persistent as RecordManager>::IndexManager::deserialize(&index_mgr.serialize())
                 .expect("deserialization"),
         )
         .expect("Save the index manager");

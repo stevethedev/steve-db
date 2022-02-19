@@ -3,6 +3,7 @@ mod select;
 
 use crate::compiler::parser::ShowGrant;
 use crate::crypto::password_hash;
+use crate::data::Permission;
 use crate::{
     compiler::parser::{
         Alterable, Command, Creatable, DatabaseAlteration, Droppable, RoleAlteration, Showable,
@@ -22,7 +23,7 @@ impl std::fmt::Display for Error {
     }
 }
 
-pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
+pub fn generate(current_role: &str, commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
     let mut instructions = vec![];
 
     for command in commands {
@@ -40,7 +41,9 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                 let mut role = role;
                 let hash = password_hash(role.password()).map_err(Error)?;
                 role.set_password(hash);
+                let role_name = role.name().to_owned();
                 instructions.push(Instruction::CreateRole { role });
+                instructions.push(Instruction::ShowRole { role: role_name });
             }
             Command::Show(Showable::Role { name }) => {
                 instructions.push(match name {
@@ -54,8 +57,17 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
 
             Command::Create(Creatable::Database(database)) => {
                 instructions.push(Instruction::CreateDatabase {
-                    database: database.name().to_string(),
+                    database: database.name().to_owned(),
                     buffer: database.serialize(),
+                });
+                instructions.push(Instruction::AlterLocalDatabasePermission {
+                    permission: Permission::full(),
+                    database: database.name().to_owned(),
+                    is_grant: true,
+                    role: current_role.to_owned(),
+                });
+                instructions.push(Instruction::ShowDatabase {
+                    database: database.name().to_owned(),
                 });
             }
             Command::Show(Showable::Database { name: db_opt }) => {
@@ -74,10 +86,18 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                 metadata,
             }) => {
                 instructions.push(Instruction::CreateTable {
-                    database,
-                    table,
+                    database: database.clone(),
+                    table: table.clone(),
                     buffer: metadata.serialize(),
                 });
+                instructions.push(Instruction::AlterLocalTablePermission {
+                    permission: Permission::full(),
+                    database: database.clone(),
+                    table: table.clone(),
+                    is_grant: true,
+                    role: current_role.to_owned(),
+                });
+                instructions.push(Instruction::ShowTable { database, table });
             }
             Command::Show(Showable::Table {
                 database: db_name,
@@ -103,8 +123,8 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
             }
 
             Command::Union(boxed_first, boxed_second) => {
-                let mut first = generate(vec![*boxed_first])?;
-                let mut second = generate(vec![*boxed_second])?;
+                let mut first = generate(current_role, vec![*boxed_first])?;
+                let mut second = generate(current_role, vec![*boxed_second])?;
 
                 instructions.append(&mut first);
                 instructions.push(Instruction::Push);
@@ -112,8 +132,8 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                 instructions.push(Instruction::Union);
             }
             Command::Intersect(boxed_first, boxed_second) => {
-                let mut first = generate(vec![*boxed_first])?;
-                let mut second = generate(vec![*boxed_second])?;
+                let mut first = generate(current_role, vec![*boxed_first])?;
+                let mut second = generate(current_role, vec![*boxed_second])?;
 
                 instructions.append(&mut first);
                 instructions.push(Instruction::Push);
@@ -121,8 +141,8 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
                 instructions.push(Instruction::Intersect);
             }
             Command::Difference(boxed_first, boxed_second) => {
-                let mut first = generate(vec![*boxed_first])?;
-                let mut second = generate(vec![*boxed_second])?;
+                let mut first = generate(current_role, vec![*boxed_first])?;
+                let mut second = generate(current_role, vec![*boxed_second])?;
 
                 instructions.append(&mut first);
                 instructions.push(Instruction::Push);
