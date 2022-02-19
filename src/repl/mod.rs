@@ -85,6 +85,7 @@ impl<'a> Repl<'a> {
         if trimmed.starts_with('.') {
             let commands = trimmed.split_whitespace().collect::<Vec<_>>();
             self.process_command(role, &commands);
+            return;
         }
 
         if let Err(err) = self.tx.send(ReplRequest::Query {

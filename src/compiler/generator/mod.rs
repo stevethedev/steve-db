@@ -156,8 +156,8 @@ pub fn generate(commands: Vec<Command>) -> Result<Vec<Instruction>, Error> {
             Command::Insert {
                 database,
                 table,
-                columns: _,
                 values,
+                ..
             } => {
                 // TODO: Support partial-tuple insertions.
                 // let fields = match columns {
