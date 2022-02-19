@@ -11,8 +11,8 @@ use crate::storage::{StorageReceiver, StorageRequest, StorageResponse, StorageWo
 pub struct RecordIterator {
     requester: StorageWorkerSender,
     receiver: StorageReceiver,
-    database: String,
-    table: String,
+    database_id: u128,
+    table_id: u128,
     fields: Vec<QueryField>,
     cur_key: Option<PrimaryKey>,
 }
@@ -20,20 +20,20 @@ pub struct RecordIterator {
 impl Clone for RecordIterator {
     fn clone(&self) -> Self {
         Self {
-            database: self.database.clone(),
+            database_id: self.database_id,
             requester: self.requester.clone(),
             receiver: self.requester.send(match &self.cur_key {
                 Some(key) => ReadRecord {
-                    database: self.database.clone(),
-                    table: self.table.clone(),
+                    database_id: self.database_id,
+                    table_id: self.table_id,
                     key: key.clone(),
                 },
                 None => ReadFirstRecord {
-                    database: self.database.clone(),
-                    table: self.table.clone(),
+                    database_id: self.database_id,
+                    table_id: self.table_id,
                 },
             }),
-            table: self.table.clone(),
+            table_id: self.table_id,
             fields: self.fields.clone(),
             cur_key: self.cur_key.clone(),
         }
@@ -43,14 +43,16 @@ impl Clone for RecordIterator {
 impl PartialEq for RecordIterator {
     fn eq(&self, other: &Self) -> bool {
         // no need to check `requester`, since it shouldn't matter where we are reading from.
-        self.table == other.table && self.fields == other.fields && self.cur_key == other.cur_key
+        self.table_id == other.table_id
+            && self.fields == other.fields
+            && self.cur_key == other.cur_key
     }
 }
 
 #[cfg(test)]
 impl std::fmt::Debug for RecordIterator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "RecordIterator {{ receiver: <<receiver>>, requester: <<requester>>, table: {:?}, fields: {:?} }}", self.table, self.fields)
+        write!(f, "RecordIterator {{ receiver: <<receiver>>, requester: <<requester>>, table: {:?}, fields: {:?} }}", self.table_id, self.fields)
     }
 }
 
@@ -63,20 +65,20 @@ impl From<RecordIterator> for UniversalRecordIterator {
 impl RecordIterator {
     pub fn create(
         requester: StorageWorkerSender,
-        database: String,
-        table: String,
+        database_id: u128,
+        table_id: u128,
         fields: Vec<QueryField>,
     ) -> Self {
         // Prepare to start receiving records.
         let receiver = requester.send(StorageRequest::ReadFirstRecord {
-            database: database.clone(),
-            table: table.clone(),
+            database_id,
+            table_id,
         });
         Self {
             requester,
             receiver,
-            database,
-            table,
+            database_id,
+            table_id,
             fields,
             cur_key: None,
         }
@@ -102,8 +104,8 @@ impl Iterator for RecordIterator {
 
         // Queue the next record. We'll retrieve it if we need it.
         self.receiver = self.requester.send(StorageRequest::ReadNextRecord {
-            database: self.database.clone(),
-            table: self.table.clone(),
+            database_id: self.database_id,
+            table_id: self.table_id,
             key: key.clone(),
         });
 
@@ -119,8 +121,8 @@ impl RecordIteratorTrait for RecordIterator {
     fn restart(&mut self) {
         self.cur_key = None;
         self.receiver = self.requester.send(StorageRequest::ReadFirstRecord {
-            database: self.database.clone(),
-            table: self.table.clone(),
+            database_id: self.database_id,
+            table_id: self.table_id,
         });
     }
 }

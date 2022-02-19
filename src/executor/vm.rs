@@ -118,6 +118,45 @@ macro_rules! storage_request_perms {
     }};
 }
 
+macro_rules! storage_request_db_id {
+    ($storage:ident, $name:expr) => {{
+        storage_request!(
+            $storage,
+            StorageRequest::GetDatabaseId {
+                database: $name.to_string()
+            }
+        )
+        .and_then(|x| match x {
+            StorageResponse::DatabaseId { id } => Ok(id),
+            _ => Err(Error::Runtime(format!("Could not load database {}", $name))),
+        })
+    }};
+
+    ($storage:ident, $fallback:expr, $name:expr) => {{
+        if let Some(db_name) = $name {
+            storage_request_db_id!($storage, db_name)
+        } else {
+            Ok($fallback)
+        }
+    }};
+}
+
+macro_rules! storage_request_table_id {
+    ($storage:ident, $db_id:expr, $name:expr) => {{
+        storage_request!(
+            $storage,
+            StorageRequest::GetTableId {
+                database_id: $db_id,
+                table: $name.to_string()
+            }
+        )
+        .and_then(|x| match x {
+            StorageResponse::TableId { id } => Ok(id),
+            _ => Err(Error::Runtime(format!("Could not load table {}", $name))),
+        })
+    }};
+}
+
 macro_rules! list_grants {
     ($proc:ident, $perms:expr) => {
         put_accumulator!(
@@ -193,6 +232,8 @@ fn run_internal(
             flatten_result(storage.send($e).recv())
         };
     }
+
+    let current_db_id = storage_request_db_id!(storage, database)?;
 
     let mut perm_cache = PermissionCache::new(storage.clone(), user.to_string());
 
@@ -320,58 +361,60 @@ fn run_internal(
                     storage_request_perms!(storage, StorageRequest::ListGlobalRecordPermission)?;
                 list_grants!(proc, perms);
             }
-            Instruction::ListDatabasePermission { database: db_opt } => {
-                let database = db_opt.unwrap_or_else(|| database.to_string());
-                ensure_perms!(perm_cache.get_local_database_permission(&database).grant());
+            Instruction::ListDatabasePermission { database: db_name } => {
+                let database_id = storage_request_db_id!(storage, current_db_id, &db_name)?;
+                ensure_perms!(perm_cache
+                    .get_local_database_permission(database_id)
+                    .grant());
                 let perms = storage_request_perms!(
                     storage,
-                    StorageRequest::ListDatabasePermission { database }
+                    StorageRequest::ListDatabasePermission { database_id }
                 )?;
                 list_grants!(proc, perms);
             }
-            Instruction::ListDatabaseTablePermission { database: db_opt } => {
-                let database = db_opt.unwrap_or_else(|| database.to_string());
-                ensure_perms!(perm_cache.get_db_table_permission(&database).grant());
+            Instruction::ListDatabaseTablePermission { database: db_name } => {
+                let database_id = storage_request_db_id!(storage, current_db_id, &db_name)?;
+                ensure_perms!(perm_cache.get_db_table_permission(database_id).grant());
                 let perms = storage_request_perms!(
                     storage,
-                    StorageRequest::ListDatabaseTablesPermission { database }
+                    StorageRequest::ListDatabaseTablesPermission { database_id }
                 )?;
                 list_grants!(proc, perms);
             }
-            Instruction::ListDatabaseRecordPermission { database: db_opt } => {
-                let database = db_opt.unwrap_or_else(|| database.to_string());
-                ensure_perms!(perm_cache.get_db_record_permission(&database).grant());
+            Instruction::ListDatabaseRecordPermission { database: db_name } => {
+                let database_id = storage_request_db_id!(storage, current_db_id, &db_name)?;
+                ensure_perms!(perm_cache.get_db_record_permission(database_id).grant());
                 let perms = storage_request_perms!(
                     storage,
-                    StorageRequest::ListDatabaseRecordPermission { database }
+                    StorageRequest::ListDatabaseRecordPermission { database_id }
                 )?;
                 list_grants!(proc, perms);
             }
             Instruction::ListTablePermission {
-                database: db_opt,
+                database: db_name,
                 table,
             } => {
-                let database = db_opt.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, &db_name)?;
                 ensure_perms!(perm_cache
-                    .get_local_table_permission(&database, &table)
+                    .get_local_table_permission(database_id, &table)
                     .grant());
                 let perms = storage_request_perms!(
                     storage,
-                    StorageRequest::ListDatabaseTablePermission { database, table }
+                    StorageRequest::ListDatabaseTablePermission { database_id, table }
                 )?;
                 list_grants!(proc, perms);
             }
             Instruction::ListDatabaseTableRecordPermission {
-                database: db_opt,
+                database: db_name,
                 table,
             } => {
-                let database = db_opt.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, &db_name)?;
                 ensure_perms!(perm_cache
-                    .get_table_record_permission(&database, &table)
+                    .get_table_record_permission(database_id, &table)
                     .grant());
                 let perms = storage_request_perms!(
                     storage,
-                    StorageRequest::ListDatabaseTableRecordPermission { database, table }
+                    StorageRequest::ListDatabaseTableRecordPermission { database_id, table }
                 )?;
                 list_grants!(proc, perms);
             }
@@ -385,14 +428,17 @@ fn run_internal(
                 database: db,
                 permission,
             } => {
-                ensure_perms!(perm_cache.get_local_database_permission(&db).grant());
+                let database_id = storage_request_db_id!(storage, db)?;
+                ensure_perms!(perm_cache
+                    .get_local_database_permission(database_id)
+                    .grant());
                 let perm = load_perms!(StorageRequest::GetLocalDatabasePermission {
                     role: role.clone(),
-                    database: db.clone()
+                    database_id
                 })?;
                 set_perms!(StorageRequest::SetLocalDatabasePermission {
                     role,
-                    database: db,
+                    database_id,
                     permission: if is_grant {
                         permission + perm
                     } else {
@@ -406,14 +452,17 @@ fn run_internal(
                 database,
                 permission,
             } => {
-                ensure_perms!(perm_cache.get_local_database_permission(&database).grant());
+                let database_id = storage_request_db_id!(storage, database)?;
+                ensure_perms!(perm_cache
+                    .get_local_database_permission(database_id)
+                    .grant());
                 let perm = load_perms!(StorageRequest::GetDbTablePermission {
                     role: role.clone(),
-                    database: database.clone()
+                    database_id
                 })?;
                 set_perms!(StorageRequest::SetDbTablePermission {
                     role,
-                    database,
+                    database_id,
                     permission: if is_grant {
                         permission + perm
                     } else {
@@ -427,14 +476,17 @@ fn run_internal(
                 database,
                 permission,
             } => {
-                ensure_perms!(perm_cache.get_local_database_permission(&database).grant());
+                let database_id = storage_request_db_id!(storage, database)?;
+                ensure_perms!(perm_cache
+                    .get_local_database_permission(database_id)
+                    .grant());
                 let perm = load_perms!(StorageRequest::GetDbRecordPermission {
                     role: role.clone(),
-                    database: database.clone(),
+                    database_id,
                 })?;
                 set_perms!(StorageRequest::SetDbRecordPermission {
                     role,
-                    database,
+                    database_id,
                     permission: if is_grant {
                         permission + perm
                     } else {
@@ -445,22 +497,22 @@ fn run_internal(
             Instruction::AlterLocalTablePermission {
                 is_grant,
                 role,
-                database: db_opt,
+                database: db_name,
                 table,
                 permission,
             } => {
-                let database = db_opt.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, &db_name)?;
                 ensure_perms!(perm_cache
-                    .get_local_table_permission(&database, &table)
+                    .get_local_table_permission(database_id, &table)
                     .grant());
                 let perms = load_perms!(StorageRequest::GetLocalTablePermission {
                     role: role.clone(),
                     table: table.clone(),
-                    database: database.clone(),
+                    database_id,
                 })?;
                 set_perms!(StorageRequest::SetLocalTablePermission {
                     role,
-                    database,
+                    database_id,
                     table,
                     permission: if is_grant {
                         permission + perms
@@ -472,22 +524,22 @@ fn run_internal(
             Instruction::AlterTableRecordPermission {
                 is_grant,
                 role,
-                database: db_opt,
+                database: db_name,
                 table,
                 permission,
             } => {
-                let database = db_opt.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, &db_name)?;
                 ensure_perms!(perm_cache
-                    .get_local_table_permission(&database, &table)
+                    .get_local_table_permission(database_id, &table)
                     .grant());
                 let perms = load_perms!(StorageRequest::GetDbTableRecordPermission {
                     role: role.clone(),
-                    database: database.clone(),
+                    database_id,
                     table: table.clone()
                 })?;
                 set_perms!(StorageRequest::SetDbTableRecordPermission {
                     role,
-                    database,
+                    database_id,
                     table,
                     permission: if is_grant {
                         permission + perms
@@ -558,12 +610,13 @@ fn run_internal(
             // DATABASE CRUD
             // --------------------------------------------------------------------------------------------------------
             Instruction::CreateDatabase { database, buffer } => {
-                ensure_perms!(perm_cache.get_local_database_permission(&database).create());
+                let database_id = storage_request_db_id!(storage, database)?;
+                ensure_perms!(perm_cache
+                    .get_local_database_permission(database_id)
+                    .create());
                 let response = storage_request!(
                     storage,
-                    StorageRequest::ReadDatabaseMetadata {
-                        database: database.clone(),
-                    }
+                    StorageRequest::ReadDatabaseMetadata { database_id }
                 );
                 if response.is_ok() {
                     return Err(Error::Runtime(format!(
@@ -598,22 +651,29 @@ fn run_internal(
                 put_accumulator!(proc, SimpleRecordIterator::create(fields, names));
             }
             Instruction::ShowDatabase { database } => {
-                ensure_perms!(perm_cache.get_local_database_permission(&database).read());
+                let database_id = storage_request_db_id!(storage, database)?;
+                ensure_perms!(perm_cache.get_local_database_permission(database_id).read());
                 let bytes = storage_request_bytes!(
                     storage,
-                    StorageRequest::ReadDatabaseMetadata { database }
+                    StorageRequest::ReadDatabaseMetadata { database_id }
                 )?;
-                let database =
+                let db_md =
                     Database::deserialize(&bytes).map_err(|err| Error::Runtime(err.to_string()))?;
-                let (fields, records) = database.get_pseudo_table();
+                let (fields, records) = db_md.get_pseudo_table();
                 put_accumulator!(proc, SimpleRecordIterator::create(fields, records));
             }
             Instruction::RenameDatabase { database, name } => {
-                ensure_perms!(perm_cache.get_local_database_permission(&database).update());
+                let database_id = storage_request_db_id!(storage, database)?;
+                ensure_perms!(perm_cache
+                    .get_local_database_permission(database_id)
+                    .update());
                 storage_request!(storage, StorageRequest::RenameDatabase { database, name })?;
             }
             Instruction::DropDatabase { database } => {
-                ensure_perms!(perm_cache.get_local_database_permission(&database).delete());
+                let database_id = storage_request_db_id!(storage, database)?;
+                ensure_perms!(perm_cache
+                    .get_local_database_permission(database_id)
+                    .delete());
                 storage_request!(storage, StorageRequest::DropDatabase { database })?;
             }
 
@@ -624,59 +684,92 @@ fn run_internal(
                 database: db_name,
                 table,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, &db_name)?;
+                let table_id = storage_request_table_id!(storage, database_id, table)?;
                 rollback.push(Instruction::RejectStagedIndex {
-                    database: Some(database.clone()),
+                    database: db_name,
                     table: table.clone(),
                 });
-                storage_request!(storage, StorageRequest::StageIndex { database, table })?;
+                storage_request!(
+                    storage,
+                    StorageRequest::StageIndex {
+                        database_id,
+                        table_id
+                    }
+                )?;
             }
             Instruction::AcceptStagedIndex {
                 database: db_name,
                 table,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
-                storage_request!(storage, StorageRequest::AcceptIndex { database, table })?;
+                let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
+                let table_id = storage_request_table_id!(storage, database_id, table)?;
+                storage_request!(
+                    storage,
+                    StorageRequest::AcceptIndex {
+                        database_id,
+                        table_id
+                    }
+                )?;
             }
             Instruction::RejectStagedIndex {
                 database: db_name,
                 table,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
-                storage_request!(storage, StorageRequest::RejectIndex { database, table })?;
+                let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
+                let table_id = storage_request_table_id!(storage, database_id, table)?;
+                storage_request!(
+                    storage,
+                    StorageRequest::RejectIndex {
+                        database_id,
+                        table_id
+                    }
+                )?;
             }
             Instruction::StageMetadata {
                 database: db_name,
                 table,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, &db_name)?;
+                let table_id = storage_request_table_id!(storage, database_id, table)?;
                 rollback.push(Instruction::RejectStagedMetadata {
-                    database: Some(database.clone()),
+                    database: db_name,
                     table: table.clone(),
                 });
                 storage_request!(
                     storage,
-                    StorageRequest::StageTableMetadata { database, table }
+                    StorageRequest::StageTableMetadata {
+                        database_id,
+                        table_id
+                    }
                 )?;
             }
             Instruction::AcceptStagedMetadata {
                 database: db_name,
                 table,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
+                let table_id = storage_request_table_id!(storage, database_id, table)?;
                 storage_request!(
                     storage,
-                    StorageRequest::AcceptTableMetadata { database, table }
+                    StorageRequest::AcceptTableMetadata {
+                        database_id,
+                        table_id
+                    }
                 )?;
             }
             Instruction::RejectStagedMetadata {
                 database: db_name,
                 table,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
+                let table_id = storage_request_table_id!(storage, database_id, table)?;
                 storage_request!(
                     storage,
-                    StorageRequest::RejectTableMetadata { database, table }
+                    StorageRequest::RejectTableMetadata {
+                        database_id,
+                        table_id
+                    }
                 )?;
             }
 
@@ -685,29 +778,30 @@ fn run_internal(
                 table,
                 buffer,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
-                ensure_perms!(perm_cache.get_db_table_permission(&database).create());
-                if retrieve_metadata(storage, database.clone(), table.clone()).is_ok() {
+                let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
+                ensure_perms!(perm_cache.get_db_table_permission(database_id).create());
+                let table_id = storage_request_table_id!(storage, database_id, table)?;
+                if retrieve_metadata(storage, database_id, table_id).is_ok() {
                     return Err(Error::Runtime(format!(
                         "Table {}.{} already exists!",
-                        database, table
+                        database_id, table
                     )));
                 }
                 storage_request!(
                     storage,
                     StorageRequest::WriteTableMetadata {
-                        database: database.clone(),
+                        database_id,
                         table,
                         buffer,
                     }
                 )?;
             }
             Instruction::ShowTables => {
-                ensure_perms!(perm_cache.get_db_table_permission(database).read());
+                ensure_perms!(perm_cache.get_db_table_permission(current_db_id).read());
                 let result = storage_request!(
                     storage,
                     StorageRequest::ReadTableNames {
-                        database: database.to_string(),
+                        database_id: current_db_id,
                     }
                 )?;
                 let names = match result {
@@ -731,11 +825,12 @@ fn run_internal(
                 database: db_name,
                 table,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
+                let table_id = storage_request_table_id!(storage, database_id, table)?;
                 ensure_perms!(perm_cache
-                    .get_local_table_permission(&database, &table)
+                    .get_local_table_permission(database_id, &table)
                     .read());
-                let table = retrieve_metadata(storage, database.clone(), table.clone())?;
+                let table = retrieve_metadata(storage, database_id, table_id)?;
                 let (fields, records) = table.get_pseudo_table();
                 put_accumulator!(proc, SimpleRecordIterator::create(fields, records));
             }
@@ -744,14 +839,14 @@ fn run_internal(
                 table,
                 name,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
                 ensure_perms!(perm_cache
-                    .get_local_table_permission(&database, &table)
+                    .get_local_table_permission(database_id, &table)
                     .update());
                 storage_request!(
                     storage,
                     StorageRequest::MoveTable {
-                        database: database.clone(),
+                        database_id,
                         table,
                         to: name,
                     }
@@ -763,25 +858,26 @@ fn run_internal(
                 field,
                 to,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
+                let table_id = storage_request_table_id!(storage, database_id, table)?;
                 ensure_perms!(perm_cache
-                    .get_local_table_permission(&database, &table)
+                    .get_local_table_permission(database_id, &table)
                     .update());
-                let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
-                if table_md.get_field_by_name(&to).is_some() {
+                let mut table_meta = retrieve_metadata(storage, database_id, table_id)?;
+                if table_meta.get_field_by_name(&to).is_some() {
                     return Err(Error::Invalid(format!(
                         "Table {}.{} already has a column named {}",
-                        database, table, to
+                        database_id, table, to
                     )));
                 }
-                let found = table_md.get_field_by_name_mut(&field).ok_or_else(|| {
+                let found = table_meta.get_field_by_name_mut(&field).ok_or_else(|| {
                     Error::Invalid(format!(
                         "Table {}.{} does not have a column named {}",
-                        &database, &table, &field
+                        database_id, &table, &field
                     ))
                 })?;
                 found.set_name(to);
-                update_metadata(storage, database, table, &mut table_md)?;
+                update_metadata(storage, database_id, table, &mut table_meta)?;
             }
             Instruction::AlterFieldType {
                 database: db_name,
@@ -789,17 +885,18 @@ fn run_internal(
                 field,
                 data_type,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
+                let table_id = storage_request_table_id!(storage, database_id, table)?;
                 ensure_perms!(perm_cache
-                    .get_local_table_permission(&database, &table)
+                    .get_local_table_permission(database_id, &table)
                     .update());
 
-                let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
-                let found = table_md.get_field_by_name_mut(&field).ok_or_else(|| {
+                let mut table_meta = retrieve_metadata(storage, database_id, table_id)?;
+                let found = table_meta.get_field_by_name_mut(&field).ok_or_else(|| {
                     Error::Invalid(format!("Column {}.{} does not exist", &table, &field))
                 })?;
                 found.set_data_type(data_type);
-                update_metadata(storage, database.clone(), table.clone(), &mut table_md)?;
+                update_metadata(storage, database_id, table.clone(), &mut table_meta)?;
 
                 let acc = take_accumulator!(proc)?;
 
@@ -823,12 +920,13 @@ fn run_internal(
                 table,
                 field,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
+                let table_id = storage_request_table_id!(storage, database_id, table)?;
                 ensure_perms!(perm_cache
-                    .get_local_table_permission(&database, &table)
+                    .get_local_table_permission(database_id, &table)
                     .update());
-                let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
-                if table_md.get_field_by_name(field.name()).is_some() {
+                let mut table_meta = retrieve_metadata(storage, database_id, table_id)?;
+                if table_meta.get_field_by_name(field.name()).is_some() {
                     return Err(Error::Invalid(format!(
                         "Table {}.{} already has a field named {}",
                         database,
@@ -836,28 +934,29 @@ fn run_internal(
                         field.name()
                     )));
                 }
-                table_md.fields_mut().push(field);
-                update_metadata(storage, database, table, &mut table_md)?;
+                table_meta.fields_mut().push(field);
+                update_metadata(storage, database_id, table, &mut table_meta)?;
             }
             Instruction::SetTableKey {
                 database: db_name,
                 table,
                 pkey,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
+                let table_id = storage_request_table_id!(storage, database_id, table)?;
                 ensure_perms!(perm_cache
-                    .get_local_table_permission(&database, &table)
+                    .get_local_table_permission(database_id, &table)
                     .update());
-                let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
+                let mut table_meta = retrieve_metadata(storage, database_id, table_id)?;
 
-                if !table_md.primary_key().is_empty() && !pkey.is_empty() {
+                if !table_meta.primary_key().is_empty() && !pkey.is_empty() {
                     return Err(Error::Runtime(format!(
                         "Cannot define a new primary-key on {} without deleting the old one.",
                         table
                     )));
                 }
 
-                let fields = table_md.fields();
+                let fields = table_meta.fields();
                 let pkey = pkey
                     .into_iter()
                     .map(|field_name| {
@@ -877,47 +976,46 @@ fn run_internal(
                     })?;
 
                 let is_empty = pkey.is_empty();
-                *table_md.primary_key_mut() = pkey;
-                let fields = to_query_fields!(table_md.fields(), table.clone());
+                *table_meta.primary_key_mut() = pkey;
+                let fields = to_query_fields!(table_meta.fields(), table.clone());
 
-                let keymap = ReadRecordIterator::create(
-                    storage.clone(),
-                    database.clone(),
-                    table.clone(),
-                    fields,
-                )
-                .enumerate()
-                .map(|(index, (key, record))| {
-                    key.and_then(|old_key| {
-                        let new_key = if is_empty {
-                            Some((index as u128).serialize())
-                        } else {
-                            serialize_pkey(&table_md, &record)
-                        }?;
-                        Some((old_key, new_key))
-                    })
-                })
-                .collect::<Option<Vec<(_, _)>>>()
-                .ok_or_else(|| Error::Invalid(format!("Could not rekey table {}", &table)))?;
+                let keymap =
+                    ReadRecordIterator::create(storage.clone(), database_id, table_id, fields)
+                        .enumerate()
+                        .map(|(index, (key, record))| {
+                            key.and_then(|old_key| {
+                                let new_key = if is_empty {
+                                    Some((index as u128).serialize())
+                                } else {
+                                    serialize_pkey(&table_meta, &record)
+                                }?;
+                                Some((old_key, new_key))
+                            })
+                        })
+                        .collect::<Option<Vec<(_, _)>>>()
+                        .ok_or_else(|| {
+                            Error::Invalid(format!("Could not rekey table {}", &table))
+                        })?;
 
                 storage_request!(
                     storage,
                     StorageRequest::RekeyTable {
-                        database: database.clone(),
-                        table: table.clone(),
+                        database_id,
+                        table_id,
                         keymap,
                     }
                 )?;
-                update_metadata(storage, database, table, &mut table_md)?;
+                update_metadata(storage, database_id, table, &mut table_meta)?;
             }
             Instruction::DropColumn {
                 database: db_name,
                 table,
                 column,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
+                let table_id = storage_request_table_id!(storage, database_id, table)?;
                 ensure_perms!(perm_cache
-                    .get_local_table_permission(&database, &table)
+                    .get_local_table_permission(database_id, &table)
                     .update());
                 let acc = take_accumulator!(proc)?;
                 let mut found = false;
@@ -950,16 +1048,16 @@ fn run_internal(
                 );
                 put_accumulator!(proc, project_iter);
 
-                let mut table_md = retrieve_metadata(storage, database.clone(), table.clone())?;
+                let mut table_meta = retrieve_metadata(storage, database_id, table_id)?;
                 // Ensure the selected fields aren't part of the key.
-                if table_md.is_primary_key_column(&column) {
+                if table_meta.is_primary_key_column(&column) {
                     return Err(Error::Invalid(format!(
                         "Cannot remove primary key field {}.{}",
                         table, column
                     )));
                 }
 
-                *table_md.fields_mut() = fields
+                *table_meta.fields_mut() = fields
                     .iter()
                     .map(|query_field| {
                         Field::create(
@@ -970,11 +1068,11 @@ fn run_internal(
                         )
                     })
                     .collect();
-                let buffer = table_md.serialize();
+                let buffer = table_meta.serialize();
                 storage_request!(
                     storage,
                     StorageRequest::WriteTableMetadata {
-                        database: database.clone(),
+                        database_id,
                         table,
                         buffer,
                     }
@@ -984,17 +1082,11 @@ fn run_internal(
                 database: db_name,
                 table,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
                 ensure_perms!(perm_cache
-                    .get_local_table_permission(&database, &table)
+                    .get_local_table_permission(database_id, &table)
                     .delete());
-                storage_request!(
-                    storage,
-                    StorageRequest::DropTable {
-                        database: database.clone(),
-                        table,
-                    }
-                )?;
+                storage_request!(storage, StorageRequest::DropTable { database_id, table })?;
             }
 
             // --------------------------------------------------------------------------------------------------------
@@ -1004,9 +1096,10 @@ fn run_internal(
                 database: db_name,
                 table,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
+                let table_id = storage_request_table_id!(storage, database_id, table)?;
                 let acc = take_accumulator!(proc)?;
-                let metadata = retrieve_metadata(storage, database.clone(), table.to_string())?;
+                let metadata = retrieve_metadata(storage, database_id, table_id)?;
                 let fields = metadata.fields();
 
                 let result = acc
@@ -1026,22 +1119,22 @@ fn run_internal(
                             storage,
                             if let Some(key) = cursor {
                                 ensure_perms!(perm_cache
-                                    .get_table_record_permission(&database, &table)
+                                    .get_table_record_permission(database_id, &table)
                                     .update());
                                 StorageRequest::UpdateRecord {
-                                    database: database.clone(),
-                                    table: table.clone(),
+                                    database_id,
+                                    table_id,
                                     old_key: key,
                                     new_key: pkey,
                                     buffer,
                                 }
                             } else {
                                 ensure_perms!(perm_cache
-                                    .get_table_record_permission(&database, &table)
+                                    .get_table_record_permission(database_id, &table)
                                     .create());
                                 StorageRequest::AddRecord {
-                                    database: database.clone(),
-                                    table: table.clone(),
+                                    database_id,
+                                    table_id,
                                     pkey,
                                     buffer,
                                 }
@@ -1066,15 +1159,16 @@ fn run_internal(
                 database: db_name,
                 table,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
+                let table_id = storage_request_table_id!(storage, database_id, table)?;
                 ensure_perms!(perm_cache
-                    .get_table_record_permission(&database, &table)
+                    .get_table_record_permission(database_id, &table)
                     .read());
-                let metadata = retrieve_metadata(storage, database.clone(), table.clone())?;
+                let metadata = retrieve_metadata(storage, database_id, table_id)?;
                 let fields = to_query_fields!(metadata.fields(), table.clone());
                 put_accumulator!(
                     proc,
-                    ReadRecordIterator::create(storage.clone(), database.clone(), table, fields,)
+                    ReadRecordIterator::create(storage.clone(), database_id, table_id, fields,)
                 );
             }
 
@@ -1082,14 +1176,15 @@ fn run_internal(
                 database: db_name,
                 table,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
+                let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
+                let table_id = storage_request_table_id!(storage, database_id, table)?;
                 ensure_perms!(perm_cache
-                    .get_table_record_permission(&database, &table)
+                    .get_table_record_permission(database_id, &table)
                     .delete());
                 let source = take_accumulator!(proc)?;
                 put_accumulator!(
                     proc,
-                    DeleteRecordIterator::create(storage.clone(), database.clone(), table, source,)
+                    DeleteRecordIterator::create(storage.clone(), database_id, table_id, source,)
                 );
             }
 
@@ -1101,8 +1196,9 @@ fn run_internal(
                 table,
                 values,
             } => {
-                let database = db_name.unwrap_or_else(|| database.to_string());
-                let metadata = retrieve_metadata(storage, database.clone(), table.clone())?;
+                let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
+                let table_id = storage_request_table_id!(storage, database_id, table)?;
+                let metadata = retrieve_metadata(storage, database_id, table_id)?;
                 let fields = to_query_fields!(metadata.fields(), table.clone());
                 put_accumulator!(
                     proc,
@@ -1272,12 +1368,15 @@ fn serialize_pkey(metadata: &Table, record: &Record) -> Option<PrimaryKey> {
 
 fn retrieve_metadata(
     storage: &StorageWorkerSender,
-    database: String,
-    table: String,
+    database_id: u128,
+    table_id: u128,
 ) -> Result<Table, Error> {
     let metadata_bytes = storage_request!(
         storage,
-        StorageRequest::ReadTableMetadata { database, table }
+        StorageRequest::ReadTableMetadata {
+            database_id,
+            table_id
+        }
     )
     .map(|storage_response| match storage_response {
         StorageResponse::Bytes(bytes) => Some(bytes),
@@ -1291,24 +1390,24 @@ fn retrieve_metadata(
 
 fn update_metadata(
     storage: &StorageWorkerSender,
-    database: String,
+    database_id: u128,
     table: String,
     metadata: &mut Table,
 ) -> Result<(), Error> {
     metadata.update();
-    create_metadata(storage, database, table, metadata)
+    create_metadata(storage, database_id, table, metadata)
 }
 
 fn create_metadata(
     storage: &StorageWorkerSender,
-    database: String,
+    database_id: u128,
     table: String,
     metadata: &Table,
 ) -> Result<(), Error> {
     storage_request!(
         storage,
         StorageRequest::WriteTableMetadata {
-            database,
+            database_id,
             table,
             buffer: metadata.serialize(),
         }
@@ -1380,19 +1479,19 @@ impl PermissionCache {
         })
     }
 
-    pub fn get_db_record_permission(&mut self, database: &str) -> Permission {
+    pub fn get_db_record_permission(&mut self, database_id: u128) -> Permission {
         self.get_global_record_permission()
             + self.dispatch(StorageRequest::GetDbRecordPermission {
                 role: self.role.clone(),
-                database: database.to_string(),
+                database_id,
             })
     }
 
-    pub fn get_table_record_permission(&mut self, database: &str, table: &str) -> Permission {
-        self.get_db_record_permission(database)
+    pub fn get_table_record_permission(&mut self, database_id: u128, table: &str) -> Permission {
+        self.get_db_record_permission(database_id)
             + self.dispatch(StorageRequest::GetDbTableRecordPermission {
                 role: self.role.clone(),
-                database: database.to_string(),
+                database_id,
                 table: table.to_string(),
             })
     }
@@ -1403,11 +1502,11 @@ impl PermissionCache {
         })
     }
 
-    pub fn get_local_database_permission(&mut self, database: &str) -> Permission {
+    pub fn get_local_database_permission(&mut self, database_id: u128) -> Permission {
         self.get_global_db_permission()
             + self.dispatch(StorageRequest::GetLocalDatabasePermission {
                 role: self.role.clone(),
-                database: database.to_string(),
+                database_id,
             })
     }
 
@@ -1417,19 +1516,19 @@ impl PermissionCache {
         })
     }
 
-    pub fn get_db_table_permission(&mut self, database: &str) -> Permission {
+    pub fn get_db_table_permission(&mut self, database_id: u128) -> Permission {
         self.get_global_table_permission()
             + self.dispatch(StorageRequest::GetDbTablePermission {
                 role: self.role.clone(),
-                database: database.to_string(),
+                database_id,
             })
     }
 
-    pub fn get_local_table_permission(&mut self, database: &str, table: &str) -> Permission {
-        self.get_db_table_permission(database)
+    pub fn get_local_table_permission(&mut self, database_id: u128, table: &str) -> Permission {
+        self.get_db_table_permission(database_id)
             + self.dispatch(StorageRequest::GetLocalTablePermission {
                 role: self.role.clone(),
-                database: database.to_string(),
+                database_id,
                 table: table.to_string(),
             })
     }

@@ -6,18 +6,16 @@ use crate::serdes::{BufBuilder, BufReader, Deserializable, Error, Serializable};
 #[cfg_attr(test, derive(Debug))]
 pub struct Database {
     name: String,
-    owner: Option<String>,
     created_at: u64,
     updated_at: u64,
 }
 
 impl Database {
-    pub fn create(name: String, owner: Option<String>) -> Self {
+    pub fn create(name: String) -> Self {
         let created_at = get_timestamp();
         let updated_at = get_timestamp();
         Self {
             name,
-            owner,
             created_at,
             updated_at,
         }
@@ -66,7 +64,6 @@ impl Database {
 impl Serializable for Database {
     fn serialize_len(&self) -> usize {
         self.name.serialize_len()
-            + self.owner.serialize_len()
             + self.created_at.serialize_len()
             + self.updated_at.serialize_len()
     }
@@ -74,7 +71,6 @@ impl Serializable for Database {
     fn serialize_into(&self, target: &mut [u8]) -> Result<usize, Error> {
         Ok(BufBuilder::using(target)
             .put(&self.name)?
-            .put(&self.owner)?
             .put(&self.created_at)?
             .put(&self.updated_at)?
             .cursor())
@@ -86,7 +82,6 @@ impl Deserializable for Database {
         let mut reader = BufReader::using(buffer);
         Ok(Self {
             name: reader.read()?,
-            owner: reader.read()?,
             created_at: reader.read()?,
             updated_at: reader.read()?,
         })
@@ -95,7 +90,6 @@ impl Deserializable for Database {
     fn deserialize_from(&mut self, buffer: &[u8]) -> Result<(), Error> {
         BufReader::using(buffer)
             .read_into(&mut self.name)?
-            .read_into(&mut self.owner)?
             .read_into(&mut self.created_at)?
             .read_into(&mut self.updated_at)?;
         Ok(())
@@ -108,7 +102,7 @@ mod tests {
 
     #[test]
     fn test_serialization() {
-        let database = Database::create("test_db".to_string(), Some("some_guy".to_string()));
+        let database = Database::create("test_db".to_owned());
 
         let serialized = database.serialize();
         let deserialized = Database::deserialize(&serialized);

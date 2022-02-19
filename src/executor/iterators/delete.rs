@@ -10,15 +10,15 @@ use crate::storage::{StorageRequest, StorageWorkerSender};
 #[derive(Clone)]
 pub struct RecordIterator {
     requester: StorageWorkerSender,
-    database: String,
-    table: String,
+    database_id: u128,
+    table_id: u128,
     source: Box<UniversalRecordIterator>,
 }
 
 impl PartialEq for RecordIterator {
     fn eq(&self, other: &Self) -> bool {
         // no need to check `requester`, since it shouldn't matter where we are reading from.
-        self.table == other.table && self.source == other.source
+        self.table_id == other.table_id && self.source == other.source
     }
 }
 
@@ -28,7 +28,7 @@ impl std::fmt::Debug for RecordIterator {
         write!(
             f,
             "RecordIterator {{ requester: <<requester>>, table: {:?} }}",
-            self.table
+            self.table_id
         )
     }
 }
@@ -42,14 +42,14 @@ impl From<RecordIterator> for UniversalRecordIterator {
 impl RecordIterator {
     pub fn create(
         requester: StorageWorkerSender,
-        database: String,
-        table: String,
+        database_id: u128,
+        table_id: u128,
         source: UniversalRecordIterator,
     ) -> Self {
         Self {
             requester,
-            database,
-            table,
+            database_id,
+            table_id,
             source: Box::new(source),
         }
     }
@@ -64,8 +64,8 @@ impl Iterator for RecordIterator {
         if let Some(key) = key_opt {
             self.requester
                 .send(StorageRequest::DeleteKey {
-                    database: self.database.to_string(),
-                    table: self.table.to_string(),
+                    database_id: self.database_id,
+                    table_id: self.table_id,
                     key,
                 })
                 .recv()

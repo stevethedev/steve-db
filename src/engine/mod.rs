@@ -20,11 +20,21 @@ pub fn process_request(storage: &StorageWorkerSender, request: ReplRequest) -> R
             }
         }
         ReplRequest::SelectDatabase { role, database } => {
-            match storage
-                .send(StorageRequest::CheckDatabaseAccess {
-                    role,
+            let database_id = match storage
+                .send(StorageRequest::GetDatabaseId {
                     database: database.clone(),
                 })
+                .recv()
+            {
+                Ok(Ok(StorageResponse::DatabaseId { id })) => id,
+                _ => {
+                    return ReplResponse::Failure {
+                        message: String::from("Could not open database"),
+                    }
+                }
+            };
+            match storage
+                .send(StorageRequest::CheckDatabaseAccess { role, database_id })
                 .recv()
             {
                 Ok(Ok(StorageResponse::Success)) => ReplResponse::SelectedDatabase(database),

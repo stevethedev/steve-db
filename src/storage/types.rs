@@ -289,8 +289,6 @@ pub trait DatabaseManager {
     fn write_database_md(&mut self, database: &str, buffer: Vec<u8>) -> Result<()>;
 
     fn move_database(&mut self, database: &str, name: &str) -> Result<()> {
-        self.get_database_id(database)
-            .ok_or_else(|| Error::Index(format!("Database {} does not exist", database)))?;
         if self.get_database_id(name).is_some() {
             return Err(Error::Index(format!(
                 "Database {} cannot be renamed to {} because it already exists",
@@ -299,16 +297,16 @@ pub trait DatabaseManager {
         }
         let mut db_mgr = self.get_db_mgr();
         db_mgr
-            .rekey(&database.to_string(), name.to_string())
+            .rekey(&database.to_owned(), name.to_string())
             .map_err(|err| Error::Index(err.to_string()))?;
         self.save_db_mgr(db_mgr)
     }
 
-    fn check_db_access(&mut self, database: &str, role: &str) -> Result<bool>;
+    fn check_db_access(&mut self, database_id: u128, role: &str) -> Result<bool>;
 
     /// Reads bytes from the database's metadata storage. If such storage does not exist,
     /// then returns `Error::ReadError`.
-    fn read_database_md(&mut self, database: &str) -> Result<Vec<u8>>;
+    fn read_database_md(&mut self, database_id: u128) -> Result<Vec<u8>>;
     fn list_database_names(&mut self) -> Result<Vec<String>>;
 
     fn drop_database(&mut self, database: &str) -> Result<()>;
@@ -318,32 +316,34 @@ pub trait DatabaseManager {
 pub trait TableManager {
     type TableIndex: Index<String, u128>;
 
-    fn generate_table_id(&mut self, database: &str) -> Result<u128>;
+    fn generate_table_id(&mut self, database_id: u128) -> Result<u128>;
 
-    fn get_table_id(&self, database: &str, table: &str) -> Option<u128> {
-        self.get_table_mgr(database).ok()?.get(&table.to_string())
+    fn get_table_id(&self, database_id: u128, table: &str) -> Option<u128> {
+        self.get_table_mgr(database_id)
+            .ok()?
+            .get(&table.to_string())
     }
 
-    fn get_table_mgr(&self, database: &str) -> Result<Self::TableIndex>;
-    fn save_table_mgr(&mut self, database: &str, table_mgr: Self::TableIndex) -> Result<()>;
+    fn get_table_mgr(&self, database_id: u128) -> Result<Self::TableIndex>;
+    fn save_table_mgr(&mut self, database_id: u128, table_mgr: Self::TableIndex) -> Result<()>;
 
     /// Writes table metadata into the table's metadata storage.
-    fn write_table_md(&mut self, database: &str, table: &str, buffer: Vec<u8>) -> Result<()>;
+    fn write_table_md(&mut self, database_id: u128, table: &str, buffer: Vec<u8>) -> Result<u128>;
 
     /// Reads table metadata from storage. If such storage does not exist, then
     /// returns `Error::ReadError`.
-    fn read_table_md(&mut self, database: &str, table: &str) -> Result<Vec<u8>>;
+    fn read_table_md(&mut self, database_id: u128, table_id: u128) -> Result<Vec<u8>>;
 
-    fn list_table_names(&mut self, database: &str) -> Result<Vec<String>> {
-        let table_mgr = self.get_table_mgr(database)?;
+    fn list_table_names(&mut self, database_id: u128) -> Result<Vec<String>> {
+        let table_mgr = self.get_table_mgr(database_id)?;
         let result = table_mgr.map(|(key, _)| key.to_string());
         Ok(result)
     }
 
     /// Drops a table and all of its data.
-    fn drop_table(&mut self, database: &str, table: &str) -> Result<()>;
+    fn drop_table(&mut self, database_id: u128, table: &str) -> Result<()>;
 
-    fn move_table(&mut self, database: &str, table: &str, to: &str) -> Result<()>;
+    fn move_table(&mut self, database_id: u128, table: &str, to: &str) -> Result<()>;
 }
 
 pub type TupleStart = usize;
@@ -352,31 +352,28 @@ pub type TupleLen = usize;
 pub trait RecordManager {
     type IndexManager: Index<PrimaryKey, (TupleStart, TupleLen)>;
 
-    fn get_index_mgr(&mut self, database: &str, table: &str) -> Self::IndexManager;
+    fn get_index_mgr(&mut self, database_id: u128, table_id: u128) -> Self::IndexManager;
 
     fn save_index_mgr(
         &mut self,
-        database: &str,
-        table: &str,
+        database_id: u128,
+        table_id: u128,
         index_mgr: Self::IndexManager,
     ) -> Result<()>;
 
     fn rekey(
         &mut self,
-        database: &str,
-        table: &str,
+        database_id: u128,
+        table_id: u128,
         reset: Vec<(PrimaryKey, PrimaryKey)>,
     ) -> Result<()> {
-        let old_index_mgr = self.get_index_mgr(database, table);
+        let old_index_mgr = self.get_index_mgr(database_id, table_id);
         let mut new_index_mgr = Self::IndexManager::default();
 
         for (old_pkey, new_pkey) in reset {
-            let value = old_index_mgr.get(&old_pkey).ok_or_else(|| {
-                Error::Index(format!(
-                    "Could not get record key from {}.{}",
-                    database, table
-                ))
-            })?;
+            let value = old_index_mgr
+                .get(&old_pkey)
+                .ok_or_else(|| Error::Index(String::from("Could not get record key")))?;
             if new_index_mgr.has(&new_pkey) {
                 return Err(Error::Index(String::from(
                     "A conflicting key has prevented the operation",
@@ -387,63 +384,63 @@ pub trait RecordManager {
                 .map_err(|err| Error::Index(err.to_string()))?;
         }
 
-        self.save_index_mgr(database, table, new_index_mgr)
+        self.save_index_mgr(database_id, table_id, new_index_mgr)
     }
 
     fn add_record(
         &mut self,
-        database: &str,
-        table: &str,
+        database_id: u128,
+        table_id: u128,
         pkey: Option<PrimaryKey>,
         buffer: Vec<u8>,
     ) -> Result<()>;
 
     fn read_first_record(
         &mut self,
-        database: &str,
-        table: &str,
+        database_id: u128,
+        table_id: u128,
     ) -> Result<Option<(PrimaryKey, Vec<u8>)>>;
     fn read_next_record(
         &mut self,
-        database: &str,
-        table: &str,
+        database_id: u128,
+        table_id: u128,
         key: &PrimaryKey,
     ) -> Result<Option<(PrimaryKey, Vec<u8>)>>;
 
     fn read_record(
         &mut self,
-        database: &str,
-        table: &str,
+        database_id: u128,
+        table_id: u128,
         key: &PrimaryKey,
     ) -> Result<Option<Vec<u8>>>;
 
     fn update_record(
         &mut self,
-        database: &str,
-        table: &str,
+        database_id: u128,
+        table_id: u128,
         old_key: PrimaryKey,
         new_key: Option<PrimaryKey>,
         buffer: Vec<u8>,
     ) -> Result<()>;
 
-    fn delete_record(&mut self, database: &str, table: &str, key: &PrimaryKey) -> Result<()>;
+    fn delete_record(&mut self, database_id: u128, table_id: u128, key: &PrimaryKey) -> Result<()>;
 
-    fn truncate_table(&mut self, database: &str, table: &str) -> Result<()> {
-        self.save_index_mgr(database, table, Self::IndexManager::default())
+    fn truncate_table(&mut self, database_id: u128, table_id: u128) -> Result<()> {
+        self.save_index_mgr(database_id, table_id, Self::IndexManager::default())
     }
 }
 
 pub trait StagingManager {
     /// Creates a staged index file that can be accepted or discarded later.
-    fn create_staged_index(&mut self, database: &str, table: &str) -> Result<()>;
+    fn create_staged_index(&mut self, database_id: u128, table_id: u128) -> Result<()>;
 
     /// Deletes the backup index file and makes the staged one permanent.
-    fn accept_staged_index(&mut self, database: &str, table: &str) -> Result<()>;
+    fn accept_staged_index(&mut self, database_id: u128, table_id: u128) -> Result<()>;
 
     /// Discards the staged index and restores the backup index file.
-    fn discard_staged_index(&mut self, database: &str, table: &str) -> Result<()>;
+    fn discard_staged_index(&mut self, database_id: u128, table_id: u128) -> Result<()>;
 
-    fn create_staged_metadata(&mut self, database: &str, table: &str) -> Result<()>;
-    fn accept_staged_metadata(&mut self, database: &str, table: &str) -> Result<()>;
-    fn discard_staged_metadata(&mut self, database: &str, table: &str) -> Result<()>;
+    fn create_staged_metadata(&mut self, database_id: u128, table_id: u128) -> Result<()>;
+    fn accept_staged_metadata(&mut self, database_id: u128, table_id: u128) -> Result<()>;
+    fn discard_staged_metadata(&mut self, database_id: u128, table_id: u128) -> Result<()>;
 }

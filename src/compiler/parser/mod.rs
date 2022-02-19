@@ -197,10 +197,9 @@ mod tests {
             Token::Identifier(Identifier::Simple(String::from("dbname"))),
             Token::Semicolon,
         ];
-        let expected = Command::Create(Creatable::Database(Database::create(
-            String::from("dbname"),
-            None,
-        )));
+        let expected = Command::Create(Creatable::Database(Database::create(String::from(
+            "dbname",
+        ))));
 
         let actual = parse(tokens);
 
@@ -213,14 +212,11 @@ mod tests {
             Token::Reserved(Reserved::Create),
             Token::Reserved(Reserved::Database),
             Token::Identifier(Identifier::Simple(String::from("dbname"))),
-            Token::Reserved(Reserved::Owner),
-            Token::Identifier(Identifier::Simple(String::from("role_name"))),
             Token::Semicolon,
         ];
-        let expected = Command::Create(Creatable::Database(Database::create(
-            String::from("dbname"),
-            Some(String::from("role_name")),
-        )));
+        let expected = Command::Create(Creatable::Database(Database::create(String::from(
+            "dbname",
+        ))));
 
         let actual = parse(tokens);
 

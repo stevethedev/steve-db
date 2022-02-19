@@ -21,7 +21,7 @@ pub enum StorageRequest {
     },
     SetLocalDatabasePermission {
         role: String,
-        database: String,
+        database_id: u128,
         permission: Permission,
     },
     SetGlobalTablePermission {
@@ -34,23 +34,23 @@ pub enum StorageRequest {
     },
     SetDbTablePermission {
         role: String,
-        database: String,
+        database_id: u128,
         permission: Permission,
     },
     SetLocalTablePermission {
         role: String,
-        database: String,
+        database_id: u128,
         table: String,
         permission: Permission,
     },
     SetDbRecordPermission {
         role: String,
-        database: String,
+        database_id: u128,
         permission: Permission,
     },
     SetDbTableRecordPermission {
         role: String,
-        database: String,
+        database_id: u128,
         table: String,
         permission: Permission,
     },
@@ -69,18 +69,18 @@ pub enum StorageRequest {
     },
     GetLocalDatabasePermission {
         role: String,
-        database: String,
+        database_id: u128,
     },
     GetGlobalTablePermission {
         role: String,
     },
     GetDbTablePermission {
         role: String,
-        database: String,
+        database_id: u128,
     },
     GetLocalTablePermission {
         role: String,
-        database: String,
+        database_id: u128,
         table: String,
     },
     GetGlobalRecordPermission {
@@ -88,11 +88,11 @@ pub enum StorageRequest {
     },
     GetDbRecordPermission {
         role: String,
-        database: String,
+        database_id: u128,
     },
     GetDbTableRecordPermission {
         role: String,
-        database: String,
+        database_id: u128,
         table: String,
     },
 
@@ -101,20 +101,20 @@ pub enum StorageRequest {
     ListGlobalTablePermission,
     ListGlobalRecordPermission,
     ListDatabasePermission {
-        database: String,
+        database_id: u128,
     },
     ListDatabaseTablesPermission {
-        database: String,
+        database_id: u128,
     },
     ListDatabaseRecordPermission {
-        database: String,
+        database_id: u128,
     },
     ListDatabaseTablePermission {
-        database: String,
+        database_id: u128,
         table: String,
     },
     ListDatabaseTableRecordPermission {
-        database: String,
+        database_id: u128,
         table: String,
     },
 
@@ -140,7 +140,7 @@ pub enum StorageRequest {
     },
 
     CheckDatabaseAccess {
-        database: String,
+        database_id: u128,
         role: String,
     },
     WriteDatabaseMetadata {
@@ -152,7 +152,7 @@ pub enum StorageRequest {
         name: String,
     },
     ReadDatabaseMetadata {
-        database: String,
+        database_id: u128,
     },
     ReadDatabaseNames,
     DropDatabase {
@@ -160,89 +160,97 @@ pub enum StorageRequest {
     },
 
     WriteTableMetadata {
-        database: String,
+        database_id: u128,
         table: String,
         buffer: Vec<u8>,
     },
     ReadTableMetadata {
-        database: String,
-        table: String,
+        database_id: u128,
+        table_id: u128,
     },
     ReadTableNames {
-        database: String,
+        database_id: u128,
     },
     DropTable {
-        database: String,
+        database_id: u128,
         table: String,
     },
     MoveTable {
-        database: String,
+        database_id: u128,
         table: String,
         to: String,
     },
 
     RekeyTable {
-        database: String,
-        table: String,
+        database_id: u128,
+        table_id: u128,
         keymap: Vec<(PrimaryKey, PrimaryKey)>,
     },
 
     AddRecord {
-        database: String,
-        table: String,
+        database_id: u128,
+        table_id: u128,
         pkey: Option<Vec<u8>>,
         buffer: Vec<u8>,
     },
     UpdateRecord {
-        database: String,
-        table: String,
+        database_id: u128,
+        table_id: u128,
         old_key: PrimaryKey,
         new_key: Option<PrimaryKey>,
         buffer: Vec<u8>,
     },
     ReadFirstRecord {
-        database: String,
-        table: String,
+        database_id: u128,
+        table_id: u128,
     },
     ReadRecord {
-        database: String,
-        table: String,
+        database_id: u128,
+        table_id: u128,
         key: PrimaryKey,
     },
     ReadNextRecord {
-        database: String,
-        table: String,
+        database_id: u128,
+        table_id: u128,
         key: PrimaryKey,
     },
     DeleteKey {
-        database: String,
-        table: String,
+        database_id: u128,
+        table_id: u128,
         key: PrimaryKey,
     },
 
     StageIndex {
-        database: String,
-        table: String,
+        database_id: u128,
+        table_id: u128,
     },
     AcceptIndex {
-        database: String,
-        table: String,
+        database_id: u128,
+        table_id: u128,
     },
     RejectIndex {
-        database: String,
-        table: String,
+        database_id: u128,
+        table_id: u128,
     },
 
     StageTableMetadata {
-        database: String,
-        table: String,
+        database_id: u128,
+        table_id: u128,
     },
     AcceptTableMetadata {
-        database: String,
-        table: String,
+        database_id: u128,
+        table_id: u128,
     },
     RejectTableMetadata {
+        database_id: u128,
+        table_id: u128,
+    },
+
+    GetDatabaseId {
         database: String,
+    },
+    GetTableId {
+        database_id: u128,
         table: String,
     },
 }
@@ -257,6 +265,8 @@ pub enum StorageResponse {
     Record { key: PrimaryKey, bytes: Vec<u8> },
     Permissions { permissions: Permission },
     PermissionList { list: Vec<(String, Permission)> },
+    DatabaseId { id: u128 },
+    TableId { id: u128 },
 }
 
 pub type StorageReceiver = Receiver<Result<StorageResponse>>;
@@ -297,6 +307,14 @@ pub fn start_workers(
         };
 
         match request {
+            StorageRequest::GetDatabaseId { database } => sm
+                .get_database_id(&database)
+                .map(|id| StorageResponse::DatabaseId { id })
+                .ok_or_else(|| Error::Read(format!("Could not get database ID for {}", database))),
+            StorageRequest::GetTableId { database_id, table } => sm
+                .get_table_id(database_id, &table)
+                .map(|id| StorageResponse::TableId { id })
+                .ok_or_else(|| Error::Read(format!("Could not get table ID for {}", table))),
             StorageRequest::SetSuperuser { role, is_superuser } => {
                 sm.set_superuser(&role, is_superuser)?;
                 Ok(StorageResponse::Empty)
@@ -313,19 +331,16 @@ pub fn start_workers(
             }
             StorageRequest::SetLocalDatabasePermission {
                 role,
-                database,
+                database_id,
                 permission,
             } => {
                 let role_id = sm.get_role(&role).map(|(id, _)| id).ok_or_else(|| {
                     Error::Read(format!(
                         "Could not set local database permissions on {} for {}",
-                        database, role
+                        database_id, role
                     ))
                 })?;
-                let db_id = sm.get_database_id(&database).ok_or_else(|| {
-                    Error::Read(format!("Could not get database ID for {}", database))
-                })?;
-                sm.set_db_permissions(role_id, db_id, permission)?;
+                sm.set_db_permissions(role_id, database_id, permission)?;
                 Ok(StorageResponse::Empty)
             }
             StorageRequest::SetGlobalDatabasePermission { role, permission } => {
@@ -360,37 +375,31 @@ pub fn start_workers(
             }
             StorageRequest::SetDbTablePermission {
                 role,
-                database,
+                database_id,
                 permission,
             } => {
                 let role_id = sm
                     .get_role(&role)
                     .map(|(id, _)| id)
                     .ok_or_else(|| Error::Read(format!("Could not get role ID for {}", role)))?;
-                let db_id = sm.get_database_id(&database).ok_or_else(|| {
-                    Error::Read(format!("Could not get database ID for {}", database))
-                })?;
-                sm.set_db_table_permissions(role_id, db_id, permission)?;
+                sm.set_db_table_permissions(role_id, database_id, permission)?;
                 Ok(StorageResponse::Empty)
             }
             StorageRequest::SetDbRecordPermission {
                 role,
-                database,
+                database_id,
                 permission,
             } => {
                 let role_id = sm
                     .get_role(&role)
                     .map(|(id, _)| id)
                     .ok_or_else(|| Error::Read(format!("Could not get role ID for {}", role)))?;
-                let db_id = sm.get_database_id(&database).ok_or_else(|| {
-                    Error::Read(format!("Could not get database ID for {}", database))
-                })?;
-                sm.set_db_record_permissions(role_id, db_id, permission)?;
+                sm.set_db_record_permissions(role_id, database_id, permission)?;
                 Ok(StorageResponse::Empty)
             }
             StorageRequest::SetDbTableRecordPermission {
                 role,
-                database,
+                database_id,
                 table,
                 permission,
             } => {
@@ -398,18 +407,18 @@ pub fn start_workers(
                     .get_role(&role)
                     .map(|(id, _)| id)
                     .ok_or_else(|| Error::Read(format!("Could not get role ID for {}", role)))?;
-                let db_id = sm.get_database_id(&database).ok_or_else(|| {
-                    Error::Read(format!("Could not get database ID for {}", database))
+                let table_id = sm.get_table_id(database_id, &table).ok_or_else(|| {
+                    Error::Read(format!(
+                        "Could not get table ID for {}.{}",
+                        database_id, table
+                    ))
                 })?;
-                let table_id = sm.get_table_id(&database, &table).ok_or_else(|| {
-                    Error::Read(format!("Could not get table ID for {}.{}", database, table))
-                })?;
-                sm.set_db_table_record_permissions(role_id, db_id, table_id, permission)?;
+                sm.set_db_table_record_permissions(role_id, database_id, table_id, permission)?;
                 Ok(StorageResponse::Empty)
             }
             StorageRequest::SetLocalTablePermission {
                 role,
-                database,
+                database_id,
                 table,
                 permission,
             } => {
@@ -417,32 +426,32 @@ pub fn start_workers(
                     .get_role(&role)
                     .map(|(id, _)| id)
                     .ok_or_else(|| Error::Read(format!("Could not get role ID for {}", role)))?;
-                let db_id = sm.get_database_id(&database).ok_or_else(|| {
-                    Error::Read(format!("Could not get database ID for {}", database))
+                let table_id = sm.get_table_id(database_id, &table).ok_or_else(|| {
+                    Error::Read(format!(
+                        "Could not get table ID for {}.{}",
+                        database_id, table
+                    ))
                 })?;
-                let table_id = sm.get_table_id(&database, &table).ok_or_else(|| {
-                    Error::Read(format!("Could not get table ID for {}.{}", database, table))
-                })?;
-                sm.set_local_table_permissions(role_id, db_id, table_id, permission)?;
+                sm.set_local_table_permissions(role_id, database_id, table_id, permission)?;
                 Ok(StorageResponse::Empty)
             }
             StorageRequest::GetLocalTablePermission {
                 role,
-                database,
+                database_id,
                 table,
             } => {
                 let role_id = sm
                     .get_role(&role)
                     .map(|(id, _)| id)
                     .ok_or_else(|| Error::Read(format!("Could not get role ID for {}", role)))?;
-                let db_id = sm.get_database_id(&database).ok_or_else(|| {
-                    Error::Read(format!("Could not get database ID for {}", database))
-                })?;
-                let table_id = sm.get_table_id(&database, &table).ok_or_else(|| {
-                    Error::Read(format!("Could not get table ID for {}.{}", database, table))
+                let table_id = sm.get_table_id(database_id, &table).ok_or_else(|| {
+                    Error::Read(format!(
+                        "Could not get table ID for {}.{}",
+                        database_id, table
+                    ))
                 })?;
                 Ok(StorageResponse::Permissions {
-                    permissions: sm.get_local_table_permissions(role_id, db_id, table_id)?,
+                    permissions: sm.get_local_table_permissions(role_id, database_id, table_id)?,
                 })
             }
 
@@ -479,16 +488,13 @@ pub fn start_workers(
                     permissions: sm.get_global_db_permissions(role_id)?,
                 })
             }
-            StorageRequest::GetLocalDatabasePermission { role, database } => {
+            StorageRequest::GetLocalDatabasePermission { role, database_id } => {
                 let role_id = sm
                     .get_role(&role)
                     .map(|(id, _)| id)
                     .ok_or_else(|| Error::Read(format!("Could not get role {}", role)))?;
-                let db_id = sm
-                    .get_database_id(&database)
-                    .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
                 Ok(StorageResponse::Permissions {
-                    permissions: sm.get_db_permissions(role_id, db_id)?,
+                    permissions: sm.get_db_permissions(role_id, database_id)?,
                 })
             }
             StorageRequest::GetGlobalTablePermission { role } => {
@@ -500,16 +506,13 @@ pub fn start_workers(
                     permissions: sm.get_global_table_permissions(role_id)?,
                 })
             }
-            StorageRequest::GetDbTablePermission { role, database } => {
+            StorageRequest::GetDbTablePermission { role, database_id } => {
                 let role_id = sm
                     .get_role(&role)
                     .map(|(id, _)| id)
                     .ok_or_else(|| Error::Read(format!("Could not get role {}", role)))?;
-                let db_id = sm
-                    .get_database_id(&database)
-                    .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
                 Ok(StorageResponse::Permissions {
-                    permissions: sm.get_db_table_permissions(role_id, db_id)?,
+                    permissions: sm.get_db_table_permissions(role_id, database_id)?,
                 })
             }
             StorageRequest::GetGlobalRecordPermission { role } => {
@@ -521,35 +524,29 @@ pub fn start_workers(
                     permissions: sm.get_global_record_permissions(role_id)?,
                 })
             }
-            StorageRequest::GetDbRecordPermission { role, database } => {
+            StorageRequest::GetDbRecordPermission { role, database_id } => {
                 let role_id = sm
                     .get_role(&role)
                     .map(|(id, _)| id)
                     .ok_or_else(|| Error::Read(format!("Could not get role {}", role)))?;
-                let db_id = sm
-                    .get_database_id(&database)
-                    .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
                 Ok(StorageResponse::Permissions {
-                    permissions: sm.get_db_record_permissions(role_id, db_id)?,
+                    permissions: sm.get_db_record_permissions(role_id, database_id)?,
                 })
             }
             StorageRequest::GetDbTableRecordPermission {
                 role,
-                database,
+                database_id,
                 table,
             } => {
                 let role_id = sm
                     .get_role(&role)
                     .map(|(id, _)| id)
                     .ok_or_else(|| Error::Read(format!("Could not get role {}", role)))?;
-                let db_id = sm
-                    .get_database_id(&database)
-                    .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
-                let table_id = sm.get_table_id(&database, &table).ok_or_else(|| {
-                    Error::Read(format!("Could not get table {}.{}", database, table))
-                })?;
+                let table_id = sm
+                    .get_table_id(database_id, &table)
+                    .ok_or_else(|| Error::Read(format!("Could not get table {}", table)))?;
                 Ok(StorageResponse::Permissions {
-                    permissions: sm.get_record_crud(role_id, db_id, table_id)?,
+                    permissions: sm.get_record_crud(role_id, database_id, table_id)?,
                 })
             }
 
@@ -565,45 +562,27 @@ pub fn start_workers(
             StorageRequest::ListGlobalRecordPermission => sm
                 .get_global_record_permission_list()
                 .map(|list| StorageResponse::PermissionList { list }),
-            StorageRequest::ListDatabasePermission { database } => {
-                let db_id = sm
-                    .get_database_id(&database)
-                    .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
-                sm.get_db_permission_list(db_id)
+            StorageRequest::ListDatabasePermission { database_id } => sm
+                .get_db_permission_list(database_id)
+                .map(|list| StorageResponse::PermissionList { list }),
+            StorageRequest::ListDatabaseTablesPermission { database_id } => sm
+                .get_db_table_permission_list(database_id)
+                .map(|list| StorageResponse::PermissionList { list }),
+            StorageRequest::ListDatabaseRecordPermission { database_id } => sm
+                .get_db_record_permission_list(database_id)
+                .map(|list| StorageResponse::PermissionList { list }),
+            StorageRequest::ListDatabaseTablePermission { database_id, table } => {
+                let table_id = sm
+                    .get_table_id(database_id, &table)
+                    .ok_or_else(|| Error::Read(format!("Could not get table {}", table)))?;
+                sm.get_local_table_permission_list(database_id, table_id)
                     .map(|list| StorageResponse::PermissionList { list })
             }
-            StorageRequest::ListDatabaseTablesPermission { database } => {
-                let db_id = sm
-                    .get_database_id(&database)
-                    .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
-                sm.get_db_table_permission_list(db_id)
-                    .map(|list| StorageResponse::PermissionList { list })
-            }
-            StorageRequest::ListDatabaseRecordPermission { database } => {
-                let db_id = sm
-                    .get_database_id(&database)
-                    .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
-                sm.get_db_record_permission_list(db_id)
-                    .map(|list| StorageResponse::PermissionList { list })
-            }
-            StorageRequest::ListDatabaseTablePermission { database, table } => {
-                let db_id = sm
-                    .get_database_id(&database)
-                    .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
-                let table_id = sm.get_table_id(&database, &table).ok_or_else(|| {
-                    Error::Read(format!("Could not get table {}.{}", database, table))
+            StorageRequest::ListDatabaseTableRecordPermission { database_id, table } => {
+                let table_id = sm.get_table_id(database_id, &table).ok_or_else(|| {
+                    Error::Read(format!("Could not get table {}.{}", database_id, table))
                 })?;
-                sm.get_local_table_permission_list(db_id, table_id)
-                    .map(|list| StorageResponse::PermissionList { list })
-            }
-            StorageRequest::ListDatabaseTableRecordPermission { database, table } => {
-                let db_id = sm
-                    .get_database_id(&database)
-                    .ok_or_else(|| Error::Read(format!("Could not get database {}", database)))?;
-                let table_id = sm.get_table_id(&database, &table).ok_or_else(|| {
-                    Error::Read(format!("Could not get table {}.{}", database, table))
-                })?;
-                sm.get_db_table_record_permission_list(db_id, table_id)
+                sm.get_db_table_record_permission_list(database_id, table_id)
                     .map(|list| StorageResponse::PermissionList { list })
             }
 
@@ -636,8 +615,8 @@ pub fn start_workers(
                     }
                 })
             }
-            StorageRequest::CheckDatabaseAccess { role, database } => {
-                sm.check_db_access(&database, &role).map(|val| {
+            StorageRequest::CheckDatabaseAccess { role, database_id } => {
+                sm.check_db_access(database_id, &role).map(|val| {
                     if val {
                         StorageResponse::Success
                     } else {
@@ -654,8 +633,8 @@ pub fn start_workers(
                 .move_database(&database, &name)
                 .map(|_| StorageResponse::Success),
 
-            StorageRequest::ReadDatabaseMetadata { database } => {
-                sm.read_database_md(&database).map(StorageResponse::Bytes)
+            StorageRequest::ReadDatabaseMetadata { database_id } => {
+                sm.read_database_md(database_id).map(StorageResponse::Bytes)
             }
 
             StorageRequest::ReadDatabaseNames => sm
@@ -668,117 +647,143 @@ pub fn start_workers(
             }
 
             StorageRequest::WriteTableMetadata {
-                database,
+                database_id,
                 table,
                 buffer,
             } => sm
-                .write_table_md(&database, &table, buffer)
+                .write_table_md(database_id, &table, buffer)
                 .map(|_| StorageResponse::Empty),
 
-            StorageRequest::ReadTableMetadata { database, table } => sm
-                .read_table_md(&database, &table)
+            StorageRequest::ReadTableMetadata {
+                database_id,
+                table_id,
+            } => sm
+                .read_table_md(database_id, table_id)
                 .map(StorageResponse::Bytes),
 
-            StorageRequest::ReadTableNames { database } => sm
-                .list_table_names(&database)
+            StorageRequest::ReadTableNames { database_id } => sm
+                .list_table_names(database_id)
                 .map(|data| data.serialize())
                 .map(StorageResponse::Bytes),
 
-            StorageRequest::DropTable { database, table } => sm
-                .drop_table(&database, &table)
+            StorageRequest::DropTable { database_id, table } => sm
+                .drop_table(database_id, &table)
                 .map(|_| StorageResponse::Empty),
 
             StorageRequest::MoveTable {
-                database,
+                database_id,
                 table,
                 to,
             } => sm
-                .move_table(&database, &table, &to)
+                .move_table(database_id, &table, &to)
                 .map(|_| StorageResponse::Empty),
 
             StorageRequest::RekeyTable {
-                database,
-                table,
+                database_id,
+                table_id,
                 keymap,
             } => sm
-                .rekey(&database, &table, keymap)
+                .rekey(database_id, table_id, keymap)
                 .map(|_| StorageResponse::Empty),
 
             StorageRequest::AddRecord {
-                database,
-                table,
+                database_id,
+                table_id,
                 pkey,
                 buffer,
             } => sm
-                .add_record(&database, &table, pkey, buffer)
+                .add_record(database_id, table_id, pkey, buffer)
                 .map(|_| StorageResponse::Empty),
 
-            StorageRequest::ReadFirstRecord { database, table } => {
-                sm.read_first_record(&database, &table).map(|x| match x {
+            StorageRequest::ReadFirstRecord {
+                database_id,
+                table_id,
+            } => sm
+                .read_first_record(database_id, table_id)
+                .map(|x| match x {
                     Some((key, bytes)) => StorageResponse::Record { key, bytes },
                     None => StorageResponse::Empty,
-                })
-            }
+                }),
             StorageRequest::ReadNextRecord {
-                database,
-                table,
+                database_id,
+                table_id,
                 key,
             } => sm
-                .read_next_record(&database, &table, &key)
+                .read_next_record(database_id, table_id, &key)
                 .map(|x| match x {
                     Some((key, bytes)) => StorageResponse::Record { key, bytes },
                     None => StorageResponse::Empty,
                 }),
             StorageRequest::ReadRecord {
-                database,
-                table,
+                database_id,
+                table_id,
                 key,
-            } => sm.read_record(&database, &table, &key).map(|x| match x {
-                Some(bytes) => StorageResponse::Record { key, bytes },
-                _ => StorageResponse::Empty,
-            }),
+            } => sm
+                .read_record(database_id, table_id, &key)
+                .map(|x| match x {
+                    Some(bytes) => StorageResponse::Record { key, bytes },
+                    _ => StorageResponse::Empty,
+                }),
 
             StorageRequest::UpdateRecord {
-                database,
-                table,
+                database_id,
+                table_id,
                 old_key,
                 new_key,
                 buffer,
             } => sm
-                .update_record(&database, &table, old_key, new_key, buffer)
+                .update_record(database_id, table_id, old_key, new_key, buffer)
                 .map(|_| StorageResponse::Empty),
 
             StorageRequest::DeleteKey {
-                database,
-                table,
+                database_id,
+                table_id,
                 key,
             } => sm
-                .delete_record(&database, &table, &key)
+                .delete_record(database_id, table_id, &key)
                 .map(|_| StorageResponse::Empty),
 
-            StorageRequest::StageIndex { database, table } => sm
-                .create_staged_index(&database, &table)
+            StorageRequest::StageIndex {
+                database_id,
+                table_id,
+            } => sm
+                .create_staged_index(database_id, table_id)
                 .map(|_| StorageResponse::Success),
 
-            StorageRequest::AcceptIndex { database, table } => sm
-                .accept_staged_index(&database, &table)
+            StorageRequest::AcceptIndex {
+                database_id,
+                table_id,
+            } => sm
+                .accept_staged_index(database_id, table_id)
                 .map(|_| StorageResponse::Success),
 
-            StorageRequest::RejectIndex { database, table } => sm
-                .discard_staged_index(&database, &table)
+            StorageRequest::RejectIndex {
+                database_id,
+                table_id,
+            } => sm
+                .discard_staged_index(database_id, table_id)
                 .map(|_| StorageResponse::Success),
 
             // --
-            StorageRequest::StageTableMetadata { database, table } => sm
-                .create_staged_metadata(&database, &table)
+            StorageRequest::StageTableMetadata {
+                database_id,
+                table_id,
+            } => sm
+                .create_staged_metadata(database_id, table_id)
                 .map(|_| StorageResponse::Success),
 
-            StorageRequest::AcceptTableMetadata { database, table } => sm
-                .accept_staged_metadata(&database, &table)
+            StorageRequest::AcceptTableMetadata {
+                database_id,
+                table_id,
+            } => sm
+                .accept_staged_metadata(database_id, table_id)
                 .map(|_| StorageResponse::Success),
 
-            StorageRequest::RejectTableMetadata { database, table } => sm
-                .discard_staged_metadata(&database, &table)
+            StorageRequest::RejectTableMetadata {
+                database_id,
+                table_id,
+            } => sm
+                .discard_staged_metadata(database_id, table_id)
                 .map(|_| StorageResponse::Success),
         }
     })
