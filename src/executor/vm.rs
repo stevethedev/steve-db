@@ -652,7 +652,7 @@ fn run_internal(
                 )?;
                 let db_md =
                     Database::deserialize(&bytes).map_err(|err| Error::Runtime(err.to_string()))?;
-                let (fields, records) = db_md.get_pseudo_table();
+                let (fields, records) = db_md.get_pseudo_table(database);
                 put_accumulator!(proc, SimpleRecordIterator::create(fields, records));
             }
             Instruction::RenameDatabase { database, name } => {

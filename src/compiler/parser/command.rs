@@ -51,7 +51,10 @@ pub enum Command {
 #[derive(PartialEq)]
 #[cfg_attr(test, derive(Debug))]
 pub enum Creatable {
-    Database(Database),
+    Database {
+        database: String,
+        metadata: Database,
+    },
     Role {
         role: Role,
     },
@@ -211,11 +214,5 @@ impl From<Creatable> for Command {
 impl From<Role> for Creatable {
     fn from(role: Role) -> Self {
         Self::Role { role }
-    }
-}
-
-impl From<Database> for Creatable {
-    fn from(db: Database) -> Self {
-        Self::Database(db)
     }
 }

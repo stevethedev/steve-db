@@ -197,9 +197,10 @@ mod tests {
             Token::Identifier(Identifier::Simple(String::from("dbname"))),
             Token::Semicolon,
         ];
-        let expected = Command::Create(Creatable::Database(Database::create(String::from(
-            "dbname",
-        ))));
+        let expected = Command::Create(Creatable::Database {
+            database: String::from("dbname"),
+            metadata: Database::create(),
+        });
 
         let actual = parse(tokens);
 
@@ -214,9 +215,10 @@ mod tests {
             Token::Identifier(Identifier::Simple(String::from("dbname"))),
             Token::Semicolon,
         ];
-        let expected = Command::Create(Creatable::Database(Database::create(String::from(
-            "dbname",
-        ))));
+        let expected = Command::Create(Creatable::Database {
+            database: String::from("dbname"),
+            metadata: Database::create(),
+        });
 
         let actual = parse(tokens);
 

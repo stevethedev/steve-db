@@ -608,12 +608,8 @@ impl Persistent {
                 .unwrap_or_else(|err| panic!("Could not populate database index file: {}", err));
 
             // Ensure the default database exists.
-            self.write_db_file(
-                0,
-                DATABASE_META_FILE,
-                &Database::create(DEFAULT_DB.to_string()).serialize(),
-            )
-            .unwrap_or_else(|err| panic!("Ensure the default database exists: {}", err));
+            self.write_db_file(0, DATABASE_META_FILE, &Database::create().serialize())
+                .unwrap_or_else(|err| panic!("Ensure the default database exists: {}", err));
 
             // Ensure the table-index file exists.
             self.ensure_db_file(0, TABLE_INDEX_FILE, || {
@@ -1744,7 +1740,7 @@ mod tests {
         assert_eq!(dbs.get_database_id(DEFAULT_DB), Some(0));
         assert!(dbs.get_database_id("newdb").is_none());
 
-        dbs.write_database_md("newdb", Database::create("newdb".to_owned()).serialize())
+        dbs.write_database_md("newdb", Database::create().serialize())
             .expect("Create the new database");
 
         assert_eq!(dbs.get_database_id(DEFAULT_DB), Some(0));
@@ -1789,7 +1785,7 @@ mod tests {
     fn test_write_database_md() {
         let (_, mut dbs) = get_dbs();
 
-        dbs.write_database_md("newdb", Database::create("newdb".to_string()).serialize())
+        dbs.write_database_md("newdb", Database::create().serialize())
             .expect("Create the new database");
 
         assert_ne!(
@@ -1819,7 +1815,7 @@ mod tests {
     #[test]
     fn test_read_database_md() {
         let (_, mut dbs) = get_dbs();
-        let db = Database::create(DEFAULT_DB.to_string()).serialize();
+        let db = Database::create().serialize();
         let database_id = dbs
             .get_database_id(DEFAULT_DB)
             .expect("Default database ID");
@@ -1831,7 +1827,7 @@ mod tests {
     fn test_list_database_names() {
         let (_, mut dbs) = get_dbs();
 
-        dbs.write_database_md("newdb", Database::create("newdb".to_string()).serialize())
+        dbs.write_database_md("newdb", Database::create().serialize())
             .expect("Create the new database");
 
         assert_eq!(
@@ -1844,7 +1840,7 @@ mod tests {
     fn test_drop_database() {
         let (_, mut dbs) = get_dbs();
 
-        dbs.write_database_md("newdb", Database::create("newdb".to_string()).serialize())
+        dbs.write_database_md("newdb", Database::create().serialize())
             .expect("Create the new database");
 
         assert_eq!(

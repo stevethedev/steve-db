@@ -9,11 +9,11 @@ pub fn parse<T>(tokens: &mut Peekable<T>) -> Result<Command>
 where
     T: Iterator<Item = Token>,
 {
-    let name = expect_simple_identifier(tokens, "a database name")?;
+    let database = expect_simple_identifier(tokens, "a database name")?;
 
     expect_token(tokens, &Token::Semicolon)?;
 
-    let create_db = Database::create(name);
+    let metadata = Database::create();
 
-    Ok(Command::Create(Creatable::from(create_db)))
+    Ok(Command::Create(Creatable::Database { database, metadata }))
 }

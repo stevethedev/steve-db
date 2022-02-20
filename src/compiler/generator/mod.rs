@@ -55,20 +55,18 @@ pub fn generate(current_role: &str, commands: Vec<Command>) -> Result<Vec<Instru
                 instructions.push(Instruction::DropRole { role });
             }
 
-            Command::Create(Creatable::Database(database)) => {
+            Command::Create(Creatable::Database { database, metadata }) => {
                 instructions.push(Instruction::CreateDatabase {
-                    database: database.name().to_owned(),
-                    buffer: database.serialize(),
+                    database: database.clone(),
+                    buffer: metadata.serialize(),
                 });
                 instructions.push(Instruction::AlterLocalDatabasePermission {
                     permission: Permission::full(),
-                    database: database.name().to_owned(),
+                    database: database.clone(),
                     is_grant: true,
                     role: current_role.to_owned(),
                 });
-                instructions.push(Instruction::ShowDatabase {
-                    database: database.name().to_owned(),
-                });
+                instructions.push(Instruction::ShowDatabase { database });
             }
             Command::Show(Showable::Database { name: db_opt }) => {
                 instructions.push(match db_opt {
