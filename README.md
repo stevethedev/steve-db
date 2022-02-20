@@ -579,6 +579,7 @@ Creating (inserting) records into a table requires the `CREATERECORD` permission
 ```sql
 -- Insert values into the table.
 INSERT INTO tab_name VALUES (val, ...);
+INSERT INTO tab_name (col, ...) VALUES (val, ...);
 INSERT INTO dbname.tab_name VALUES (val, ...);
 ```
 
@@ -586,9 +587,11 @@ INSERT INTO dbname.tab_name VALUES (val, ...);
 
 - `dbname` is an optional parameter that allows insertions to be done into other databases.
 
-- `val` indicates the position that values may be inserted into the table. Note that
-  the database currently only supports full-tuples to be inserted in the order that
-  they are defined in the table's metadata.
+- `col` is an optional parameter that allows columns to be inserted out-of-order. Note that
+  each column listed must be unique, must be part of the relation named `tab_name`, and must
+  include all columns from the primary-key.
+
+- `val` indicates the position that values may be inserted into the table.
 
 #### Read records
 
