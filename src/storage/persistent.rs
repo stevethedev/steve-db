@@ -76,14 +76,13 @@ impl Persistent {
         table_id: u128,
         handle: impl Fn(&<Self as RecordManager>::IndexManager) -> T,
     ) -> T {
-        match self.table_indexes.get(&(database_id, table_id)) {
-            Some(index_mgr) => handle(index_mgr),
-            None => {
-                let index_mgr = self.get_index_mgr(database_id, table_id);
-                let result = handle(&index_mgr);
-                self.table_indexes.put((database_id, table_id), index_mgr);
-                result
-            }
+        if let Some(index_mgr) = self.table_indexes.get(&(database_id, table_id)) {
+            handle(index_mgr)
+        } else {
+            let index_mgr = self.get_index_mgr(database_id, table_id);
+            let result = handle(&index_mgr);
+            self.table_indexes.put((database_id, table_id), index_mgr);
+            result
         }
     }
 
@@ -1508,7 +1507,7 @@ mod tests {
             let data_root = data_root.into();
             let mut db = Self {
                 data_root,
-                ..Default::default()
+                ..Self::default()
             };
 
             db.initialize().unwrap_or_else(|_| {

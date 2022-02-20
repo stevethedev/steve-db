@@ -59,8 +59,8 @@ impl Iterator for RecordIterator {
                 self.reorder
                     .iter()
                     .map(|idx| match idx {
-                        Some(i) => record[*i].clone(),
-                        None => DataValue::Null,
+                        Some(i) if *i < record.len() => record[*i].clone(),
+                        _ => DataValue::Null,
                     })
                     .collect(),
             )

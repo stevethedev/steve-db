@@ -20,6 +20,12 @@ impl Identifier {
             Self::Simple(x) | Self::Compound(_, x) => Self::Simple(x),
         }
     }
+
+    pub fn simple_string_eq(&self, other: &str) -> bool {
+        match self {
+            Self::Simple(a) | Self::Compound(_, a) => a == other,
+        }
+    }
 }
 
 impl std::fmt::Display for Identifier {

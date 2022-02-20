@@ -3,7 +3,7 @@ mod select;
 
 use crate::compiler::parser::ShowGrant;
 use crate::crypto::password_hash;
-use crate::data::Permission;
+use crate::data::{Identifier, Permission};
 use crate::{
     compiler::parser::{
         Alterable, Command, Creatable, DatabaseAlteration, Droppable, RoleAlteration, Showable,
@@ -175,37 +175,44 @@ pub fn generate(current_role: &str, commands: Vec<Command>) -> Result<Vec<Instru
                 database,
                 table,
                 values,
-                ..
+                columns: col_opt,
             } => {
                 // TODO: Support partial-tuple insertions.
-                // let fields = match columns {
-                //     Some(columns) if columns.len() != values.len() => {
-                //         return Err(Error::ColumnCountMismatch {
-                //             columns: columns.len(),
-                //             values: values.len(),
-                //         });
-                //     }
-                //     Some(columns) => columns
-                //         .into_iter()
-                //         .enumerate()
-                //         .map(|(index, col)| Ok(Field::create(col, values[index].clone().into())))
-                //         .collect::<Result<Vec<_>, _>>()?,
-                //
-                //     None => values
-                //         .iter()
-                //         .map(|y| {
-                //             let data_type = match y {
-                //                 DataValue::Integer(_) => DataType::Integer,
-                //                 DataValue::String(s) => DataType::Char(s.len() as u64),
-                //             };
-                //             Field::create("".to_string(), data_type)
-                //         })
-                //         .collect(),
-                // };
+                let columns = match col_opt {
+                    Some(columns) if columns.len() != values.len() => {
+                        return Err(Error(format!(
+                            "{} columns provided, but {} values provided",
+                            columns.len(),
+                            values.len()
+                        )));
+                    }
+                    Some(cols) => {
+                        let idents = cols.into_iter().map(Identifier::Simple).collect::<Vec<_>>();
+
+                        let dupe_check = (0..idents.len()).into_iter().find(|&i| {
+                            (i + 1..idents.len())
+                                .into_iter()
+                                .find(|&j| idents[i] == idents[j])
+                                .is_some()
+                        });
+
+                        if let Some(dupe_id) = dupe_check {
+                            return Err(Error(format!(
+                                "No column may appear more than once in the insertion (see: `{}`)",
+                                idents[dupe_id]
+                            )));
+                        }
+
+                        Some(idents)
+                    }
+                    _ => None,
+                };
 
                 instructions.push(Instruction::Put {
                     database: database.clone(),
                     table: table.to_string(),
+                    columns: columns
+                        .map(|ident| ident.iter().map(ToString::to_string).collect::<Vec<_>>()),
                     values,
                 });
                 instructions.push(Instruction::StageIndex {

@@ -1091,6 +1091,10 @@ fn run_internal(
                 let metadata = retrieve_metadata(storage, database_id, table_id)?;
                 let fields = metadata.fields();
 
+                if acc.fields().len() != fields.len() {
+                    return Err(Error::Runtime(String::from("Column count mismatch")));
+                }
+
                 let result = acc
                     .map(|(cursor, record)| {
                         let pkey = serialize_pkey(&metadata, &record);
@@ -1183,12 +1187,41 @@ fn run_internal(
             Instruction::Put {
                 database: db_name,
                 table,
-                values,
+                columns,
+                values: base_values,
             } => {
                 let database_id = storage_request_db_id!(storage, current_db_id, db_name)?;
                 let table_id = storage_request_table_id!(storage, database_id, table)?;
                 let metadata = retrieve_metadata(storage, database_id, table_id)?;
-                let fields = to_query_fields!(metadata.fields(), table.clone());
+                let fields: Vec<QueryField> = to_query_fields!(metadata.fields(), table.clone());
+                let values = match columns {
+                    Some(cols) => {
+                        let mut used_cols = 0;
+                        let mut base_values = base_values;
+                        let result = fields
+                            .iter()
+                            .map(|field| {
+                                let idx = cols.iter().enumerate().find_map(|(i, col_name)| {
+                                    if field.identifier().simple_string_eq(col_name.as_ref()) {
+                                        used_cols += 1;
+                                        Some(i)
+                                    } else {
+                                        None
+                                    }
+                                });
+                                idx.map(|i| std::mem::replace(&mut base_values[i], DataValue::Null))
+                                    .unwrap_or(DataValue::Null)
+                            })
+                            .collect::<Vec<_>>();
+
+                        if cols.len() != used_cols {
+                            return Err(Error::Runtime(String::from("Column mismatch")));
+                        }
+
+                        result
+                    }
+                    None => base_values,
+                };
                 put_accumulator!(
                     proc,
                     SimpleRecordIterator::create(fields, vec![(None, values)])

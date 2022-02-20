@@ -221,6 +221,7 @@ pub enum Instruction {
     Put {
         database: Option<String>,
         table: String,
+        columns: Option<Vec<String>>,
         values: Vec<DataValue>,
     },
     Read {
