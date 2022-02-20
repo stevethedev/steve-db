@@ -30,7 +30,7 @@ where
     fn promote(&mut self, key: &TKey) -> Option<usize> {
         let idx = self.index.iter().enumerate().find_map(|(i, x)| match x {
             Some((k, _)) if k == key => Some(i),
-            _ => return None,
+            _ => None,
         });
 
         idx.map(|i| {
@@ -81,7 +81,7 @@ where
                 None => {
                     unsafe {
                         // This element is guaranteed to exist.
-                        *self.index.get_unchecked_mut(SIZE - 1) = Some((key, value))
+                        *self.index.get_unchecked_mut(SIZE - 1) = Some((key, value));
                     };
                 }
             }

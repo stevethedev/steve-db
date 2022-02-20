@@ -55,7 +55,7 @@ impl Default for Persistent {
         let data_root = get_data_root();
         let mut db = Self {
             data_root,
-            table_indexes: Default::default(),
+            table_indexes: IndexCache::default(),
         };
 
         db.initialize().unwrap_or_else(|_| {
@@ -70,21 +70,6 @@ impl Default for Persistent {
 }
 
 impl Persistent {
-    fn read_and_put_table_mgr(
-        &mut self,
-        database_id: u128,
-        table_id: u128,
-    ) -> &mut <Self as RecordManager>::IndexManager {
-        let mgr = {
-            let index_file = self
-                .read_table_file(database_id, table_id, RECORD_INDEX_FILE)
-                .unwrap_or_default();
-            BTreeIndex::deserialize(&index_file)
-                .unwrap_or_else(|_| <Self as RecordManager>::IndexManager::default())
-        };
-        self.table_indexes.put((database_id, table_id), mgr)
-    }
-
     fn with_index_mgr<T>(
         &mut self,
         database_id: u128,
@@ -1327,7 +1312,7 @@ impl RecordManager for Persistent {
         table_id: u128,
     ) -> Result<Option<(PrimaryKey, Vec<u8>)>> {
         let (key, (start, size)) =
-            match self.with_index_mgr(database_id, table_id, |im| im.get_first()) {
+            match self.with_index_mgr(database_id, table_id, Index::get_first) {
                 Some(value) => value,
                 None => return Ok(None),
             };
@@ -1408,7 +1393,7 @@ impl RecordManager for Persistent {
     fn delete_record(&mut self, database_id: u128, table_id: u128, key: &PrimaryKey) -> Result<()> {
         self.with_index_mgr_mut(database_id, table_id, |index_mgr| {
             index_mgr.delete(key);
-        });
+        })?;
         Ok(())
     }
 
