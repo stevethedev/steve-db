@@ -1317,7 +1317,7 @@ fn run_internal(
                 pop_accumulator!(proc);
                 let left = take_accumulator!(proc)?;
                 let diff = DifferenceRecordIterator::create(left, right)
-                    .ok_or_else(|| Error::Runtime(String::from("")))?;
+                    .ok_or_else(|| Error::Runtime(String::from("Could not create difference")))?;
                 put_accumulator!(proc, diff);
             }
             Instruction::Overwrite { fields, values } => {
