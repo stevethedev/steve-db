@@ -1,5 +1,25 @@
 # README #
 
+## Quick Start
+
+```shell
+cargo run
+```
+
+```sql
+CREATE DATABASE example;
+.u example
+CREATE TABLE person (id INTEGER, name CHAR(20), fav_color INTEGER, PRIMARY KEY (id));
+CREATE TABLE color (id INTEGER, name CHAR(20), PRIMARY KEY (id));
+INSERT INTO color VALUES (1, 'Red');
+INSERT INTO color VALUES (2, 'Green');
+INSERT INTO color VALUES (3, 'Blue');
+INSERT INTO person VALUES (1, 'Alice', 1);
+INSERT INTO person VALUES (2, 'Bob', 2);
+INSERT INTO person VALUES (3, 'Charlie', 3);
+SELECT person.name, color.name FROM person INNER JOIN color ON person.fav_color = color.id;
+```
+
 ## Requirements
 
 1. ☑ Queries are a subset of the ANSI SQL Standard.
